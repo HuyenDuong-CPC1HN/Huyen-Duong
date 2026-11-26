@@ -394,3 +394,40 @@ describe('ExpiryStockTab — mỗi tháng lưu riêng, không đè file', () => 
     expect(screen.getByText('thang9.xlsx')).toBeInTheDocument()
   })
 })
+
+describe('ExpiryStockTab (chậm luân chuyển) — So sánh 2 kho · luân chuyển', () => {
+  beforeEach(() => store.values.clear())
+  const fileOf = (name, rows) => {
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+      ['Báo cáo tổng hợp nhập xuất tồn theo kho'],
+      ['Stt', 'Mã vật tư', 'Tên vật tư', 'Mã kho', 'Đvt', 'Mã lô ', 'Hạn dùng', 'Tồn đầu', 'Sl nhập', 'Sl xuất', 'Tồn cuối'], ...rows,
+    ]), 'Sheet1')
+    return new File([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })], name)
+  }
+  const far = new Date(new Date().getFullYear() + 2, 0, 15)
+
+  it('ghép cùng sản phẩm qua bảng quy đổi C ↔ U, đề xuất chuyển từ kho không bán sang kho bán chạy', async () => {
+    store.values.set('dutru_map_cu', JSON.stringify({ name: 'ma.xlsx', at: '', rows: [['A01338', 'Thuốc nhỏ mũi', 'ONG', 1, 'TH00937', 'Ống']] }))
+    render(<ExpiryStockTab mode="clc" />)
+    fireEvent.change(screen.getByLabelText('Tải file Kho C'), { target: { files: [fileOf('c.xlsx', [[1, 'A01338', 'Thuốc nhỏ mũi', '020101', 'ONG', 'L1', far, 6000, 0, 0, 6000]])] } })
+    await waitFor(() => expect(screen.getByText('c.xlsx')).toBeInTheDocument())
+    fireEvent.change(screen.getByLabelText('Tải file Kho DTP'), { target: { files: [fileOf('dtp.xlsx', [[1, 'TH00937', 'Thuốc nhỏ mũi', '020105', 'Ống', 'D1', far, 8500, 0, 5400, 3100]])] } })
+    await waitFor(() => expect(screen.getByText('dtp.xlsx')).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('tab', { name: 'So sánh 2 kho · luân chuyển' }))
+    const sec = screen.getByRole('region', { name: 'So sánh 2 kho luân chuyển' })
+    expect(sec.textContent).toMatch(/TH00937 · A01338/)
+    expect(sec.textContent).toMatch(/Chuyển Kho C → Kho DTP: 6\.000 Ống/)
+    expect(sec.textContent).toMatch(/không bán/)
+  })
+
+  it('thiếu bảng quy đổi thì nhắc tải ở tab Dự trù hàng', async () => {
+    render(<ExpiryStockTab mode="clc" />)
+    fireEvent.change(screen.getByLabelText('Tải file Kho C'), { target: { files: [fileOf('c.xlsx', [[1, 'A01338', 'Thuốc', '020101', 'ONG', 'L1', far, 1, 0, 0, 1]])] } })
+    await waitFor(() => expect(screen.getByText('c.xlsx')).toBeInTheDocument())
+    fireEvent.change(screen.getByLabelText('Tải file Kho DTP'), { target: { files: [fileOf('dtp.xlsx', [[1, 'TH00937', 'Thuốc', '020105', 'Ống', 'D1', far, 1, 0, 0, 1]])] } })
+    await waitFor(() => expect(screen.getByText('dtp.xlsx')).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('tab', { name: 'So sánh 2 kho · luân chuyển' }))
+    expect(screen.getByText(/Chưa có Bảng quy đổi mã C ↔ U/)).toBeInTheDocument()
+  })
+})

@@ -3,6 +3,7 @@ import { Upload, FileUp, FileSpreadsheet, X, AlertTriangle, Clock, CircleAlert, 
 import * as XLSX from 'xlsx'
 import { opsStore as localStorage } from '../data/workspace'
 import { ResizeHandle } from './DataTable'
+import LuanChuyen2Kho from './LuanChuyen2Kho'
 import { parseExpiryStockWorkbook, parseReportDateRange, detectExpiryEntity, filterByExpiryEntity, EXPIRY_ENTITIES, isSlowMoving, classifyExpiry, daysUntil, drugAgeMonths, CAN_DATE_BUCKETS } from '../utils/parseExpiryStock'
 import { exportExpiryDisposal } from '../utils/exportExpiryDisposal'
 import { exportStockReport } from '../utils/exportStockReport'
@@ -270,6 +271,7 @@ export default function ExpiryStockTab({ mode = 'canDate' }) {
   const isNewMonth = periodSel === NEW_MONTH
   const period = isNewMonth ? null : (periods.includes(periodSel) ? periodSel : (periods[0] || null))
   const [entSel, setEntSel] = useState('all') // all | donC | donDTP
+  const [clcView, setClcView] = useState('list') // tab Hàng chậm luân chuyển: list (danh sách CLC) | lc (so sánh 2 kho · luân chuyển)
   const entries = useMemo(() => {
     const out = {}
     for (const k of ENTITY_KEYS) out[k] = months.find(m => periodOf(m) === period && entityOf(m) === k) || null
@@ -624,11 +626,32 @@ export default function ExpiryStockTab({ mode = 'canDate' }) {
   const rangeTooShort = dateRange && dateRange.soNgay < MIN_SLOW_DAYS
   const exportEntities = ENTITY_KEYS.filter(k => entries[k] && (entSel === 'all' || entSel === k))
 
+  const clcSwitch = isClc && (
+    <div className="flex gap-1 bg-gray-50 border border-gray-200 rounded-lg p-1 mb-3 w-fit" role="tablist" aria-label="Kiểu xem chậm luân chuyển">
+      {[['list', 'Hàng chậm luân chuyển'], ['lc', 'So sánh 2 kho · luân chuyển']].map(([k, l]) => (
+        <button key={k} type="button" role="tab" aria-selected={clcView === k} onClick={() => setClcView(k)}
+          className={`px-3 py-1.5 rounded text-sm font-medium ${clcView === k ? 'bg-white shadow-sm text-gray-800' : 'text-gray-500 hover:text-gray-700'}`}>{l}</button>
+      ))}
+    </div>
+  )
+  if (isClc && clcView === 'lc') {
+    return (
+      <div>
+        {monthBar}
+        {slots}
+        {hint}
+        {clcSwitch}
+        <LuanChuyen2Kho entryC={entries.donC} entryD={entries.donDTP} periodText={period ? periodLabel(period) : ''} />
+      </div>
+    )
+  }
+
   return (
     <div>
       {monthBar}
       {slots}
       {hint}
+      {clcSwitch}
 
       <div className="flex items-center gap-2 mb-3 flex-wrap">
         <div className="flex gap-1 bg-gray-50 border border-gray-200 rounded-lg p-1" role="group" aria-label="Loại kho">
