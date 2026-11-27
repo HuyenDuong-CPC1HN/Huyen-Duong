@@ -70,7 +70,7 @@ export function XuLyPaper({ phieu, keToan = 'Lưu Thị Thùy' }) {
               <td className={td}>{it.tenHang}</td>
               <td className={`${td} text-center`}>{it.soLo}</td>
               <td className={`${td} text-center`}>{huyDateVi(it.hanDung)}</td>
-              <td className={`${td} text-center`}>{phieu.khoXuat}</td>
+              <td className={`${td} text-center`}>{it.kho || phieu.khoXuat}</td>
               <td className={`${td} text-center`}>{it.dvt}</td>
               <td className={`${td} text-center`}>{it.soLuong ?? ''}</td>
               <td className={`${td} text-center`}><V v={it.thucHuy} /></td>
@@ -129,7 +129,7 @@ export function XacMinhPaper({ phieu, keToan = 'Lưu Thị Thuỳ' }) {
               <td className={td}>{it.tenHang}</td>
               <td className={`${td} text-center`}>{it.soLo}</td>
               <td className={`${td} text-center`}>{huyDateVi(it.hanDung)}</td>
-              <td className={`${td} text-center`}>{phieu.khoXuat}</td>
+              <td className={`${td} text-center`}>{it.kho || phieu.khoXuat}</td>
               <td className={`${td} text-center`}>{it.dvt}</td>
               <td className={`${td} text-center`}><V v={it.thucHuy} /></td>
               <td className={`${td} text-center`}><V v={it.quyCach} /></td>

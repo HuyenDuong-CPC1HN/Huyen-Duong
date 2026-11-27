@@ -112,6 +112,11 @@ describe('Hàng trả & huỷ (Demo)', () => {
     await screen.findByText(/Gồm 2 mục/)
     expect(read('flowv2_pool')).toHaveLength(0)
     expect(read('flowv2_batches')[0].items.map(it => it.maHang)).toEqual(['B01767', 'A01264'])
+    // Cột Kho từng dòng: mặc định theo Kho xuất, sửa riêng 1 dòng thì in đúng vào biên bản
+    expect(screen.getByLabelText('Kho dòng 1')).toHaveValue('020102')
+    fireEvent.change(screen.getByLabelText('Kho dòng 1'), { target: { value: '020104' } })
+    expect(read('flowv2_batches')[0].items.map(it => it.kho)).toEqual(['020104', '020102'])
+    expect(screen.getAllByText('020104').length).toBeGreaterThan(0)
     expect(screen.getAllByText('BIÊN BẢN XÁC MINH TÌNH TRẠNG HÀNG HOÁ').length).toBeGreaterThan(0)
     fireEvent.click(screen.getByRole('button', { name: /Xuất Excel \+ Word/ }))
     await waitFor(() => expect(exportMock).toHaveBeenCalledTimes(1))

@@ -380,7 +380,7 @@ export async function buildHuyXuLyBytes(phieu, templateBuffer) {
   const f = phieu.form || {}
   const xl = todayParts(dateAt(f.xlNgay || f.ngayLap))
   const items = (phieu.items || []).map(it => ({
-    maHang: it.maHang, tenHang: it.tenHang, soLo: it.soLo, hanDung: dmyVi(it.hanDung), kho: phieu.khoXuat, dvt: it.dvt,
+    maHang: it.maHang, tenHang: it.tenHang, soLo: it.soLo, hanDung: dmyVi(it.hanDung), kho: it.kho || phieu.khoXuat, dvt: it.dvt,
     soLuong: it.soLuong, thucHuy: it.thucHuy ?? null, quyCach: it.quyCach, ghiChu: it.tinhTrang,
   }))
   return fillBienBanXuLy(templateBuffer, items, {
@@ -399,7 +399,7 @@ export function buildHuyXacMinhData(phieu) {
     ngay, thang, nam, gio: gioVi(f.xmGio) || '08h30’',
     items: (phieu.items || []).map((it, i) => ({
       stt: i + 1, maSanPham: it.maHang || '', tenHang: it.tenHang || '', soLo: it.soLo || '',
-      hanDung: dmyVi(it.hanDung), kho: phieu.khoXuat || '', dvt: it.dvt || '',
+      hanDung: dmyVi(it.hanDung), kho: it.kho || phieu.khoXuat || '', dvt: it.dvt || '',
       soLuong: it.thucHuy ?? '', quyCach: it.quyCach || '', tinhTrang: it.tinhTrang || '',
     })),
   }
