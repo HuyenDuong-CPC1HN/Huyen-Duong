@@ -19,6 +19,33 @@ export function writePxkSession(batchId, session) {
   return all
 }
 
+// Tên chuyến anh tự đặt: lưu trên chuyến (goods_receipt_batches, trường ten) — dùng chung tab Nhập hàng và Đối chiếu
+// sổ sách. Bản trước lưu ở dữ liệu Đối chiếu (session.ten) → vẫn đọc được, đổi tên lần sau thì chuyển sang chuyến.
+export function batchTen(batch, store = readPxkStore()) {
+  return (batch?.ten || store[batch?.id]?.ten || '').trim()
+}
+export function writeBatchTen(id, ten) {
+  try {
+    const list = JSON.parse(opsStore.getItem('goods_receipt_batches') || '[]')
+    if (Array.isArray(list)) {
+      opsStore.setItem('goods_receipt_batches', JSON.stringify(list.map(b => {
+        if (!b || b.id !== id) return b
+        const next = { ...b }
+        if (ten) next.ten = ten; else delete next.ten
+        return next
+      })))
+    }
+  } catch { /* dữ liệu hỏng: bỏ qua */ }
+  const all = readPxkStore()
+  if (all[id]?.ten !== undefined) {
+    const rest = { ...all[id] }
+    delete rest.ten
+    all[id] = rest
+    opsStore.setItem(PXK_STORE_KEY, JSON.stringify(all))
+  }
+  return all
+}
+
 export function readGoodsBatches() {
   try {
     const list = JSON.parse(opsStore.getItem('goods_receipt_batches') || '[]')

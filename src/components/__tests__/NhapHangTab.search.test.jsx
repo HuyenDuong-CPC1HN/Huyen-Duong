@@ -58,3 +58,19 @@ describe('Nhập hàng — chọn chuyến theo Năm > Tháng > Chuyến trong t
     expect(screen.getByRole('group', { name: 'Chuyến trong tháng' }).textContent).toMatch(/Chuyến 1 · nhập 19\/12\/2025/)
   })
 })
+
+describe('Nhập hàng — đổi tên chuyến (dùng chung tab Đối chiếu sổ sách)', () => {
+  it('đặt tên thì nút chuyến hiện đúng tên đó; tên cũ đặt ở tab Đối chiếu vẫn đọc được', () => {
+    const b = (id, processedAt) => ({ id, processedAt, pdfMetadata: { ngayNhap: '19/11/2026' }, khoC: [row(`${id}c`, 'A01338', 'Afenemi', 'L1')], khoLgt: [] })
+    store.opsStore.setItem('goods_receipt_batches', JSON.stringify([b('n1', '2026-11-21T02:39:00.000Z'), b('n2', '2026-11-14T06:44:00.000Z')]))
+    store.opsStore.setItem('pxk_doi_chieu', JSON.stringify({ n2: { ten: 'Tên đặt bên Đối chiếu' } }))
+    render(<NhapHangTab />)
+    const group = () => screen.getByRole('group', { name: 'Chuyến trong tháng' })
+    expect(group().textContent).toMatch(/Tên đặt bên Đối chiếu/)
+    fireEvent.click(screen.getByRole('button', { name: /Đổi tên chuyến/ }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Tên chuyến nhập hàng' }), { target: { value: 'BBGN20112026 - Nhận 22,23/11 - Kiểm 23,25/11' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu tên' }))
+    expect(group().textContent).toMatch(/^BBGN20112026 - Nhận 22,23\/11 - Kiểm 23,25\/11/)
+    expect(JSON.parse(store.values.get('goods_receipt_batches'))[0].ten).toBe('BBGN20112026 - Nhận 22,23/11 - Kiểm 23,25/11')
+  })
+})

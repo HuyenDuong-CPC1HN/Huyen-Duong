@@ -371,8 +371,8 @@ describe('Đối chiếu sổ sách (PXK) — chọn chuyến theo Năm > Tháng
     fireEvent.click(screen.getByRole('button', { name: 'Đổi tên' }))
     fireEvent.change(screen.getByRole('textbox', { name: 'Tên chuyến nhập hàng' }), { target: { value: 'Hàng Hà Nội tuần 46' } })
     fireEvent.click(screen.getByRole('button', { name: 'Lưu tên' }))
-    expect(within(screen.getByRole('combobox', { name: 'Chuyến nhập hàng' })).getAllByRole('option')[0].textContent).toMatch(/^Hàng Hà Nội tuần 46 — Ngày nhập 13\/11\/2026/)
-    expect(JSON.parse(store.values.get('pxk_doi_chieu')).n1.ten).toBe('Hàng Hà Nội tuần 46')
+    expect(within(screen.getByRole('combobox', { name: 'Chuyến nhập hàng' })).getAllByRole('option')[0].textContent).toBe('Hàng Hà Nội tuần 46') // đúng tên đã đặt
+    expect(JSON.parse(store.values.get('goods_receipt_batches')).find(b => b.id === 'n1').ten).toBe('Hàng Hà Nội tuần 46') // lưu trên chuyến, dùng chung tab Nhập hàng
     fireEvent.click(screen.getByRole('button', { name: 'Đổi tên' }))
     fireEvent.change(screen.getByRole('textbox', { name: 'Tên chuyến nhập hàng' }), { target: { value: '' } })
     fireEvent.click(screen.getByRole('button', { name: 'Lưu tên' }))

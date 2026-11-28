@@ -4,7 +4,7 @@ import {
   PXK_KHO, PXK_TAGS, buildNguonReport, fmtHanDung, isNguonRow, newPxkPhieu, newPxkRow, normHanDung, parseQty, parseOcrQty,
   alignOcrRows, fixAiThousandRows, batchMaHang, khoMaHang, groupScanPages, mergeAiChunks, splitScanByBatch, ocrRowNeedsCheck, pxkDuplicateGroups, pxkRowKey, parseOcrPxkText, readPxkPdfRows, readSoPhieu, receivedRowsOf, reconcilePxk, soMaOf,
 } from '../utils/pxkReconcile'
-import { emptyPxkSession, readGoodsBatches, readPxkStore, writePxkSession } from '../data/pxkStore'
+import { batchTen, emptyPxkSession, readGoodsBatches, readPxkStore, writeBatchTen, writePxkSession } from '../data/pxkStore'
 import { downloadPxkFile, getPxkFileUrl, uploadPxkFile } from '../data/pxkFiles'
 import { readPdfChunksWithAi, readPxkWithAi } from '../data/pxkAi'
 import { makePdfChunks, ocrImage, ocrPdfPages, splitScanPdf, warmUpOcr } from '../utils/pxkOcr'
@@ -415,7 +415,8 @@ function updateSessionOf(batchId, fn) {
 }
 
 export default function DoiChieuSoSachTab() {
-  const [batches] = useState(() => readGoodsBatches().sort((a, b) => String(b.processedAt).localeCompare(String(a.processedAt))))
+  const sortBatches = list => list.sort((a, b) => String(b.processedAt).localeCompare(String(a.processedAt)))
+  const [batches, setBatches] = useState(() => sortBatches(readGoodsBatches()))
   const [batchId, setBatchId] = useState(() => batches[0]?.id || '')
   const [store, setStore] = useState(() => readPxkStore())
   const [openId, setOpenId] = useState(null)
@@ -752,7 +753,7 @@ export default function DoiChieuSoSachTab() {
       </div>
 
       {/* Chọn chuyến theo Năm > Tháng > Chuyến trong tháng. Tên chuyến anh tự đặt lưu ở dữ liệu Đối chiếu sổ sách của
-          chuyến (session.ten), không sửa chuyến bên tab Nhập hàng. */}
+          chuyến (batch.ten), dùng chung với tab Nhập hàng; đặt tên thì hiện đúng tên đó. */}
       <div className="flex flex-col gap-1 text-xs text-gray-500 max-w-3xl">
         <span>Chuyến nhập hàng</span>
         {nameEdit === null ? (
@@ -764,12 +765,12 @@ export default function DoiChieuSoSachTab() {
               {months.map(m => <option key={m} value={m}>Tháng {Number(m) || '—'} ({batches.filter(b => batchYm(b).y === curYm.y && batchYm(b).m === m).length} chuyến)</option>)}
             </select>
             <select value={batchId} onChange={e => pickBatch(batches.find(b => b.id === e.target.value))} aria-label="Chuyến nhập hàng" className="flex-1 min-w-56 border border-gray-200 rounded-lg px-2 py-2 text-sm text-gray-900 bg-white">
-              {inMonth.map((b, i) => { const ten = store[b.id]?.ten; return <option key={b.id} value={b.id}>{ten ? `${ten} — ${batchLabel(b)}` : `Chuyến ${inMonth.length - i} · ${batchLabel(b)}`}</option> })}
+              {inMonth.map((b, i) => { const ten = batchTen(b, store); return <option key={b.id} value={b.id}>{ten || `Chuyến ${inMonth.length - i} · ${batchLabel(b)}`}</option> })}
             </select>
-            {batchId && <button type="button" className="sheet-tab-action" onClick={() => setNameEdit(session.ten || '')}><Pencil size={13} /> Đổi tên</button>}
+            {batchId && <button type="button" className="sheet-tab-action" onClick={() => setNameEdit(batchTen(curBatch, store))}><Pencil size={13} /> Đổi tên</button>}
           </div>
         ) : (
-          <form className="flex flex-wrap items-center gap-2" onSubmit={e => { e.preventDefault(); const ten = nameEdit.trim(); upd(cur => { const next = { ...cur }; if (ten) next.ten = ten; else delete next.ten; return next }); setNameEdit(null) }}>
+          <form className="flex flex-wrap items-center gap-2" onSubmit={e => { e.preventDefault(); const ten = nameEdit.trim(); setStore(writeBatchTen(batchId, ten)); setBatches(sortBatches(readGoodsBatches())); setNameEdit(null) }}>
             <input autoFocus value={nameEdit} onChange={e => setNameEdit(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setNameEdit(null) }} aria-label="Tên chuyến nhập hàng"
               placeholder="VD: Chuyến hàng Hà Nội tuần 46" className="flex-1 min-w-48 border border-gray-200 rounded-lg px-2 py-2 text-sm text-gray-900" />
             <button type="submit" className="sheet-tab-action is-primary">Lưu tên</button>

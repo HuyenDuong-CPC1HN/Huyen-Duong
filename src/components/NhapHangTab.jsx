@@ -16,6 +16,7 @@ import {
   recheckKienTotal,
 } from '../utils/parseGoodsReceipt'
 import { exportReceiptFromTemplate } from '../utils/exportGoodsReceipt'
+import { batchTen, writeBatchTen } from '../data/pxkStore'
 
 const STORAGE_KEY = 'goods_receipt_batches'
 const ACTIVE_KEY = 'goods_receipt_active'
@@ -588,6 +589,7 @@ export default function NhapHangTab() {
   const [activeId, setActiveId] = useState(readStoredActiveId)
   // null = chưa tự chọn tháng nào — mặc định bám theo tháng của chuyến đang xem (active).
   const [selectedMonthKey, setSelectedMonthKey] = useState(null)
+  const [nameEdit, setNameEdit] = useState(null) // tên chuyến đang sửa (null = không sửa) — dùng chung với tab Đối chiếu sổ sách
 
   const [pendingFiles, setPendingFiles] = useState({ khoC: [], khoLgt: [], bienBan: [] })
 
@@ -1048,7 +1050,7 @@ export default function NhapHangTab() {
 
   return (
     <div className="space-y-4">
-      {batches.length > 1 && (
+      {batches.length > 0 && (
         <div className="space-y-1.5">
           {/* Năm > Tháng > Chuyến trong tháng (theo ngày xử lý, khớp thư mục Năm > Tháng trên Storage) */}
           <div className="flex flex-wrap items-center gap-1.5">
@@ -1076,16 +1078,32 @@ export default function NhapHangTab() {
               <button
                 key={batch.id}
                 type="button"
-                onClick={() => { localStorage.setItem(ACTIVE_KEY, batch.id); setActiveId(batch.id) }}
+                onClick={() => { localStorage.setItem(ACTIVE_KEY, batch.id); setActiveId(batch.id); setNameEdit(null) }}
                 className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition-colors ${
                   batch.id === activeId ? 'bg-[#1e3a5f] text-white border-[#1e3a5f]' : 'bg-white text-gray-600 border-gray-200 hover:border-blue-300'
                 }`}
               >
-                <b className="font-semibold">Chuyến {batchesInMonth.length - i}</b>
-                {batch.pdfMetadata?.ngayNhap ? ` · nhập ${batch.pdfMetadata.ngayNhap}` : ''} · xử lý {batchLabelOf(batch.processedAt)}
+                {batchTen(batch) ? <b className="font-semibold">{batchTen(batch)}</b> : <>
+                  <b className="font-semibold">Chuyến {batchesInMonth.length - i}</b>
+                  {batch.pdfMetadata?.ngayNhap ? ` · nhập ${batch.pdfMetadata.ngayNhap}` : ''} · xử lý {batchLabelOf(batch.processedAt)}
+                </>}
               </button>
             ))}
+            {active && nameEdit === null && (
+              <button type="button" onClick={() => setNameEdit(batchTen(active))} className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs text-[#1d6fd1] hover:underline">
+                <Pencil size={12} /> Đổi tên chuyến
+              </button>
+            )}
           </div>
+          {active && nameEdit !== null && (
+            <form className="flex flex-wrap items-center gap-2" onSubmit={(e) => { e.preventDefault(); writeBatchTen(active.id, nameEdit.trim()); setBatches(readBatches()); setNameEdit(null) }}>
+              <input autoFocus value={nameEdit} onChange={(e) => setNameEdit(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setNameEdit(null) }}
+                aria-label="Tên chuyến nhập hàng" placeholder="VD: BBGN20112026 - Nhận 22,23/11 - Kiểm 23,25/11" className="flex-1 min-w-64 border border-gray-200 rounded-lg px-2 py-1.5 text-sm" />
+              <button type="submit" className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#1e3a5f] text-white">Lưu tên</button>
+              <button type="button" onClick={() => setNameEdit(null)} className="px-3 py-1.5 rounded-lg text-xs border border-gray-200">Huỷ</button>
+              <span className="basis-full text-[11px] text-gray-400">{active.pdfMetadata?.ngayNhap ? `Ngày nhập ${active.pdfMetadata.ngayNhap} · ` : ''}xử lý {batchLabelOf(active.processedAt)} · để trống rồi Lưu để về tên mặc định · tên dùng chung với tab Đối chiếu sổ sách</span>
+            </form>
+          )}
         </div>
       )}
 
