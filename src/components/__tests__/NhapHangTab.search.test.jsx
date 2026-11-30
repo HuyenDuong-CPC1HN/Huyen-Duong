@@ -74,3 +74,18 @@ describe('Nhập hàng — đổi tên chuyến (dùng chung tab Đối chiếu 
     expect(JSON.parse(store.values.get('goods_receipt_batches'))[0].ten).toBe('BBGN20112026 - Nhận 22,23/11 - Kiểm 23,25/11')
   })
 })
+
+describe('Nhập hàng — cột Kiện TT (số kiện thực tế)', () => {
+  it('lệch kiện = Kiện TT − (Kiện nguyên + Kiện lẻ); SL TT vẫn so với SL HĐ', () => {
+    store.opsStore.setItem('goods_receipt_batches', JSON.stringify([{
+      id: 'b1', processedAt: '2026-11-21T02:39:00.000Z',
+      khoC: [{ ...row('c1', 'K00547', 'Kama-BFS - Hộp 10 lọ 10ml', '18626I01'), kienNguyen: 28, kienLe: 1, slHoaDon: 10100, kienThucTe: 26 }],
+      khoLgt: [],
+    }]))
+    render(<NhapHangTab />)
+    expect(screen.getAllByRole('columnheader', { name: 'Kiện TT' }).length).toBeGreaterThan(0)
+    const tr = screen.getByText('Kama-BFS - Hộp 10 lọ 10ml').closest('tr')
+    const cells = [...tr.querySelectorAll('td')].map(td => td.textContent.trim())
+    expect(cells.slice(6, 13)).toEqual(['28', '1', '26', '-3', '10100', '—', '—'])
+  })
+})

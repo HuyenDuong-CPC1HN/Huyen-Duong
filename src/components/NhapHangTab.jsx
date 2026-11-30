@@ -235,6 +235,10 @@ function DateCell({ value, onChange, className = '' }) {
 // liên tiếp trong cùng 1 dòng đã đánh dấu.
 function ReceiptTableRow({ row, index, rank, editing, onRowChange, onRemoveRow, onInsertRow, checked, onToggleChecked }) {
   const chenh = calcChenhLech(row)
+  // Kiện TT: số kiện thực tế anh đếm được → lệch kiện = Kiện TT − (Kiện nguyên + Kiện lẻ). SL TT vẫn là số lượng thực tế
+  // (tab Đối chiếu sổ sách lấy làm Thực nhận).
+  const hasKienTT = row.kienThucTe !== null && row.kienThucTe !== undefined && row.kienThucTe !== ''
+  const lechKien = hasKienTT ? Number(row.kienThucTe) - (Number(row.kienNguyen) || 0) - (Number(row.kienLe) || 0) : null
   const highlight = row.needsManual || !row.hanDung
   const rowClass = [
     highlight ? 'bg-amber-50/70' : 'border-t border-gray-50',
@@ -287,6 +291,14 @@ function ReceiptTableRow({ row, index, rank, editing, onRowChange, onRemoveRow, 
       </td>
       <td className="px-2 py-1.5 text-right">
         {editing ? <EditableCell type="number" value={row.kienLe} onChange={(v) => onRowChange(index, 'kienLe', v)} /> : row.kienLe}
+      </td>
+      <td className="px-2 py-1.5">
+        {editing ? (
+          <EditableCell type="number" value={row.kienThucTe ?? null} onChange={(v) => onRowChange(index, 'kienThucTe', v)} className="bg-amber-100" />
+        ) : (hasKienTT ? row.kienThucTe : '—')}
+      </td>
+      <td className={`px-2 py-1.5 text-right font-medium ${getChenhLechColor(lechKien)}`}>
+        {lechKien ?? '—'}
       </td>
       <td className="px-2 py-1.5 text-right">
         {editing ? <EditableCell type="number" value={row.slHoaDon} onChange={(v) => onRowChange(index, 'slHoaDon', v)} /> : row.slHoaDon}
@@ -438,7 +450,7 @@ function ReceiptTable({ title, rows, editing, onRowChange, onRemoveRow, onInsert
         <table className="w-full text-xs">
           <thead className="bg-gray-50 text-gray-600">
             <tr>
-              {['STT', 'Mã hàng', 'Tên hàng', 'ĐVT', 'Số lô', 'Hạn dùng', 'Kiện nguyên', 'Kiện lẻ', 'SL HĐ', 'SL TT', 'Chênh lệch', 'Ghi chú'].map(h => (
+              {['STT', 'Mã hàng', 'Tên hàng', 'ĐVT', 'Số lô', 'Hạn dùng', 'Kiện nguyên', 'Kiện lẻ', 'Kiện TT', 'Lệch kiện', 'SL HĐ', 'SL TT', 'Chênh lệch', 'Ghi chú'].map(h => (
                 SORTABLE_COLUMNS[h] ? (
                   <SortableHeader
                     key={h}
@@ -458,7 +470,7 @@ function ReceiptTable({ title, rows, editing, onRowChange, onRemoveRow, onInsert
           </thead>
           <tbody>
             {found.matched && ordered.length === 0 && (
-              <tr><td colSpan={editing ? 13 : 12} className="px-2 py-4 text-center text-gray-400">Không có dòng nào khớp “{query.trim()}”</td></tr>
+              <tr><td colSpan={editing ? 15 : 14} className="px-2 py-4 text-center text-gray-400">Không có dòng nào khớp “{query.trim()}”</td></tr>
             )}
             {ordered.map(({ row, originalIndex }, rank) => (
               <ReceiptTableRow
