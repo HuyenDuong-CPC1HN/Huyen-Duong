@@ -13,7 +13,8 @@ export default function KeToanPapers({ it }) {
         { key: 'xl', label: 'BB xử lý', landscape: false, node: <XuLyPaper phieu={p.huy} keToan={p.keToan} /> },
       ] : [])
     : [
-        ...(p.th ? [{ key: 'th', label: p.th.pdf?.mau === 'NOIBO' ? 'BB trả hàng nội bộ' : 'BB trả lại hàng', landscape: false, node: <FlowV2TraHangPaper slip={p.th} /> }] : []),
+        ...(p.ths?.length ? p.ths : p.th ? [p.th] : []).map((th, i, all) => ({ key: `th${i}`, landscape: false, node: <FlowV2TraHangPaper slip={th} />,
+          label: `${th.pdf?.mau === 'NOIBO' ? 'BB trả hàng nội bộ' : 'BB trả lại hàng'}${all.length > 1 ? ` · HĐ ${th.form?.soHD || i + 1}` : ''}` })),
         ...(p.xm ? [{ key: 'xm', label: 'BB xác minh (nhập lại)', landscape: true, node: <div className="flowv2-paper"><XacMinhPaper slip={p.xm} /></div> }] : []),
       ]
   if (!docs.length) return <div className="text-sm text-gray-500">Chưa có biên bản — nhờ kho mở tab Hàng trả &amp; huỷ để cập nhật.</div>

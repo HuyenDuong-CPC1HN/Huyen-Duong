@@ -327,7 +327,7 @@ export function caseAsReturnSlip(c) {
 export function applyParsedReturn(c, parsed) {
   const old = c.traHang?.form || {}
   const keep = Object.fromEntries(['soHD', 'kyHieu', 'ngayHD', 'mst'].filter(k => old[k]).map(k => [k, old[k]]))
-  const traHang = { ...parsed.traHang, form: { ...parsed.traHang.form, ...keep } }
+  const traHang = { ...parsed.traHang, form: { ...parsed.traHang.form, ...keep }, ...(c.traHang?.extraHD?.length ? { extraHD: c.traHang.extraHD } : {}) }
   const items = c.items.map((it, i) => {
     const p = parsed.items?.[i]
     return p && (it.donGia === null || it.donGia === undefined || it.donGia === '') && p.donGia != null ? { ...it, donGia: p.donGia } : it
@@ -335,18 +335,32 @@ export function applyParsedReturn(c, parsed) {
   return { ...c, khachHang: c.khachHang || parsed.khachHang || '', traHang, items }
 }
 
+// Hoá đơn của Biên bản trả lại hàng: HĐ 1 ở traHang.form (soHD, kyHieu, ngayHD), hoá đơn thêm ở traHang.extraHD.
+// Khách có nhiều hoá đơn: mỗi hoá đơn 1 BB trả hàng (dòng hàng gán hoá đơn qua item.hdIdx, mặc định HĐ 1), BB xác minh chung.
+export const invoicesOf = th => (th ? [{ soHD: th.form?.soHD || '', kyHieu: th.form?.kyHieu || '', ngayHD: th.form?.ngayHD || '' }, ...(th.extraHD || [])] : [])
+export const itemHdIdx = (it, n) => { const i = Number(it?.hdIdx) || 0; return i > 0 && i < n ? i : 0 }
+
 // Phiếu đầy đủ (Biên bản trả lại hàng + BB xác minh) đúng dạng tab Nhập trả lại — dùng cho bản xem trước biên bản
 // trả hàng và nút xuất Word (exportReturnSlipDocs). Chỉ hồ sơ khách từ chối nhận (có traHang).
-export function caseReturnSlip(c) {
+// hdIdx: chỉ lấy dòng hàng của hoá đơn đó (số / ký hiệu / ngày theo hoá đơn đó); bỏ trống: mọi dòng, hoá đơn 1.
+export function caseReturnSlip(c, hdIdx = null) {
   if (!c.traHang) return null
-  const xm = caseAsReturnSlip(c)
+  const inv = invoicesOf(c.traHang)
+  const cc = hdIdx === null ? c : { ...c, items: c.items.filter(it => itemHdIdx(it, inv.length) === hdIdx) }
+  const xm = caseAsReturnSlip(cc)
   const src = { ...c.traHang.pdf, benMua: { ...(c.traHang.pdf.benMua || {}), ten: c.khachHang || c.traHang.pdf.benMua?.ten || '' } }
-  const priced = recalcManualPdf({ ...src, items: c.items.filter(it => it.maHang || it.tenHang).map(it => ({ ten: it.tenHang, dvt: it.dvt, soLuong: it.soLuong ?? 0, soLo: it.soLo, donGia: it.donGia ?? 0 })) })
+  const priced = recalcManualPdf({ ...src, items: cc.items.filter(it => it.maHang || it.tenHang).map(it => ({ ten: it.tenHang, dvt: it.dvt, soLuong: it.soLuong ?? 0, soLo: it.soLo, donGia: it.donGia ?? 0 })) })
   return {
     maPhieu: c.soDon, khachHang: c.khachHang,
-    pdf: { ...priced, bangChu: src.manual ? priced.bangChu : (src.bangChu || priced.bangChu) },
-    form: { ...c.traHang.form, ...xm.form, xmMau: c.kho === 'DTP' ? 'U' : 'C' },
+    pdf: { ...priced, bangChu: src.manual || hdIdx !== null ? priced.bangChu : (src.bangChu || priced.bangChu) },
+    form: { ...c.traHang.form, ...(hdIdx !== null ? inv[hdIdx] : {}), ...xm.form, xmMau: c.kho === 'DTP' ? 'U' : 'C' },
   }
+}
+// Các BB trả hàng của hồ sơ: 1 hoá đơn → 1 bản như cũ; nhiều hoá đơn → mỗi hoá đơn 1 bản.
+export function caseReturnSlips(c) {
+  if (!c.traHang) return []
+  const n = invoicesOf(c.traHang).length
+  return n < 2 ? [caseReturnSlip(c)] : Array.from({ length: n }, (_, i) => caseReturnSlip(c, i))
 }
 
 // Việc đang chờ 1 kế toán: hồ sơ ở bước kế toán + đợt huỷ ở bước kế toán.
@@ -379,8 +393,9 @@ export function ktQueue({ cases, batches }) {
         kind: 'case', id: c.id, keToan: c.keToan || DEFAULT_KE_TOAN, kho: c.kho, viec: 'Nhập trả lại (phiếu nhập + hoá đơn)',
         loai: CASE_FLOWS[c.kind].short, khachHang: c.khachHang || '', so: c.soDon || '',
         hoaDon: hd?.soHD ? { so: hd.soHD, kyHieu: hd.kyHieu || '', ngay: hd.ngayHD || '' } : null,
+        hoaDons: invoicesOf(c.traHang).filter(x => x.soHD).map(x => ({ so: x.soHD, kyHieu: x.kyHieu || '', ngay: x.ngayHD || '' })),
         since: c.stepAt, items: ktRows(c.items),
-        papers: { xm: caseAsReturnSlip(c), th: traHang ? caseReturnSlip({ ...c, traHang }) : null },
+        papers: { xm: caseAsReturnSlip(c), th: traHang ? caseReturnSlip({ ...c, traHang }) : null, ths: traHang ? caseReturnSlips({ ...c, traHang }) : [] },
       }
     }),
     ...batches.filter(b => BATCH_STEPS[b.step]?.kt).map(b => ({

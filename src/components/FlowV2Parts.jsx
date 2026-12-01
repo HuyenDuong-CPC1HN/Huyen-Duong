@@ -131,10 +131,11 @@ export function Dots({ total, current, color }) {
 // liên tục không mất con trỏ.
 const COL_DEF = {
   maHang: ['Mã hàng', 84], tenHang: ['Tên hàng', 180], soLo: ['Số lô', 90], hanDung: ['Hạn dùng', 100],
-  soLuong: ['SL', 64], dvt: ['ĐVT', 60], kho: ['Kho', 80], donGia: ['Đơn giá (gồm VAT)', 110], quyCach: ['Quy cách', 110], tinhTrang: ['Tình trạng', 180], loDoi: ['Lô xuất đổi', 100],
+  soLuong: ['SL', 64], dvt: ['ĐVT', 60], kho: ['Kho', 80], donGia: ['Đơn giá (gồm VAT)', 110], quyCach: ['Quy cách', 110], tinhTrang: ['Tình trạng', 180], loDoi: ['Lô xuất đổi', 100], hdIdx: ['Hoá đơn', 120],
 }
-export function ItemsEditor({ items, onChange, cols = ['maHang', 'tenHang', 'soLo', 'hanDung', 'soLuong', 'dvt'], onAdd, onRemove, readOnlyCols = [] }) {
-  const setCell = (i, k, v) => onChange(items.map((it, idx) => (idx === i ? { ...it, [k]: k === 'soLuong' || k === 'donGia' ? (v === '' ? null : Number(v)) : v } : it)))
+// selects: { cột: [[giá trị, nhãn]] } — cột chọn từ danh sách (VD hdIdx: dòng hàng thuộc hoá đơn nào).
+export function ItemsEditor({ items, onChange, cols = ['maHang', 'tenHang', 'soLo', 'hanDung', 'soLuong', 'dvt'], onAdd, onRemove, readOnlyCols = [], selects = {} }) {
+  const setCell = (i, k, v) => onChange(items.map((it, idx) => (idx === i ? { ...it, [k]: k === 'soLuong' || k === 'donGia' ? (v === '' ? null : Number(v)) : k === 'hdIdx' ? Number(v) || 0 : v } : it)))
   return (
     <div className="flex flex-col gap-2">
       <div style={{ overflowX: 'auto' }}>
@@ -147,6 +148,10 @@ export function ItemsEditor({ items, onChange, cols = ['maHang', 'tenHang', 'soL
                   <td key={k} className="px-1 py-1" style={{ minWidth: COL_DEF[k][1] }}>
                     {readOnlyCols.includes(k)
                       ? <span className="block py-1.5">{k === 'hanDung' ? fmtDateVi(it[k]) : (it[k] ?? '')}</span>
+                      : selects[k]
+                        ? <select value={it[k] ?? selects[k][0][0]} onChange={e => setCell(i, k, e.target.value)} className={handCls} aria-label={`${COL_DEF[k][0]} dòng ${i + 1}`}>
+                            {selects[k].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                          </select>
                       : k === 'hanDung'
                         ? <DateTextInput value={it.hanDung} onChange={v => setCell(i, 'hanDung', v)} aria-label={`Hạn dùng dòng ${i + 1}`} />
                         : k === 'tenHang' || k === 'tinhTrang' // chữ dài: tự xuống dòng

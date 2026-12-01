@@ -148,6 +148,30 @@ describe('Hàng trả & huỷ (Demo) — khách từ chối nhận có Biên b�
     expect(c.traHang.form.soHD).toBe('00038621')
     expect(c.traHang.pdf.benC.daiDien).toBe('Nguyễn Văn A')
   })
+  it('khách 2 hoá đơn: thêm HĐ 2, gán dòng hàng → 2 BB trả hàng (mỗi bản đúng dòng của hoá đơn), BB xác minh chung', async () => {
+    render(<FlowV2Tab />)
+    createCase('tra', /Khách từ chối nhận/)
+    await screen.findByLabelText('Khách hàng')
+    fireEvent.change(screen.getByLabelText('Tên hàng dòng 1'), { target: { value: 'Hàng hoá đơn một' } })
+    fireEvent.change(screen.getByLabelText('SL dòng 1'), { target: { value: '2' } })
+    fireEvent.click(screen.getByRole('button', { name: '+ Thêm dòng' }))
+    fireEvent.change(screen.getByLabelText('Tên hàng dòng 2'), { target: { value: 'Hàng hoá đơn hai' } })
+    fireEvent.change(screen.getByLabelText('SL dòng 2'), { target: { value: '3' } })
+    fireEvent.change(screen.getByLabelText('Số hoá đơn'), { target: { value: '185695' } })
+    fireEvent.click(screen.getByRole('button', { name: '+ Thêm hoá đơn' }))
+    fireEvent.change(screen.getByLabelText('Số hoá đơn HĐ 2'), { target: { value: '185700' } })
+    fireEvent.change(screen.getByLabelText('Hoá đơn dòng 2'), { target: { value: '1' } })
+    const c = read('flowv2_cases')[0]
+    expect(c.traHang.extraHD).toEqual([{ soHD: '185700', kyHieu: '', ngayHD: '' }])
+    expect(c.items.map(it => it.hdIdx || 0)).toEqual([0, 1])
+    fireEvent.click(screen.getByRole('button', { name: 'BB trả hàng nội bộ · HĐ 185700' }))
+    expect(screen.getAllByText('185700').length).toBeGreaterThan(1) // số HĐ 2 in trên BB trả hàng thứ 2
+    expect(screen.getByRole('button', { name: 'BB trả hàng nội bộ · HĐ 185695' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'BB xác minh (nhập lại)' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Bỏ HĐ 2' }))
+    expect(read('flowv2_cases')[0].items.map(it => it.hdIdx || 0)).toEqual([0, 0])
+    expect(screen.getByRole('button', { name: 'BB trả hàng nội bộ' })).toBeInTheDocument()
+  })
 })
 
 describe('Hàng trả & huỷ (Demo) — hồ sơ cũ chưa có phần biên bản trả hàng', () => {

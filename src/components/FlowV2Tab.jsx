@@ -3,7 +3,7 @@ import { Link2, Plus, Search, X } from 'lucide-react'
 import {
   BATCH_STEPS, BOARD_COLS, CASE_FLOWS, FLOWV2_EVENT, PS_LOAI, advanceBatch, advanceCase, applyKtDone, backBatch, backCase, daysSince, setDoneDate,
   addToBatch, dissolveBatch, doneMonth, doneMonthOptions, fmtDateVi, fmtMonthVi, KIND_BORDER, ktLinkUrl, ktPending, monthKey, makeBatch, newKtToken,
-  toIsoDate, newCase, newItem, newPsEntry, stepOfCase, fmtDateTimeVi,
+  toIsoDate, newCase, newItem, newPsEntry, stepOfCase, fmtDateTimeVi, invoicesOf,
 } from '../utils/flowV2'
 import { fetchKtDone, readFlowV2, readKtLinks, readLegacySources, removeKtDone, syncKtQueue, writeFlowV2, writeKtLinks } from '../data/flowV2Store'
 import { KE_TOAN_LIST } from '../utils/returnSlips'
@@ -175,7 +175,7 @@ function CaseRow({ c, stt, batch, onOpen, open, onToggle, selected = false, onSe
             <div key={it.rowId} className="text-xs text-[#1e3a5f] bg-blue-50 rounded px-1.5 py-0.5 mt-1">{[it.maHang, it.tenHang].filter(Boolean).join(' · ')}{it.soLo ? ` · lô ${it.soLo}` : ''}</div>
           ))}
         </td>
-        <td className={td}><div className="font-mono text-xs font-bold">{c.soDon || <span className="font-sans font-normal text-gray-400">chưa có số đơn</span>}</div>{(c.traHang?.form?.soHD || c.traHang?.form?.ngayHD) && <div className="text-xs text-gray-600 mt-0.5 whitespace-nowrap">HĐ {c.traHang.form.soHD || '—'}{c.traHang.form.ngayHD ? ` · ${fmtDateVi(c.traHang.form.ngayHD)}` : ''}</div>}<div className="text-xs text-gray-500 mt-0.5">{items.length} mặt hàng</div></td>
+        <td className={td}><div className="font-mono text-xs font-bold">{c.soDon || <span className="font-sans font-normal text-gray-400">chưa có số đơn</span>}</div>{(c.traHang?.form?.soHD || c.traHang?.form?.ngayHD) && <div className="text-xs text-gray-600 mt-0.5 whitespace-nowrap" title={invoicesOf(c.traHang).map(x => `HĐ ${x.soHD || '—'}${x.ngayHD ? ` · ${fmtDateVi(x.ngayHD)}` : ''}`).join('\n')}>HĐ {c.traHang.form.soHD || '—'}{c.traHang.form.ngayHD ? ` · ${fmtDateVi(c.traHang.form.ngayHD)}` : ''}{c.traHang.extraHD?.length ? <b className="ml-1 text-[#1d6fd1]">+{c.traHang.extraHD.length} HĐ</b> : null}</div>}<div className="text-xs text-gray-500 mt-0.5">{items.length} mặt hàng</div></td>
         <td className={`${td} min-w-52`}>
           <div className="text-[13px] font-semibold text-gray-800">{s.col === 4 ? `✓ ${s.t}` : s.t}{s.k === 'dangHuy' && batch ? ` ${batch.no}` : ''}</div>
           <Dots total={flow.steps.length} current={c.step} color={KIND_BORDER[c.kind]} />
@@ -368,7 +368,7 @@ export default function FlowV2Tab({ initialOpen = null } = {}) {
   const saveBatch = b => save({ batches: data.batches.map(x => (x.id === b.id ? b : x)) })
 
   const visible = useMemo(() => data.cases.filter(c => (khoFilter === 'all' || c.kho === khoFilter) && (kindFilter === 'all' || c.kind === kindFilter)
-    && (!q.trim() || hitAll([c.khachHang, c.tenKhac, c.soDon, c.ghiChu, ...c.items.flatMap(it => [it.maHang, it.tenHang, it.soLo])].join(' '), words(q)))), [data.cases, khoFilter, kindFilter, q])
+    && (!q.trim() || hitAll([c.khachHang, c.tenKhac, c.soDon, c.ghiChu, ...invoicesOf(c.traHang).map(x => x.soHD), ...c.items.flatMap(it => [it.maHang, it.tenHang, it.soLo])].join(' '), words(q)))), [data.cases, khoFilter, kindFilter, q])
   const batchById = id => data.batches.find(b => b.id === id)
 
   const caseObj = openCase && data.cases.find(c => c.id === openCase)
@@ -443,9 +443,10 @@ export default function FlowV2Tab({ initialOpen = null } = {}) {
   const openBatches = data.batches.filter(b => b.step < BATCH_STEPS.length - 1).length
   // Tab bước + danh sách của tab: Hoàn thành chỉ tháng đang chọn (đang tìm thì mọi tháng); "quá 3 ngày" lọc hồ sơ đứng lâu.
   // Ngày hoá đơn: hồ sơ khách từ chối nhận có ngày hoá đơn ở Biên bản trả hàng; hồ sơ chưa có thì tính theo ngày tạo.
-  const hdDay = c => c.traHang?.form?.ngayHD || (c.createdAt ? toIsoDate(new Date(c.createdAt)) : '')
+  // Nhiều hoá đơn: hồ sơ vào khoảng lọc khi có ít nhất 1 hoá đơn trong khoảng.
+  const hdDays = c => { const d = invoicesOf(c.traHang).map(x => x.ngayHD).filter(Boolean); return d.length ? d : [c.createdAt ? toIsoDate(new Date(c.createdAt)) : ''] }
   const hasRange = !!(range.from || range.to)
-  const inRange = c => !hasRange || ((!range.from || hdDay(c) >= range.from) && (!range.to || hdDay(c) <= range.to))
+  const inRange = c => !hasRange || hdDays(c).some(d => (!range.from || d >= range.from) && (!range.to || d <= range.to))
   const shownCases = visible.filter(c => inRange(c) && (!lateOnly || (daysSince(c.stepAt) >= 3 && stepOfCase(c).col < 4)))
   // Hoàn thành: đang tìm hoặc đang lọc khoảng ngày thì bỏ lọc tháng
   const inTab = ci => shownCases.filter(c => stepOfCase(c).col === ci && (ci !== 4 || q.trim() || hasRange || doneMonth(c) === doneMon))

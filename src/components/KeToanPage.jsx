@@ -19,7 +19,7 @@ const fmtDay = iso => { const d = new Date(iso); return Number.isNaN(d.getTime()
 const daysSince = iso => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? 0 : Math.max(0, Math.floor((Date.now() - d) / 86400000)) }
 const fmtQty = v => (v === null || v === undefined || v === '' ? '' : new Intl.NumberFormat('vi-VN').format(v))
 const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase()
-const searchText = it => norm([it.khachHang, it.so, it.loai, it.hoaDon?.so, it.hoaDon?.kyHieu,
+const searchText = it => norm([it.khachHang, it.so, it.loai, it.hoaDon?.so, it.hoaDon?.kyHieu, ...(it.hoaDons || []).map(h => h.so),
   ...it.items.flatMap(r => [r.maHang, r.tenHang, r.soLo])].join(' '))
 const keyOf = it => `${it.kind}:${it.id}`
 
@@ -58,7 +58,7 @@ function TaskRow({ it, open, asking, busy, onToggle, onAsk, onCancel, onDone }) 
         <div className="px-3 pb-3 flex flex-col gap-3 border-t border-gray-100 pt-3">
           <div className="text-sm text-gray-700 flex flex-col gap-0.5">
             <div>Việc cần làm: <b>{it.viec}</b> · {it.loai} · chờ từ {fmtDay(it.since)}</div>
-            {it.hoaDon && <div>Hoá đơn: số <b>{it.hoaDon.so}</b>{it.hoaDon.kyHieu ? `, ký hiệu ${it.hoaDon.kyHieu}` : ''}{it.hoaDon.ngay ? `, ngày ${fmtDate(it.hoaDon.ngay)}` : ''}</div>}
+            {(it.hoaDons?.length ? it.hoaDons : it.hoaDon ? [it.hoaDon] : []).map((h, i) => <div key={i}>Hoá đơn: số <b>{h.so}</b>{h.kyHieu ? `, ký hiệu ${h.kyHieu}` : ''}{h.ngay ? `, ngày ${fmtDate(h.ngay)}` : ''}</div>)}
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-[13px] border-collapse min-w-[560px]">

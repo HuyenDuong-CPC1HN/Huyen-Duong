@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  addToBatch, advanceBatch, advanceCase, applyKtDone, backBatch, backCase, batchAsHuyPhieu, caseAsReturnSlip, dissolveBatch, ktLinkUrl, ktPending,
+  addToBatch, caseReturnSlips, advanceBatch, advanceCase, applyKtDone, backBatch, backCase, batchAsHuyPhieu, caseAsReturnSlip, dissolveBatch, ktLinkUrl, ktPending,
   ktQueue, makeBatch, newCase, newItem, newKtToken, newPsEntry, nextBatchNo, parseDateText, stepIndex, stepOfCase,
 } from '../flowV2'
 
@@ -262,5 +262,22 @@ describe('addToBatch — thêm mục Chờ huỷ vào đợt đang lập biên b
     expect(r2.cases[0].batchId).toBe(r1.batchId)
     const signed = { ...s, batches: s.batches.map(b => ({ ...b, step: 1 })) }
     expect(addToBatch(signed, r1.batchId, [loiEntry.id], now)).toBe(signed)
+  })
+})
+
+describe('caseReturnSlips — khách nhiều hoá đơn', () => {
+  it('1 hoá đơn: 1 BB như cũ; 2 hoá đơn: mỗi hoá đơn 1 BB, đúng dòng hàng, số / ngày hoá đơn, thành tiền riêng', () => {
+    const c = newCase({ kind: 'tra', sub: 'tuChoi', kho: 'DTP', khachHang: 'NT An', items: [
+      newItem({ tenHang: 'Hàng 1', soLuong: 2, donGia: 1000, soLo: 'A' }), newItem({ tenHang: 'Hàng 2', soLuong: 3, donGia: 2000, soLo: 'B', hdIdx: 1 }),
+    ] }, now)
+    expect(caseReturnSlips(c)).toHaveLength(1)
+    expect(caseReturnSlips(c)[0].pdf.items).toHaveLength(2)
+    const two = { ...c, traHang: { ...c.traHang, form: { ...c.traHang.form, soHD: '185695', ngayHD: '2026-12-04' }, extraHD: [{ soHD: '185700', kyHieu: '1C26TNT', ngayHD: '2026-12-05' }] } }
+    const [a, b] = caseReturnSlips(two)
+    expect(a.pdf.items.map(it => it.ten)).toEqual(['Hàng 1'])
+    expect(a.form).toMatchObject({ soHD: '185695', ngayHD: '2026-12-04' })
+    expect(b.pdf.items.map(it => it.ten)).toEqual(['Hàng 2'])
+    expect(b.form).toMatchObject({ soHD: '185700', kyHieu: '1C26TNT', ngayHD: '2026-12-05' })
+    expect(b.form.items.map(it => it.soLo)).toEqual(['B']) // số lô khớp dòng hàng của bản đó
   })
 })

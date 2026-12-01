@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, FileDown, RefreshCw, Undo2 } from 'lucide-react'
 import { KE_TOAN_LIST } from '../utils/returnSlips'
-import { CASE_FLOWS, BATCH_STEPS, caseAsReturnSlip, applyParsedReturn, caseReturnSlip, daysSince, fmtDateTimeVi, newItem, newTraHang, stepOfCase, toIsoDate } from '../utils/flowV2'
+import { CASE_FLOWS, BATCH_STEPS, caseAsReturnSlip, applyParsedReturn, caseReturnSlip, caseReturnSlips, invoicesOf, daysSince, fmtDateTimeVi, newItem, newTraHang, stepOfCase, toIsoDate } from '../utils/flowV2'
 import { exportReturnSlipDocs } from '../utils/exportReturnSlip'
 import { uploadFlowFiles, getFlowFileUrl, downloadFlowFile } from '../data/flowV2Files'
 import { readReturnPdf } from '../utils/flowV2Pdf'
@@ -63,6 +63,18 @@ export default function FlowV2CaseWorkspace({ c, batch, onSave, onAdvance, onBac
   const setTh = (k, v) => set({ traHang: { ...th, form: { ...th.form, [k]: v } } })
   const setThPdf = patch => set({ traHang: { ...th, pdf: { ...th.pdf, ...patch } } })
   const fullSlip = th ? caseReturnSlip({ ...c, traHang: th }) : null
+  // Khách nhiều hoá đơn: mỗi hoá đơn 1 BB trả hàng (dòng hàng chọn hoá đơn ở cột "Hoá đơn"), BB xác minh chung.
+  const inv = invoicesOf(th)
+  const multiHD = inv.length > 1
+  const thSlips = th ? caseReturnSlips({ ...c, traHang: th }) : []
+  const hdLabel = (x, i) => `HĐ ${i + 1}${x.soHD ? ` · ${x.soHD}` : ''}`
+  const setExtraHD = (i, k, v) => set({ traHang: { ...th, extraHD: th.extraHD.map((x, j) => (j === i ? { ...x, [k]: v } : x)) } })
+  const addHD = () => set({ traHang: { ...th, extraHD: [...(th.extraHD || []), { soHD: '', kyHieu: th.form.kyHieu || '', ngayHD: '' }] } })
+  // Bỏ hoá đơn thêm thứ i (HĐ i+2): dòng của hoá đơn đó về HĐ 1, các hoá đơn sau lùi 1
+  const removeHD = i => set({
+    traHang: { ...th, extraHD: th.extraHD.filter((_, j) => j !== i) },
+    items: c.items.map(it => { const k = Number(it.hdIdx) || 0; return k === i + 1 ? { ...it, hdIdx: 0 } : k > i + 1 ? { ...it, hdIdx: k - 1 } : it }),
+  })
   // Đọc lại file biên bản / hoá đơn đã tải khi tạo hồ sơ → điền Bên A / B / C, lý do, đơn giá… (không bắt gõ tay).
   // fileList: chọn file mới thay vì file đã lưu. Hồ sơ cũ chưa có phần biên bản trả hàng thì tự đọc 1 lần khi mở.
   const storedPdf = (c.files || []).find(f => /\.pdf$/i.test(f.name) && f.storagePath)
@@ -86,7 +98,12 @@ export default function FlowV2CaseWorkspace({ c, batch, onSave, onAdvance, onBac
   }, [c.id])
   const exportWord = async () => {
     setError(''); setBusy('export')
-    try { await exportReturnSlipDocs(fullSlip) } catch (err) { setError(err.message || 'Xuất file thất bại.') } finally { setBusy('') }
+    try {
+      if (multiHD) {
+        for (const [i, sl] of thSlips.entries()) await exportReturnSlipDocs(sl, { xacMinh: false, suffix: `_HD${inv[i].soHD || i + 1}` })
+        await exportReturnSlipDocs(fullSlip, { traHang: false })
+      } else await exportReturnSlipDocs(fullSlip)
+    } catch (err) { setError(err.message || 'Xuất file thất bại.') } finally { setBusy('') }
   }
 
   const upload = key => async (files) => {
@@ -126,8 +143,8 @@ export default function FlowV2CaseWorkspace({ c, batch, onSave, onAdvance, onBac
                 <select value={c.form.keToan} onChange={e => set({ form: { ...c.form, keToan: e.target.value }, keToan: e.target.value })} className={handCls} aria-label="Kế toán tham gia">{KE_TOAN_LIST.map(n => <option key={n}>{n}</option>)}</select>
               </Field>
             </div>
-            <ItemsEditor items={c.items} onChange={items => set({ items })}
-              cols={th ? ['maHang', 'tenHang', 'soLo', 'hanDung', 'soLuong', 'dvt', 'donGia', 'quyCach', 'tinhTrang'] : ['maHang', 'tenHang', 'soLo', 'hanDung', 'soLuong', 'dvt', 'quyCach', 'tinhTrang']}
+            <ItemsEditor items={c.items} onChange={items => set({ items })} selects={multiHD ? { hdIdx: inv.map((x, i) => [i, hdLabel(x, i)]) } : {}}
+              cols={th ? [...(multiHD ? ['hdIdx'] : []), 'maHang', 'tenHang', 'soLo', 'hanDung', 'soLuong', 'dvt', 'donGia', 'quyCach', 'tinhTrang'] : ['maHang', 'tenHang', 'soLo', 'hanDung', 'soLuong', 'dvt', 'quyCach', 'tinhTrang']}
               onAdd={() => set({ items: [...c.items, newItem({ tinhTrang: c.kind === 'tra' ? 'Hàng nguyên vẹn' : (c.loiLyDo || 'Hàng lỗi') })] })}
               onRemove={i => set({ items: c.items.length > 1 ? c.items.filter((_, idx) => idx !== i) : [newItem()] })} />
             {!hasItems && <div className="text-xs text-amber-700">Gõ ít nhất 1 dòng hàng (mã hoặc tên) để làm biên bản.</div>}
@@ -158,9 +175,21 @@ export default function FlowV2CaseWorkspace({ c, batch, onSave, onAdvance, onBac
               {readMsg && <div className="text-xs text-green-700">{readMsg}</div>}
               <div style={grid(160)}>
                 <Field label="Ngày lập" kind="hand"><input type="date" value={th.form.ngayLap} onChange={e => setTh('ngayLap', e.target.value)} className={handCls} aria-label="Ngày lập BB trả hàng" /></Field>
-                <Field label="Số hoá đơn" kind="hand"><input value={th.form.soHD} onChange={e => setTh('soHD', e.target.value)} className={handCls} aria-label="Số hoá đơn" /></Field>
+                <Field label={multiHD ? 'Số hoá đơn (HĐ 1)' : 'Số hoá đơn'} kind="hand"><input value={th.form.soHD} onChange={e => setTh('soHD', e.target.value)} className={handCls} aria-label="Số hoá đơn" /></Field>
                 <Field label="Ký hiệu" kind="hand"><input value={th.form.kyHieu} onChange={e => setTh('kyHieu', e.target.value)} className={handCls} aria-label="Ký hiệu hoá đơn" /></Field>
                 <Field label="Ngày hoá đơn" kind="hand"><input type="date" value={th.form.ngayHD} onChange={e => setTh('ngayHD', e.target.value)} className={handCls} aria-label="Ngày hoá đơn" /></Field>
+                {(th.extraHD || []).map((x, i) => (
+                  <Fragment key={i}>
+                    <Field label={`Số hoá đơn (HĐ ${i + 2})`} kind="hand"><input value={x.soHD} onChange={e => setExtraHD(i, 'soHD', e.target.value)} className={handCls} aria-label={`Số hoá đơn HĐ ${i + 2}`} /></Field>
+                    <Field label="Ký hiệu" kind="hand"><input value={x.kyHieu} onChange={e => setExtraHD(i, 'kyHieu', e.target.value)} className={handCls} aria-label={`Ký hiệu hoá đơn HĐ ${i + 2}`} /></Field>
+                    <Field label={<span className="flex items-center gap-2">Ngày hoá đơn<button type="button" onClick={() => removeHD(i)} className="text-red-600 hover:underline" aria-label={`Bỏ HĐ ${i + 2}`}>Bỏ HĐ {i + 2}</button></span>} kind="hand">
+                      <input type="date" value={x.ngayHD} onChange={e => setExtraHD(i, 'ngayHD', e.target.value)} className={handCls} aria-label={`Ngày hoá đơn HĐ ${i + 2}`} /></Field>
+                  </Fragment>
+                ))}
+                <div className="flex items-end" style={{ gridColumn: '1 / -1' }}>
+                  <button type="button" onClick={addHD} className="sheet-tab-action">+ Thêm hoá đơn</button>
+                  {multiHD && <span className="ml-2 text-[11px] text-gray-500">Mỗi hoá đơn 1 BB trả hàng, BB xác minh chung. Chọn hoá đơn cho từng dòng ở cột "Hoá đơn" trong bảng hàng.</span>}
+                </div>
                 {th.pdf.mau === 'NOIBO' ? (
                   <>
                     <Field label="Bên A · Kế toán" kind="hand"><select value={th.form.benA} onChange={e => setTh('benA', e.target.value)} className={handCls} aria-label="Bên A">{KE_TOAN_LIST.map(n => <option key={n}>{n}</option>)}</select></Field>
@@ -176,7 +205,7 @@ export default function FlowV2CaseWorkspace({ c, batch, onSave, onAdvance, onBac
             </div>
           )}
           {next('In xong → Chờ ký', {}, !hasItems)}
-          {th && <button type="button" onClick={() => void exportWord()} disabled={busy === 'export'} className="sheet-tab-action self-start"><FileDown size={13} /> {busy === 'export' ? 'Đang tạo file…' : 'Xuất Word BB trả hàng + BB xác minh (khi cần)'}</button>}
+          {th && <button type="button" onClick={() => void exportWord()} disabled={busy === 'export'} className="sheet-tab-action self-start"><FileDown size={13} /> {busy === 'export' ? 'Đang tạo file…' : (multiHD ? `Xuất Word ${inv.length} BB trả hàng + BB xác minh (khi cần)` : 'Xuất Word BB trả hàng + BB xác minh (khi cần)')}</button>}
         </>
       )
       break
@@ -288,7 +317,8 @@ export default function FlowV2CaseWorkspace({ c, batch, onSave, onAdvance, onBac
               {readOnlyPhotos.map(([k, label]) => <PhotoBox key={k} title={label} files={c[k]} getUrl={getFlowFileUrl} readOnly />)}
             </div>
             {showPaper && <PreviewPrintPanel docs={[
-              ...(fullSlip ? [{ key: 'th', label: fullSlip.pdf.mau === 'NOIBO' ? 'BB trả hàng nội bộ' : 'BB trả lại hàng', landscape: false, node: <FlowV2TraHangPaper slip={fullSlip} /> }] : []),
+              ...thSlips.map((sl, i) => ({ key: `th${i}`, landscape: false, node: <FlowV2TraHangPaper slip={sl} />,
+                label: `${sl.pdf.mau === 'NOIBO' ? 'BB trả hàng nội bộ' : 'BB trả lại hàng'}${multiHD ? ` · HĐ ${inv[i].soHD || i + 1}` : ''}` })),
               { key: 'xm', label: 'BB xác minh (nhập lại)', landscape: true, node: <div className="flowv2-paper"><XacMinhPaper slip={caseAsReturnSlip(c)} /></div> },
             ]} />}
           </div>

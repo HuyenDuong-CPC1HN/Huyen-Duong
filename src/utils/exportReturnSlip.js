@@ -120,14 +120,16 @@ function fileLabel(slip) {
   return String(base).replace(/[\\/:*?"<>|]+/g, '-').trim().slice(0, 60)
 }
 
-export async function exportReturnSlipDocs(slip) {
+// opts.traHang / opts.xacMinh: chọn file xuất (mặc định cả 2); opts.suffix thêm vào tên file (VD "_HD185695" khi
+// khách có nhiều hoá đơn: mỗi hoá đơn 1 BB trả hàng, BB xác minh xuất 1 lần).
+export async function exportReturnSlipDocs(slip, { traHang = true, xacMinh = true, suffix = '' } = {}) {
   if (!slip?.pdf) throw new Error('Chưa tải file biên bản từ website cho phiếu này.')
   const loai = slipLoai(slip)
   const [traHangTpl, xacMinhTpl] = await Promise.all([
-    loadTemplate(TRA_HANG_TEMPLATES[slip.pdf.mau]),
-    loadTemplate(XAC_MINH_TEMPLATES[loai]),
+    traHang ? loadTemplate(TRA_HANG_TEMPLATES[slip.pdf.mau]) : null,
+    xacMinh ? loadTemplate(XAC_MINH_TEMPLATES[loai]) : null,
   ])
   const label = fileLabel(slip)
-  download(renderDocx(traHangTpl, buildTraHangData(slip)), `BBTH_${label}.docx`)
-  download(renderDocx(xacMinhTpl, buildXacMinhData(slip)), `BBXM_${label}.docx`)
+  if (traHangTpl) download(renderDocx(traHangTpl, buildTraHangData(slip)), `BBTH_${label}${suffix}.docx`)
+  if (xacMinhTpl) download(renderDocx(xacMinhTpl, buildXacMinhData(slip)), `BBXM_${label}.docx`)
 }
