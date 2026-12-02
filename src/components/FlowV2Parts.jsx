@@ -2,6 +2,25 @@ import { useEffect, useState } from 'react'
 import { Camera, Check, FileUp, Loader2, Trash2 } from 'lucide-react'
 import { fmtDateVi, parseDateText } from '../utils/flowV2'
 import { handCls, wrapStyle } from './workspaceStyles'
+import { KE_TOAN_LIST } from '../utils/returnSlips'
+
+// Chọn kế toán in trên biên bản: danh sách có sẵn + "Khác (điền tay)" để gõ tên người ngoài danh sách.
+const KT_OTHER = '__khac__'
+export function KeToanPick({ value, onChange, label, className = handCls }) {
+  const custom = !!value && !KE_TOAN_LIST.includes(value)
+  const [other, setOther] = useState(custom)
+  const isOther = other || custom
+  return (
+    <span className="flex flex-col gap-1">
+      <select value={isOther ? KT_OTHER : value} aria-label={label} className={className}
+        onChange={e => { if (e.target.value === KT_OTHER) { setOther(true); onChange('') } else { setOther(false); onChange(e.target.value) } }}>
+        {KE_TOAN_LIST.map(n => <option key={n}>{n}</option>)}
+        <option value={KT_OTHER}>Khác (điền tay)…</option>
+      </select>
+      {isOther && <input value={value} onChange={e => onChange(e.target.value)} placeholder="Gõ họ tên kế toán" aria-label={`${label} (điền tay)`} className={className} />}
+    </span>
+  )
+}
 
 // Các mảnh giao diện dùng chung của tab "Hàng trả & huỷ (Demo)".
 

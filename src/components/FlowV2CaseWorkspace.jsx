@@ -11,7 +11,7 @@ import PreviewPrintPanel from './PreviewPrintPanel'
 import FlowV2TraHangPaper from './FlowV2TraHangPaper'
 import { Field } from './WorkspaceParts'
 import { handCls, presetCls, grid } from './workspaceStyles'
-import { DoneDateInput, ItemsEditor, KindTag, PhotoBox, StepList } from './FlowV2Parts'
+import { DoneDateInput, ItemsEditor, KeToanPick, KindTag, PhotoBox, StepList } from './FlowV2Parts'
 
 const subLabel = c => (c.kind !== 'tra' ? '' : c.sub === 'tuChoi' ? 'Khách từ chối nhận — BB trả hàng nội bộ' : 'Khách đã nhận rồi trả — BB trả hàng có chữ ký khách')
 // 3 ô "Ý kiến" trong khung ký duyệt của BB xác minh (đúng thứ tự cột), mặc định như file Word mẫu.
@@ -140,7 +140,8 @@ export default function FlowV2CaseWorkspace({ c, batch, onSave, onAdvance, onBac
               <Field label="Ngày xác minh" kind="hand"><input type="date" value={c.form.xmNgay} onChange={e => setForm('xmNgay', e.target.value)} className={handCls} /></Field>
               <Field label="Giờ" kind="hand"><input type="time" value={c.form.xmGio} onChange={e => setForm('xmGio', e.target.value)} className={handCls} /></Field>
               <Field label="Kế toán tham gia" kind="hand">
-                <select value={c.form.keToan} onChange={e => set({ form: { ...c.form, keToan: e.target.value }, keToan: e.target.value })} className={handCls} aria-label="Kế toán tham gia">{KE_TOAN_LIST.map(n => <option key={n}>{n}</option>)}</select>
+                {/* tên điền tay (ngoài danh sách) chỉ in lên biên bản, không đổi kế toán phụ trách (link kế toán) */}
+                <KeToanPick value={c.form.keToan} label="Kế toán tham gia" onChange={v => set({ form: { ...c.form, keToan: v }, ...(KE_TOAN_LIST.includes(v) ? { keToan: v } : {}) })} />
               </Field>
             </div>
             <ItemsEditor items={c.items} onChange={items => set({ items })} selects={multiHD ? { hdIdx: inv.map((x, i) => [i, hdLabel(x, i)]) } : {}}
@@ -192,7 +193,7 @@ export default function FlowV2CaseWorkspace({ c, batch, onSave, onAdvance, onBac
                 </div>
                 {th.pdf.mau === 'NOIBO' ? (
                   <>
-                    <Field label="Bên A · Kế toán" kind="hand"><select value={th.form.benA} onChange={e => setTh('benA', e.target.value)} className={handCls} aria-label="Bên A">{KE_TOAN_LIST.map(n => <option key={n}>{n}</option>)}</select></Field>
+                    <Field label="Bên A · Kế toán" kind="hand"><KeToanPick value={th.form.benA} onChange={v => setTh('benA', v)} label="Bên A" /></Field>
                     <Field label="Bên B · Kho vận" kind="preset"><input value={th.form.benB} onChange={e => setTh('benB', e.target.value)} className={presetCls} aria-label="Bên B" /></Field>
                     <Field label="Bên C · NV kinh doanh" kind={th.pdf.benC?.daiDien ? 'preset' : 'hand'}><input value={th.pdf.benC?.daiDien || ''} onChange={e => setThPdf({ benC: { ...(th.pdf.benC || {}), daiDien: e.target.value, chucVu: th.pdf.benC?.chucVu || 'Nhân viên kinh doanh' } })} className={handCls} aria-label="Bên C" /></Field>
                   </>

@@ -117,6 +117,11 @@ describe('Hàng trả & huỷ (Demo)', () => {
     fireEvent.change(screen.getByLabelText('Kho dòng 1'), { target: { value: '020104' } })
     expect(read('flowv2_batches')[0].items.map(it => it.kho)).toEqual(['020104', '020102'])
     expect(screen.getAllByText('020104').length).toBeGreaterThan(0)
+    // Kế toán tham gia: chọn "Khác (điền tay)" rồi gõ tên ngoài danh sách → in lên biên bản
+    fireEvent.change(screen.getByLabelText('Kế toán tham gia'), { target: { value: '__khac__' } })
+    fireEvent.change(screen.getByLabelText('Kế toán tham gia (điền tay)'), { target: { value: 'Nguyễn Văn Kế' } })
+    expect(read('flowv2_batches')[0].form.keToan).toBe('Nguyễn Văn Kế')
+    expect(screen.getAllByText(/Nguyễn Văn Kế/).length).toBeGreaterThan(0)
     expect(screen.getAllByText('BIÊN BẢN XÁC MINH TÌNH TRẠNG HÀNG HOÁ').length).toBeGreaterThan(0)
     fireEvent.click(screen.getByRole('button', { name: /Xuất Excel \+ Word/ }))
     await waitFor(() => expect(exportMock).toHaveBeenCalledTimes(1))

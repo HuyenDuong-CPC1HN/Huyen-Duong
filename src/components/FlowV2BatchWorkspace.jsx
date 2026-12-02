@@ -9,7 +9,7 @@ import { XuLyPaper, XacMinhPaper } from './HangHuyPapers'
 import PreviewPrintPanel from './PreviewPrintPanel'
 import { Field } from './WorkspaceParts'
 import { handCls, presetCls, grid } from './workspaceStyles'
-import { DoneDateInput, ItemsEditor, KindTag, PhotoBox, StepList } from './FlowV2Parts'
+import { DoneDateInput, ItemsEditor, KeToanPick, KindTag, PhotoBox, StepList } from './FlowV2Parts'
 
 // Màn làm việc của 1 đợt huỷ: gồm các mục đã gom (hàng lỗi khách trả + hàng phát sinh), điền 1 lần cho cả BB xác
 // minh huỷ + BB xử lý (dùng đúng mẫu biên bản của tab Theo dõi hàng huỷ), xem trước + in, xuất file khi cần.
@@ -60,7 +60,7 @@ export default function FlowV2BatchWorkspace({ b, onSave, onAdvance, onBackStep,
             <Field label="Giờ xử lý" kind="hand"><input type="time" value={b.form.xlGio} onChange={e => setForm('xlGio', e.target.value)} className={handCls} /></Field>
             <Field label="Ngày xác minh" kind="hand"><input type="date" value={b.form.xmNgay} onChange={e => setForm('xmNgay', e.target.value)} className={handCls} /></Field>
             <Field label="Giờ xác minh" kind="hand"><input type="time" value={b.form.xmGio} onChange={e => setForm('xmGio', e.target.value)} className={handCls} /></Field>
-            <Field label="Kế toán tham gia" kind="hand"><select value={b.form.keToan} onChange={e => setForm('keToan', e.target.value)} className={handCls} aria-label="Kế toán tham gia">{KE_TOAN_LIST.map(n => <option key={n}>{n}</option>)}</select></Field>
+            <Field label="Kế toán tham gia" kind="hand"><KeToanPick value={b.form.keToan} onChange={v => setForm('keToan', v)} label="Kế toán tham gia" /></Field>
             {/* Kho xuất mặc định cho mọi dòng; đổi ở đây thì các dòng đang theo kho mặc định đổi theo, dòng đã sửa riêng giữ nguyên */}
             <Field label="Kho xuất (mặc định)" kind="preset"><input value={b.khoXuat} onChange={e => set({ khoXuat: e.target.value, items: b.items.map(it => (!it.kho || it.kho === b.khoXuat ? { ...it, kho: e.target.value } : it)) })} className={presetCls} aria-label="Kho xuất" /></Field>
           </div>
