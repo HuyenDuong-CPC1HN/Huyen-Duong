@@ -413,6 +413,40 @@ const normText = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/
 // Ô tìm nhanh trên bảng Kho C / Kho LGT: khớp Mã hàng, Tên hàng, Số lô (không phân biệt dấu, hoa/thường).
 const rowMatches = (row, needle) => [row.maHang, row.tenHang, row.soLo].some(v => normText(v).includes(needle))
 
+// Số kiện của 1 bảng: kiện nguyên, kiện lẻ, tổng theo hoá đơn; Kiện TT (số đếm thực tế) cộng ở các dòng đã điền.
+const hasVal = v => v !== null && v !== undefined && v !== ''
+function kienStats(rows) {
+  const nguyen = rows.reduce((s, r) => s + (Number(r.kienNguyen) || 0), 0)
+  const le = rows.reduce((s, r) => s + (Number(r.kienLe) || 0), 0)
+  const filled = rows.filter(r => hasVal(r.kienThucTe))
+  const tt = filled.reduce((s, r) => s + (Number(r.kienThucTe) || 0), 0)
+  const ttBase = filled.reduce((s, r) => s + (Number(r.kienNguyen) || 0) + (Number(r.kienLe) || 0), 0)
+  return { nguyen, le, total: nguyen + le, filled: filled.length, tt, lech: tt - ttBase }
+}
+const fmtK = n => Number(n || 0).toLocaleString('vi-VN')
+
+// Khung số kiện của chuyến: Kho C, Kho LGT, tổng cả chuyến — nhìn vào là thấy ngay bao nhiêu kiện.
+function KienSummary({ khoC, khoLgt }) {
+  const c = kienStats(khoC), l = kienStats(khoLgt)
+  const all = { total: c.total + l.total, nguyen: c.nguyen + l.nguyen, le: c.le + l.le, filled: c.filled + l.filled, tt: c.tt + l.tt, lech: c.lech + l.lech }
+  const box = (label, k, strong = false) => (
+    <div className={`flex-1 min-w-40 rounded-xl border px-3.5 py-2.5 ${strong ? 'bg-[#1e3a5f] border-[#1e3a5f] text-white' : 'bg-white border-gray-200'}`}>
+      <div className={`text-xs ${strong ? 'text-blue-100' : 'text-gray-500'}`}>{label}</div>
+      <div className="text-2xl font-bold tabular-nums leading-tight">{fmtK(k.total)} <span className="text-sm font-semibold">kiện</span></div>
+      <div className={`text-xs tabular-nums ${strong ? 'text-blue-100' : 'text-gray-500'}`}>{fmtK(k.nguyen)} nguyên + {fmtK(k.le)} lẻ</div>
+      {k.filled > 0 && (
+        <div className={`text-xs tabular-nums mt-0.5 ${strong ? 'text-white' : 'text-gray-700'}`}>Đếm thực tế ({k.filled} dòng): <b>{fmtK(k.tt)}</b>
+          {k.lech !== 0 && <b className={strong ? 'ml-1 text-amber-200' : `ml-1 ${k.lech < 0 ? 'text-red-600' : 'text-green-600'}`}>({k.lech > 0 ? '+' : ''}{fmtK(k.lech)})</b>}</div>
+      )}
+    </div>
+  )
+  return (
+    <section className="flex flex-wrap gap-2" aria-label="Số kiện chuyến này">
+      {box('Kho C', c)}{box('Kho LGT', l)}{box('Tổng cả chuyến', all, true)}
+    </section>
+  )
+}
+
 function ReceiptTable({ title, rows, editing, onRowChange, onRemoveRow, onInsertRow, sortKey, sortDir, onToggleSort, checkedRowIds, onToggleChecked, query = '' }) {
   // Kết quả tìm được "chốt" theo rowId lúc gõ từ khoá — đang Chỉnh sửa mà sửa Mã/Tên/Số lô của dòng vừa tìm
   // thì dòng đó KHÔNG tự biến mất; dòng mới chèn thêm (rowId chưa có lúc tìm) cũng vẫn hiện để sửa tiếp.
@@ -440,10 +474,14 @@ function ReceiptTable({ title, rows, editing, onRowChange, onRemoveRow, onInsert
     )
   }, [rows, editing, sortKey, sortDir, found])
 
+  const stats = kienStats(rows)
   return (
     <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
       <div className="px-4 py-3 border-b border-gray-100 flex items-center justify-between">
-        <h3 className="font-semibold text-sm text-gray-800">{title}</h3>
+        <h3 className="font-semibold text-sm text-gray-800 flex items-center gap-2">{title}
+          <span className="px-2 py-0.5 rounded-md bg-[#1e3a5f] text-white text-xs font-bold tabular-nums">{fmtK(stats.total)} kiện</span>
+          <span className="text-xs font-normal text-gray-500 tabular-nums">{fmtK(stats.nguyen)} nguyên + {fmtK(stats.le)} lẻ</span>
+        </h3>
         <span className="text-xs text-gray-400">{found.matched ? `${ordered.length} / ${rows.length} dòng khớp` : `${rows.length} dòng`}</span>
       </div>
       <div className="overflow-x-auto">
@@ -487,6 +525,18 @@ function ReceiptTable({ title, rows, editing, onRowChange, onRemoveRow, onInsert
               />
             ))}
           </tbody>
+          {rows.length > 0 && (
+            <tfoot className="bg-slate-50 font-semibold text-gray-800 border-t-2 border-gray-200">
+              <tr>
+                <td colSpan={6} className="px-2 py-2 text-right">Cộng cả bảng</td>
+                <td className="px-2 py-2 text-right tabular-nums">{fmtK(stats.nguyen)}</td>
+                <td className="px-2 py-2 text-right tabular-nums">{fmtK(stats.le)}</td>
+                <td className="px-2 py-2 tabular-nums">{stats.filled ? fmtK(stats.tt) : '—'}</td>
+                <td className={`px-2 py-2 text-right tabular-nums ${getChenhLechColor(stats.filled ? stats.lech : 0)}`}>{stats.filled ? stats.lech : '—'}</td>
+                <td colSpan={editing ? 5 : 4} className="px-2 py-2 text-xs font-normal text-gray-500">= {fmtK(stats.total)} kiện</td>
+              </tr>
+            </tfoot>
+          )}
         </table>
       </div>
     </div>
@@ -1290,6 +1340,8 @@ export default function NhapHangTab() {
           />
         </label>
       </div>
+
+      <KienSummary khoC={active.khoC || []} khoLgt={active.khoLgt || []} />
 
       <div className="sticky top-0 z-10 bg-white rounded-xl border border-gray-200 px-3 py-2 flex items-center gap-2 shadow-sm">
         <Search size={14} className="text-gray-400 shrink-0" />

@@ -89,3 +89,20 @@ describe('Nhập hàng — cột Kiện TT (số kiện thực tế)', () => {
     expect(cells.slice(6, 13)).toEqual(['28', '1', '26', '-3', '10100', '—', '—'])
   })
 })
+
+describe('Nhập hàng — số kiện chuyến', () => {
+  it('khung tổng kiện Kho C / Kho LGT / cả chuyến, số kiện cạnh tên bảng, dòng cộng cuối bảng', () => {
+    store.opsStore.setItem('goods_receipt_batches', JSON.stringify([{
+      id: 'b1', processedAt: '2026-11-21T02:39:00.000Z',
+      khoC: [{ ...row('c1', 'K00547', 'Kama-BFS', 'L1'), kienNguyen: 28, kienLe: 1, kienThucTe: 26 }, { ...row('c2', 'K00548', 'Kama 2', 'L2'), kienNguyen: 2, kienLe: 0 }],
+      khoLgt: [{ ...row('l1', 'G00898', 'Guacanyl', 'G1'), kienNguyen: 5, kienLe: 1 }],
+    }]))
+    render(<NhapHangTab />)
+    const sum = screen.getByRole('region', { name: 'Số kiện chuyến này' })
+    expect(sum.textContent).toMatch(/Kho C31 kiện30 nguyên \+ 1 lẻĐếm thực tế \(1 dòng\): 26\(-3\)/)
+    expect(sum.textContent).toMatch(/Kho LGT6 kiện5 nguyên \+ 1 lẻ/)
+    expect(sum.textContent).toMatch(/Tổng cả chuyến37 kiện35 nguyên \+ 2 lẻ/)
+    expect(screen.getByText('31 kiện')).toBeInTheDocument() // số kiện cạnh tên bảng Kho C
+    expect(screen.getAllByText('Cộng cả bảng')).toHaveLength(2)
+  })
+})
