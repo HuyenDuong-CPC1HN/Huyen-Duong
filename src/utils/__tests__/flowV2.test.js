@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  addToBatch, caseReturnSlips, advanceBatch, advanceCase, applyKtDone, backBatch, backCase, batchAsHuyPhieu, caseAsReturnSlip, dissolveBatch, ktLinkUrl, ktPending,
+  newTraHang, addInvoiceFromParsed, addToBatch, caseReturnSlips, advanceBatch, advanceCase, applyKtDone, backBatch, backCase, batchAsHuyPhieu, caseAsReturnSlip, dissolveBatch, ktLinkUrl, ktPending,
   ktQueue, makeBatch, newCase, newItem, newKtToken, newPsEntry, nextBatchNo, parseDateText, stepIndex, stepOfCase,
 } from '../flowV2'
 
@@ -279,5 +279,26 @@ describe('caseReturnSlips — khách nhiều hoá đơn', () => {
     expect(b.pdf.items.map(it => it.ten)).toEqual(['Hàng 2'])
     expect(b.form).toMatchObject({ soHD: '185700', kyHieu: '1C26TNT', ngayHD: '2026-12-05' })
     expect(b.form.items.map(it => it.soLo)).toEqual(['B']) // số lô khớp dòng hàng của bản đó
+  })
+})
+
+describe('addInvoiceFromParsed — tải thêm file hoá đơn', () => {
+  const parsedOf = (soHD, names) => ({ khachHang: 'NT An', traHang: newTraHang({ khachHang: 'NT An', form: { soHD, kyHieu: '1C26TNT', ngayHD: '2026-12-02' } }), items: names.map(n => newItem({ tenHang: n, soLuong: 1 })) })
+  it('hồ sơ đã có hàng: thêm HĐ mới (số / ký hiệu / ngày từ file), nối hàng của file và gán cho HĐ đó', () => {
+    const c = { ...newCase({ kind: 'tra', sub: 'tuChoi', kho: 'DTP', khachHang: 'NT An', items: [newItem({ tenHang: 'Pred-new', soLuong: 2 })] }, now) }
+    c.traHang = { ...c.traHang, form: { ...c.traHang.form, soHD: '9077' } }
+    const r = addInvoiceFromParsed(c, parsedOf('9100', ['Hàng mới A', 'Hàng mới B']))
+    expect(r).toMatchObject({ hdIdx: 1, n: 2 })
+    expect(r.c.traHang.extraHD).toEqual([{ soHD: '9100', kyHieu: '1C26TNT', ngayHD: '2026-12-02' }])
+    expect(r.c.items.map(it => [it.tenHang, it.hdIdx || 0])).toEqual([['Pred-new', 0], ['Hàng mới A', 1], ['Hàng mới B', 1]])
+    expect(caseReturnSlips(r.c).map(sl => sl.pdf.items.length)).toEqual([1, 2])
+  })
+  it('hồ sơ còn trống: file thành HĐ 1', () => {
+    const c = newCase({ kind: 'tra', sub: 'tuChoi', kho: 'DTP' }, now)
+    const r = addInvoiceFromParsed(c, parsedOf('9077', ['Pred-new']))
+    expect(r.hdIdx).toBe(0)
+    expect(r.c.traHang.form.soHD).toBe('9077')
+    expect(r.c.traHang.extraHD || []).toEqual([])
+    expect(r.c.items.map(it => it.tenHang)).toEqual(['Pred-new'])
   })
 })

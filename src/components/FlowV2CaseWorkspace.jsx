@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, FileDown, RefreshCw, Undo2 } from 'lucide-react'
 import { KE_TOAN_LIST } from '../utils/returnSlips'
-import { CASE_FLOWS, BATCH_STEPS, caseAsReturnSlip, applyParsedReturn, caseReturnSlip, caseReturnSlips, invoicesOf, daysSince, fmtDateTimeVi, newItem, newTraHang, stepOfCase, toIsoDate } from '../utils/flowV2'
+import { CASE_FLOWS, BATCH_STEPS, caseAsReturnSlip, addInvoiceFromParsed, applyParsedReturn, caseReturnSlip, caseReturnSlips, invoicesOf, daysSince, fmtDateTimeVi, newItem, newTraHang, stepOfCase, toIsoDate } from '../utils/flowV2'
 import { exportReturnSlipDocs } from '../utils/exportReturnSlip'
 import { uploadFlowFiles, getFlowFileUrl, downloadFlowFile } from '../data/flowV2Files'
 import { readReturnPdf } from '../utils/flowV2Pdf'
@@ -89,6 +89,19 @@ export default function FlowV2CaseWorkspace({ c, batch, onSave, onAdvance, onBac
       setError(`Không đọc được file biên bản: ${err.message || 'lỗi không rõ'}. Anh điền tay giúp em các ô còn trống.`)
     } finally { setBusy('') }
   }
+  // Thêm hoá đơn từ file PDF: thêm 1 hoá đơn + nối hàng của file vào hồ sơ (gán cho hoá đơn đó); lưu file kèm hồ sơ.
+  const addInvoiceFile = async (file) => {
+    setError(''); setReadMsg(''); setBusy('reread')
+    try {
+      const r = addInvoiceFromParsed(c, await readReturnPdf(await file.arrayBuffer()))
+      const stored = await uploadFlowFiles([file]).catch(() => [])
+      onSave({ ...r.c, files: [...(r.c.files || []), ...stored] })
+      const so = invoicesOf(r.c.traHang)[r.hdIdx]?.soHD
+      setReadMsg(`Đã thêm HĐ ${r.hdIdx + 1}${so ? ` (số ${so})` : ''} với ${r.n} mặt hàng từ ${file.name}.${so ? '' : ' File không có số hoá đơn — anh điền ở ô Số hoá đơn.'}`)
+    } catch (err) {
+      setError(`Không đọc được file: ${err.message || 'lỗi không rõ'}. Anh bấm "+ Thêm hoá đơn" và gõ tay giúp em.`)
+    } finally { setBusy('') }
+  }
   const autoRead = useRef(false)
   useEffect(() => {
     if (autoRead.current || c.traHang || !(c.kind === 'tra' && c.sub === 'tuChoi') || !storedPdf) return
@@ -169,7 +182,9 @@ export default function FlowV2CaseWorkspace({ c, batch, onSave, onAdvance, onBac
                 <div className="font-semibold text-sm text-gray-800">Biên bản trả lại hàng{th.pdf.mau === 'NOIBO' ? ' (nội bộ)' : ''}</div>
                 <div className="ml-auto flex flex-wrap gap-2">
                   {storedPdf && <button type="button" onClick={() => void rereadFile()} disabled={busy === 'reread'} className="sheet-tab-action"><RefreshCw size={13} className={busy === 'reread' ? 'animate-spin' : ''} /> Đọc lại từ file đã tải</button>}
-                  <label className={`sheet-tab-action cursor-pointer ${busy === 'reread' ? 'opacity-60 pointer-events-none' : ''}`}>Đọc từ file khác (PDF)
+                  <label className={`sheet-tab-action is-primary cursor-pointer ${busy === 'reread' ? 'opacity-60 pointer-events-none' : ''}`}>+ Thêm hoá đơn từ file (PDF)
+                    <input type="file" accept=".pdf" hidden aria-label="Thêm hoá đơn từ file PDF" onChange={e => { const f = e.target.files[0]; e.target.value = ''; if (f) void addInvoiceFile(f) }} /></label>
+                  <label className={`sheet-tab-action cursor-pointer ${busy === 'reread' ? 'opacity-60 pointer-events-none' : ''}`} title="Đọc lại Bên A / B / C, lý do, đơn giá theo file khác — không thêm hàng">Đọc lại BB từ file khác
                     <input type="file" accept=".pdf" hidden aria-label="Đọc biên bản từ file PDF" onChange={e => { const f = e.target.files[0]; e.target.value = ''; if (f) void rereadFile(f) }} /></label>
                 </div>
               </div>

@@ -356,6 +356,26 @@ export function caseReturnSlip(c, hdIdx = null) {
     form: { ...c.traHang.form, ...(hdIdx !== null ? inv[hdIdx] : {}), ...xm.form, xmMau: c.kho === 'DTP' ? 'U' : 'C' },
   }
 }
+// Tải thêm 1 file hoá đơn / biên bản cho hồ sơ đã có hàng: thêm 1 hoá đơn mới (số / ký hiệu / ngày đọc được từ file)
+// và nối các dòng hàng của file vào hồ sơ, gán cho hoá đơn mới. Hồ sơ còn trống (chưa có hàng, chưa có số hoá đơn)
+// thì file đó thành hoá đơn 1. Trả về { c, hdIdx, n } — hdIdx: hoá đơn vừa thêm, n: số dòng hàng thêm.
+export function addInvoiceFromParsed(c, parsed) {
+  const has = it => it.maHang || it.tenHang
+  const items = (parsed.items || []).filter(has)
+  const th = c.traHang || newTraHang({ khachHang: c.khachHang })
+  const pf = parsed.traHang?.form || {}
+  if (!c.items.some(has) && !th.form?.soHD) {
+    const next = applyParsedReturn({ ...c, traHang: th }, parsed)
+    return { c: { ...next, items: items.length ? items : c.items }, hdIdx: 0, n: items.length }
+  }
+  const hdIdx = invoicesOf(th).length
+  const extraHD = [...(th.extraHD || []), { soHD: pf.soHD || '', kyHieu: pf.kyHieu || th.form?.kyHieu || '', ngayHD: pf.ngayHD || '' }]
+  return {
+    c: { ...c, traHang: { ...th, extraHD }, items: [...c.items.filter(has), ...items.map(it => ({ ...it, hdIdx, tinhTrang: it.tinhTrang || defaultTinhTrang(c) }))] },
+    hdIdx, n: items.length,
+  }
+}
+
 // Các BB trả hàng của hồ sơ: 1 hoá đơn → 1 bản như cũ; nhiều hoá đơn → mỗi hoá đơn 1 bản.
 export function caseReturnSlips(c) {
   if (!c.traHang) return []
