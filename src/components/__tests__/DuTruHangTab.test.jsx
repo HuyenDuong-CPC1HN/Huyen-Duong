@@ -163,6 +163,35 @@ describe('Dự trù hàng (Kho DTP)', () => {
   })
 })
 
+describe('Dự trù hàng (Kho DTP) — gắn mã C ngay trên bảng', () => {
+  const xlsxFile = async (name, rows) => {
+    const XLSX = await import('xlsx')
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Sheet1')
+    return new File([XLSX.write(wb, { type: 'array', bookType: 'xlsx' })], name)
+  }
+  it('mã U chưa có mã C: bấm + Gắn mã C, gõ mã C → lưu vào bảng quy đổi, tồn thực tế Web được tính', async () => {
+    render(<DuTruHangTab />)
+    fireEvent.click(screen.getByRole('tab', { name: /Kho DTP/ }))
+    fireEvent.change(await screen.findByLabelText('Tải file Tồn sổ sách Fast U'), { target: { files: [file('fast.xml', nxtXml('01/08/2026', '28/10/2026', [
+      ['TH00001', 'Thuốc A', '020105', 'Ống', 'L1', '2028-07-11', 1500, 200, 1500, 200], ['TP05658', 'Kim Tiền Thảo', '020105', 'Viên', 'K1', '2028-06-26', 2460, 9780, 2460, 9780]]))] } })
+    fireEvent.change(screen.getByLabelText('Tải file Bảng quy đổi mã C ↔ U'), { target: { files: [await xlsxFile('ma.xlsx', [['Mã SP C', 'Tên sản phẩm', 'Đơn vị', 'Số lượng', 'Quy đổi U', 'Mã SP U', 'Đơn vị U'], ['A00001', 'Thuốc A', 'ONG', '1', '1', 'TH00001', 'Ống']])] } })
+    fireEvent.change(screen.getByLabelText('Tải file Tồn thực tế Web'), { target: { files: [await xlsxFile('web.xlsx', [['STT', 'Mã BFO', 'Tên sản phẩm', 'Số lô', 'Hạn dùng', 'Kho', 'Lượng nhập', 'Lượng xuất', 'Lượng tồn', 'ĐVT'],
+      [1, 'A00001', 'Thuốc A', 'L1', '11/07/28', '020105', 500, 380, 120, 'ONG'], [2, 'K00999', 'Kim Tiền Thảo', 'K1', '26/06/28', '020105', 0, 0, 9000, 'VIEN']])] } })
+    await screen.findByRole('region', { name: 'Chênh lệch tồn Kho DTP' })
+    fireEvent.click(screen.getByRole('tab', { name: 'Dự trù đặt hàng' }))
+    const plan = screen.getByRole('region', { name: 'Dự trù Kho DTP' })
+    const row = () => within(plan).getByLabelText('Chốt đặt TP05658').closest('tr')
+    expect(row()).toHaveTextContent('chưa có mã C')
+    fireEvent.click(within(row()).getByRole('button', { name: '+ Gắn mã C' }))
+    fireEvent.change(within(row()).getByLabelText('Mã C cho TP05658'), { target: { value: 'k00999' } })
+    fireEvent.click(within(row()).getByRole('button', { name: 'Lưu' }))
+    expect(JSON.parse(store.values.get('dutru_map_cu')).rows).toContainEqual(['K00999', 'Kim Tiền Thảo', '', 1, 'TP05658', 'Viên'])
+    await waitFor(() => expect(row()).toHaveTextContent('K00999'))
+    expect(row()).toHaveTextContent('9.000') // tồn thực tế Web của mã C vừa gắn
+  })
+})
+
 describe('Dự trù hàng (Kho SO)', () => {
   it('cùng mã C, không cần bảng quy đổi; chọn mã kho tính; chênh lệch = thực tế Web − sổ sách', async () => {
     const XLSX = await import('xlsx')

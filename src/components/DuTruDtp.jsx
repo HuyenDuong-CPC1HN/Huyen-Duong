@@ -57,6 +57,18 @@ function KhoSoSachThucTe({ cfg }) {
   const [open, setOpen] = useState(null)
   const [copyMsg, setCopyMsg] = useState('')
   const [quyCach] = useState(() => readQuyCach())
+  const [ganMsg, setGanMsg] = useState('')
+  // Gắn mã C cho mã U chưa có trong bảng quy đổi (thêm 1 cặp vào bảng đang lưu, không cần sửa file).
+  // Mã C đang quy về mã U khác thì chuyển sang mã U này. k: 1 đơn vị C = k đơn vị U.
+  const ganMaC = (u, ten, dvtU, cRaw, k) => {
+    const c = String(cRaw || '').trim().toUpperCase()
+    if (!c) return false
+    const rows = mapSaved?.rows || []
+    const old = rows.find(m => m.c === c)
+    setMap(writeMapCU(mapSaved?.name || 'Gắn tay trên app', [...rows.filter(m => m.c !== c), { c, ten, dvt: '', k: Number(k) > 0 ? Number(k) : 1, u, dvtU }]))
+    setGanMsg(old && old.u !== u ? `Đã gắn ${c} → ${u}. Mã ${c} trước quy về ${old.u}, đã chuyển sang ${u}.` : `Đã gắn mã C ${c} cho ${u} (hệ số ${Number(k) > 0 ? Number(k) : 1}), lưu vào bảng quy đổi.`)
+    return true
+  }
 
   useEffect(() => {
     let live = true
@@ -208,6 +220,7 @@ function KhoSoSachThucTe({ cfg }) {
               <input value={q} onChange={e => setQ(e.target.value)} placeholder={cfg.useMap ? "Tìm mã U, mã C, tên hàng…" : "Tìm mã hàng, tên hàng…"} aria-label={`Tìm mã, tên hàng ${cfg.name}`} className="w-full pl-8 pr-2 py-1.5 border border-gray-200 rounded-lg text-sm" />
             </div>
             {copyMsg && <span className="text-xs text-green-700" role="status">{copyMsg}</span>}
+            {ganMsg && <span className="text-xs text-green-700" role="status">{ganMsg}</span>}
           </div>
 
           {view === 'diff' && (
@@ -267,7 +280,8 @@ function KhoSoSachThucTe({ cfg }) {
                     const ss = c.reduce((s, x) => s + x.ss, 0), tt = c.reduce((s, x) => s + x.tt, 0)
                     return (
                       <tr key={r.id} className="border-t border-gray-100 align-top">
-                        <td className="px-2 py-1.5 font-mono">{r.order}{cfg.useMap ? <div className="text-[11px] text-gray-500">{c.flatMap(x => x.codesC).join(', ') || 'chưa có mã C'}</div> : c.flatMap(x => x.codesC).length > 1 && <div className="text-[11px] font-sans text-slate-600">gộp {c.flatMap(x => x.codesC).join(', ')}</div>}</td>
+                        <td className="px-2 py-1.5 font-mono">{r.order}{cfg.useMap ? (c.flatMap(x => x.codesC).length ? <div className="text-[11px] text-gray-500">{c.flatMap(x => x.codesC).join(', ')}</div>
+                          : <GanMaC u={r.order} onSave={(maC, k) => ganMaC(r.order, r.p0.ten, r.p0.dvt, maC, k)} />) : c.flatMap(x => x.codesC).length > 1 && <div className="text-[11px] font-sans text-slate-600">gộp {c.flatMap(x => x.codesC).join(', ')}</div>}</td>
                         <td className="px-2 py-1.5">{r.p0.ten}</td>
                         <td className="px-2 py-1.5 text-gray-600">{r.p0.dvt}</td>
                         {/* 3 cột cần quan tâm (xuất, tồn thực tế, cần đặt): nền xanh nhạt, chữ đậm; các cột khác chữ xám, không tô màu */}
@@ -306,6 +320,23 @@ const KEY = n => (n ? 'font-bold text-[#1e3a5f]' : 'text-gray-300')
 const hdCls = hd => ((new Date(hd) - new Date()) / (86400000 * 30.44) < 3 ? 'text-red-600 font-semibold' : 'text-gray-500')
 // Mỗi lô 1 dòng (hạn dùng · lô · tồn), lô cận hạn nhất lên đầu. Đã tải file Web thì ghi cả tồn Fast / sổ sách và
 // tồn thực tế (TT) của lô, lô lệch tô đỏ; hàng 1 lô không lệch thì chỉ hiện ngày cho gọn.
+// Dòng mã U "chưa có mã C": bấm "+ Gắn mã C", gõ mã C (và hệ số nếu 1 đơn vị C ≠ 1 đơn vị U) → lưu vào bảng quy đổi.
+function GanMaC({ u, onSave }) {
+  const [open, setOpen] = useState(false)
+  const [c, setC] = useState('')
+  const [k, setK] = useState('1')
+  if (!open) return <div className="text-[11px] font-sans text-gray-500">chưa có mã C <button type="button" onClick={() => setOpen(true)} className="ml-1 font-semibold text-[#1d6fd1] hover:underline">+ Gắn mã C</button></div>
+  return (
+    <form className="mt-1 flex flex-wrap items-center gap-1 font-sans" onSubmit={e => { e.preventDefault(); if (onSave(c, k)) { setOpen(false); setC(''); setK('1') } }}>
+      <input autoFocus value={c} onChange={e => setC(e.target.value)} placeholder="Mã C" aria-label={`Mã C cho ${u}`} className="w-20 border border-gray-300 rounded px-1.5 py-0.5 text-xs font-mono uppercase" />
+      <label className="flex items-center gap-1 text-[11px] text-gray-500" title="1 đơn vị C bằng bao nhiêu đơn vị U">hệ số
+        <input type="number" min="0" step="any" value={k} onChange={e => setK(e.target.value)} aria-label={`Hệ số quy đổi ${u}`} className="w-12 border border-gray-300 rounded px-1 py-0.5 text-xs" /></label>
+      <button type="submit" disabled={!c.trim()} className="px-2 py-0.5 rounded bg-[#1e3a5f] text-white text-[11px] font-semibold disabled:opacity-40">Lưu</button>
+      <button type="button" onClick={() => setOpen(false)} className="px-1.5 py-0.5 rounded border border-gray-200 text-[11px]">Huỷ</button>
+    </form>
+  )
+}
+
 function HdCell({ lots, web, ssLabel = 'Fast' }) {
   const { first } = hdOf(lots, web)
   const by = new Map()
