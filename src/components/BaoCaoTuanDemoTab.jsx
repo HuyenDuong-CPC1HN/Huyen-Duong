@@ -152,7 +152,7 @@ function Report({ r, title, weekLabel, nvNhom, nvkd, onNvkd }) {
               <thead><tr className="bg-slate-50">{['Nhân viên', 'Tổng', 'Đã giao', 'Đang giao', 'Thất bại', 'Tỉ lệ'].map((h, i) => <th key={h} className={`${th} ${i ? 'text-center' : 'text-left'}`}>{h}</th>)}</tr></thead>
               <tbody>{nvRows.map(x => (
                 <tr key={x.ten} className={x.kho ? 'text-slate-500' : ''}>
-                  <td className={td}>{x.ten}</td><td className={`${td} text-center tabular-nums`}>{fmt(x.tong)}</td>
+                  <td className={td}>{x.ten}{x.kho && x.people?.length ? <div className="text-[11px] text-slate-400">{x.people.join(', ')}</div> : null}</td><td className={`${td} text-center tabular-nums`}>{fmt(x.tong)}</td>
                   <td className={`${td} text-center tabular-nums text-emerald-600 font-bold`}>{fmt(x.da)}</td>
                   <td className={`${td} text-center tabular-nums text-orange-500 font-bold`}>{fmt(x.dang + x.chua)}</td>
                   <td className={`${td} text-center tabular-nums text-red-500 font-bold`}>{fmt(x.tb)}</td>
@@ -229,7 +229,7 @@ function StaffModal({ staff, suggest, onClose, onSave }) {
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-3 flex flex-col gap-2 shadow-lg" role="dialog" aria-label="Nhân viên giao hàng">
       <div className="flex items-center justify-between"><b className="text-sm">Nhân viên giao hàng — kho HCM ({list.length})</b><button type="button" onClick={onClose} aria-label="Đóng" className="p-1 text-slate-400 hover:text-slate-700"><X size={14} /></button></div>
-      <p className="text-xs text-slate-500 m-0">App khớp theo SĐT / ID giao hàng trong file (tên gõ khác vẫn nhận đúng). Dùng để: đơn chưa ghi phương tiện lấy phương tiện mặc định; bảng chi tiết nhân viên hiện đủ người kể cả người 0 đơn; người giao có trong Nhân sự kho HCM gộp dòng "Kho hỗ trợ giao".</p>
+      <p className="text-xs text-slate-500 m-0">App khớp theo SĐT / ID giao hàng trong file (tên gõ khác vẫn nhận đúng). Dùng để: đơn chưa ghi phương tiện lấy phương tiện mặc định; bảng chi tiết nhân viên hiện đủ người kể cả người 0 đơn; người giao không có trong danh sách này (kể cả nhân viên kho giao hộ) gộp vào dòng "NV hỗ trợ giao".</p>
       <div className="overflow-x-auto"><table className="w-full text-xs border-collapse">
         <thead><tr className="text-slate-400 text-left"><th className="px-1.5 py-1 font-semibold">Tên</th><th className="px-1.5 py-1 font-semibold">SĐT / ID giao hàng</th><th className="px-1.5 py-1 font-semibold">Phương tiện mặc định</th><th /></tr></thead>
         <tbody>{list.map((s, i) => (

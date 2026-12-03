@@ -359,7 +359,9 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
         o.group = pt
         o.ten = st?.ten || r.ng
         o.sdt = st?.sdt || r.sdt
-        o.kho = isKho(r, st)
+        // Có danh sách nhân viên giao hàng: ai ngoài danh sách gộp dòng "NV hỗ trợ giao"; chưa có danh sách: gộp nhân sự kho HCM
+        o.khoHcm = isKho(r, st)
+        o.kho = staffList.length ? !st : o.khoHcm
         o.by = `${pt === 'oto' ? 'Ô tô' : 'Xe máy'} · ${o.ten}`
       }
     }
@@ -434,21 +436,21 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
   const nv = {}
   for (const key of ['oto', 'xemay']) {
     const m = new Map()
-    const kho = { ten: '', kho: true, people: new Set(), ...blank() }
+    const kho = { ten: '', kho: true, people: new Map(), ...blank() }
     for (const o of orders.filter(x => x.group === key)) {
-      if (o.kho) { add(kho, o.st); kho.people.add(fold(o.ten)); continue }
+      if (o.kho) { add(kho, o.st); kho.people.set(fold(o.ten), o.ten); continue }
       const k = fold(o.ten)
       const x = m.get(k) || { ten: o.ten, ...blank() }
       add(x, o.st)
       m.set(k, x)
     }
     for (const s of staffList) {
-      if (s.pt !== key || !s.name || m.has(s.name) || roster.names.has(s.name) || (s.key && roster.phones.has(s.key))) continue
+      if (s.pt !== key || !s.name || m.has(s.name)) continue
       if ([...m.values()].some(x => fold(x.ten) === s.name)) continue
       m.set(s.name, { ten: s.ten, ...blank() })
     }
     const rows = [...m.values()].map(x => ({ ...x, tiLe: x.tong ? x.da / x.tong : null })).sort((a, b) => b.tong - a.tong)
-    if (kho.tong) rows.push({ ...kho, ten: `Kho hỗ trợ giao (${kho.people.size} người)`, n: kho.people.size, people: undefined, tiLe: kho.da / kho.tong })
+    if (kho.tong) rows.push({ ...kho, ten: `NV hỗ trợ giao (${kho.people.size} người)`, n: kho.people.size, people: [...kho.people.values()].sort((a, b) => a.localeCompare(b, 'vi')), tiLe: kho.da / kho.tong })
     // ★ 1 người tỉ lệ cao nhất, ↓ 1 người thấp nhất (xét người có từ 5 đơn; bằng tỉ lệ thì nhiều đơn hơn xếp trên)
     let rated = rows.filter(x => !x.kho && x.tong >= 5)
     if (rated.length < 2) rated = rows.filter(x => !x.kho && x.tong > 0)
@@ -482,7 +484,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
   const known = new Set(staffList.map(s => s.name))
   const sug = new Map()
   for (const o of orders) {
-    if (!(o.group === 'oto' || o.group === 'xemay') || o.kho) continue
+    if (!(o.group === 'oto' || o.group === 'xemay') || o.khoHcm) continue
     const k = fold(o.ten)
     if (!k || known.has(k) || staffList.some(s => s.key && s.key === phoneKey(o.sdt))) continue
     const c = ptCount.get(k)

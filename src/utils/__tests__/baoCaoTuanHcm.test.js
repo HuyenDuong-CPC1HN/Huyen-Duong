@@ -130,9 +130,12 @@ describe('baoCaoTuanHcm — dựng báo cáo', () => {
     expect(r.byDay).toHaveLength(7)
     expect(r.byDay.find(d => d.ngay === '2026-12-01')).toMatchObject({ oto: 2, xemay: 2, dt: 4 })
     expect(r.tuyen.map(t => t.tuyen)).toEqual(['Tỉnh khác (4 tỉnh)'])
-    expect(r.nv.xemay.map(x => x.ten)).toEqual(['Shipper B', 'Shipper Nghỉ', 'Kho hỗ trợ giao (1 người)'])
+    // có danh sách nhân viên giao hàng: người ngoài danh sách (Tài Xế A, nhân viên kho Kho Một) gộp dòng NV hỗ trợ giao
+    expect(r.nv.xemay.map(x => x.ten)).toEqual(['Shipper B', 'Shipper Nghỉ', 'NV hỗ trợ giao (1 người)'])
     expect(r.nv.xemay[1]).toMatchObject({ tong: 0, tiLe: null })
-    expect(r.nv.oto.map(x => x.ten).sort()).toEqual(['Shipper B', 'Tài Xế A'])
+    expect(r.nv.xemay[2]).toMatchObject({ kho: true, tong: 1, people: ['Kho Một'] })
+    expect(r.nv.oto.map(x => x.ten)).toEqual(['Shipper B', 'NV hỗ trợ giao (1 người)'])
+    expect(r.nv.oto[1].people).toEqual(['Tài Xế A'])
     expect(r.suggestStaff.map(s => s.ten)).toEqual(['Tài Xế A'])
   })
 
@@ -143,6 +146,12 @@ describe('baoCaoTuanHcm — dựng báo cáo', () => {
     expect(by['Thời gian nhận hàng'].webSrc).toEqual(['spx'])
     expect(by['Nhận hàng — Từ chối / Sai thông tin'].rows[0]).toMatchObject({ kien: 'K3', tinh: 'Tây Ninh' })
     expect(by['Liên hệ KH / Định vị'].rows[0]).toMatchObject({ kien: 'K5', src: 'vtp', by: 'ViettelPost · Kho C', ttGoc: 'Chờ phát lại' })
+  })
+
+  it('chưa có danh sách nhân viên giao hàng: mỗi người 1 dòng, chỉ nhân sự kho HCM gộp dòng hỗ trợ', () => {
+    const r3 = buildBaoCaoTuanHcm({ files, rosterSet, staff: [] })
+    expect(r3.nv.xemay.map(x => x.ten)).toEqual(['Shipper B', 'NV hỗ trợ giao (1 người)'])
+    expect(r3.nv.oto.map(x => x.ten)).toEqual(['Tài Xế A']) // K3 trống phương tiện → lấy xe máy Shipper B hay dùng
   })
 
   it('chưa nhập Nhân sự kho HCM → không lọc', () => {
