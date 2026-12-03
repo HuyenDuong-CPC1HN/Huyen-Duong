@@ -1,0 +1,153 @@
+import { describe, expect, it } from 'vitest'
+import { buildBaoCaoTuanHcm, parseBctSheet, parseStaffPaste, periodOf, stamp, statusDirect, statusSpx, statusVtp, vanDeNhom } from '../baoCaoTuanHcm'
+import { parseStaffRoster } from '../warehouseStaffFilter'
+
+// Toàn bộ số liệu dưới đây là giả lập.
+const DSGH_H = ['STT', 'Trạng thái', 'Mã vận đơn', 'Mã kiện hàng', 'ID giao hàng', 'Người giao hàng', 'Phương tiện', 'SĐT người giao', 'Ghi chú giao hàng',
+  'Thời gian nhận check', 'Hạn chuyển', 'Khách hàng', 'Người nhận hàng', 'Tỉnh/Thành phố', 'Thu hộ', 'Hình thức thanh toán', 'Trạng thái thanh toán', 'Feedback']
+const ds = (o) => DSGH_H.map(h => o[h] ?? '')
+const DTT_H = ['Mã kiện hàng', 'Đối tác vận chuyển', 'Bốc hàng', 'TG Bốc hàng', 'Đóng hàng', 'Người tạo kiện']
+const KHO = 'Kho Một (0900000001)'
+const KHO2 = 'Kho Hai (0900000002)'
+const VP = 'Văn Phòng (0911111111)'
+const dt = (kien, doiTac, boc = KHO, dong = KHO2, tao = 'admin') => [kien, doiTac, boc, '', dong, tao]
+
+const tt = (kien, o = {}) => ds({ 'Mã kiện hàng': kien, 'Trạng thái': 'Hoàn thành', 'Người giao hàng': 'Tài Xế A', 'ID giao hàng': '0900000101', 'SĐT người giao': '0900000101',
+  'Phương tiện': 'Ô tô', 'Hạn chuyển': '01/12/2026', 'Khách hàng': `Nhà thuốc ${kien}`, 'Tỉnh/Thành phố': 'Thành phố Hồ Chí Minh', 'Thu hộ': 1000000,
+  'Thời gian nhận check': '08:00:00 01/12/2026', ...o })
+
+const dsghAoa = [DSGH_H,
+  tt('K1'),
+  tt('K1', { 'Trạng thái': 'Đang thực hiện', 'Thời gian nhận check': '07:00:00 01/12/2026' }), // lần check cũ hơn → bỏ
+  tt('K2', { 'Trạng thái': 'Không gặp', 'Người giao hàng': 'Shipper B', 'ID giao hàng': '0900000102', 'SĐT người giao': '0900000102', 'Phương tiện': 'Xe máy', 'Ghi chú giao hàng': 'khách hẹn giao lại' }),
+  tt('K3', { 'Trạng thái': 'Hoàn thành', 'Người giao hàng': 'Shipper B', 'ID giao hàng': '0900000102', 'SĐT người giao': '0900000102', 'Phương tiện': '', 'Hình thức thanh toán': 'Khách từ chối nhận hàng', 'Tỉnh/Thành phố': 'Tỉnh Tây Ninh' }),
+  tt('K4', { 'Trạng thái': 'Mới tạo', 'Người giao hàng': 'CHÀNH XE: Nhà Xe X', 'ID giao hàng': '', 'SĐT người giao': '', 'Phương tiện': '', 'Tỉnh/Thành phố': 'Tỉnh Cà Mau' }),
+  tt('K5', { 'Trạng thái': 'Mới tạo', 'Người giao hàng': 'VIETTELPOST', 'ID giao hàng': 'VIETTELPOST', 'Phương tiện': '', 'Mã vận đơn': '111' }),
+  tt('K6', { 'Trạng thái': 'Mới tạo', 'Người giao hàng': 'VIETTELPOST', 'ID giao hàng': 'VIETTELPOST', 'Phương tiện': '', 'Mã vận đơn': '222', 'Tỉnh/Thành phố': 'Tỉnh An Giang' }),
+  tt('K7', { 'Trạng thái': 'Mới tạo', 'Người giao hàng': 'SPX', 'ID giao hàng': 'SPX', 'Phương tiện': '', 'Mã vận đơn': 'SPXVN001', 'Khách hàng': 'Khách hàng website', 'Người nhận hàng': 'Khách Web 1' }),
+  tt('K8', { 'Trạng thái': 'Mới tạo', 'Người giao hàng': 'SPX', 'ID giao hàng': 'SPX', 'Phương tiện': '', 'Mã vận đơn': 'SPXVN002', 'Khách hàng': 'Khách hàng website' }),
+  tt('K9', { 'Người giao hàng': 'VIETTELPOST', 'ID giao hàng': 'VIETTELPOST', 'Phương tiện': '', 'Mã vận đơn': '999' }), // đơn văn phòng
+  tt('K10', { 'Người giao hàng': 'VIETTELPOST', 'ID giao hàng': 'VIETTELPOST', 'Phương tiện': '', 'Mã vận đơn': '888' }), // bốc / đóng lệch kho
+  tt('K11', { 'Người giao hàng': 'Kho Một', 'ID giao hàng': '0900000001', 'SĐT người giao': '0900000001', 'Phương tiện': 'Xe máy' }), // nhân viên kho giao hộ
+]
+const dttAoa = [DTT_H, dt('K1', 'Giao hàng Trực Tiếp'), dt('K2', 'GIAO HÀNG TRỰC TIẾP HCM'), dt('K3', 'Giao hàng Trực Tiếp'), dt('K4', 'CHÀNH XE: Nhà Xe X'),
+  dt('K5', 'VIETTELPOST'), dt('K6', 'VIETTELPOST', KHO, KHO2, 'adminIT'), dt('K7', 'Đơn Website CPC1HN Shop'), dt('K8', 'Đơn Website CPC1HN Shop'),
+  dt('K9', 'VIETTELPOST', VP, VP), dt('K10', 'VIETTELPOST', KHO, VP), dt('K11', 'Giao hàng Trực Tiếp')]
+const VTP_H = ['STT', 'Mã Vận Đơn', 'Mã đơn hàng', 'Người gửi', 'Trạng Thái', 'Lý do', 'Tài khoản tạo đơn']
+const vtpC = [['TỔNG CÔNG TY BƯU CHÍNH'], ['Từ ngày 28/11/2026 đến ngày 04/12/2026', 'Ngày xuất: 03/12/2026'], [], VTP_H,
+  [1, '111', 'X1', 'CÔNG TY CPC1 - CN HCM', 'Chờ phát lại', 'Không liên hệ được người nhận', 'cn'],
+  [2, '999', 'X2', 'CÔNG TY CPC1 - VP.KHÁC', 'Giao thành công', '', 'vp']]
+const vtpD = [VTP_H, [1, '333', 'D1', 'CÔNG TY CỔ PHẦN UPHARMA - HCM', 'Đang vận chuyển', '', 'up']]
+const spx = [['Report Download Time'], ['Thời gian tải xuống'], ['Tracking No.', 'Tracking Status', 'COD Amount', 'Delivery failed Reason'],
+  ['Mã vận đơn', 'Trạng thái hiện tại', 'Số tiền COD', 'Giao hàng không thành công Lý do'],
+  ['SPXVN001', 'Chờ giao lại', 100, 'Người nhận hẹn lại ngày giao'], ['SPXVN002', 'Đã hủy', 0, '-']]
+
+const parse = aoa => parseBctSheet(aoa)
+
+describe('baoCaoTuanHcm — đọc file', () => {
+  it('nhận dạng 5 loại file theo tiêu đề cột, tách VTP Kho C / Kho DTP theo người gửi', () => {
+    expect(parse(dsghAoa).slot).toBe('dsgh')
+    expect(parse(dttAoa)).toMatchObject({ slot: 'dtt' })
+    const c = parse(vtpC)
+    expect(c).toMatchObject({ slot: 'vtpC', info: 'Từ ngày 28/11/2026 đến ngày 04/12/2026' })
+    expect(c.rows[0]).toMatchObject({ mvd: '111', tt: 'Chờ phát lại', lyDo: 'Không liên hệ được người nhận' })
+    expect(parse(vtpD).slot).toBe('vtpD')
+    const s = parse(spx)
+    expect(s.slot).toBe('spx')
+    expect(s.rows).toEqual([{ mvd: 'SPXVN001', tt: 'Chờ giao lại', lyDo: 'Người nhận hẹn lại ngày giao' }, { mvd: 'SPXVN002', tt: 'Đã hủy', lyDo: '' }])
+    expect(parse([['abc']])).toBeNull()
+  })
+
+  it('ngày giờ và kỳ báo cáo', () => {
+    expect(stamp('14:49:00 03/12/2026')).toBe('2026-12-03 14:49:00')
+    expect(stamp('04/12/2026')).toBe('2026-12-04 00:00:00')
+    expect(periodOf('Từ ngày 28/11/2026 đến ngày 04/12/2026')).toEqual({ from: '2026-11-28', to: '2026-12-04' })
+  })
+
+  it('trạng thái: trực tiếp, VTP, SPX ("Đang vận chuyển" không phải huỷ)', () => {
+    expect(statusDirect({ tt: 'Đã báo cáo' })).toBe('da')
+    expect(statusDirect({ tt: 'Hoàn thành', ht: 'Khách từ chối nhận hàng' })).toBe('tb')
+    expect(statusDirect({ tt: 'Hoàn thành', ht: 'Không gặp khách', ttt: 'Không thu được tiền' })).toBe('tb')
+    expect(statusDirect({ tt: 'Mới tạo' })).toBe('chua')
+    expect(statusDirect({ tt: 'Đang thực hiện' })).toBe('dang')
+    expect(statusVtp('Đang vận chuyển')).toBe('dang')
+    expect(statusVtp('Giao thành công')).toBe('da')
+    expect(statusVtp('Chờ phát lại')).toBe('tb')
+    expect(statusVtp('Shop hủy lấy')).toBe('huy')
+    expect(statusSpx('Đã giao hàng')).toBe('da')
+    expect(statusSpx('Đang giao hàng')).toBe('dang')
+    expect(statusSpx('Đang trả hàng')).toBe('tb')
+    expect(statusSpx('Đã hủy')).toBe('huy')
+  })
+
+  it('gom vấn đề theo từ khoá', () => {
+    expect(vanDeNhom('Khách từ chối nhận hàng')).toMatch(/Từ chối/)
+    expect(vanDeNhom('khách hẹn giao lại')).toBe('Thời gian nhận hàng')
+    expect(vanDeNhom('Không liên hệ được người nhận')).toBe('Liên hệ KH / Định vị')
+    expect(vanDeNhom('Chuyển khoản sau')).toBe('Thanh toán')
+    expect(vanDeNhom('Hàng thất lạc')).toMatch(/Thất lạc/)
+    expect(vanDeNhom('')).toMatch(/Chưa rõ/)
+  })
+
+  it('dán danh sách nhân viên giao hàng', () => {
+    expect(parseStaffPaste('Tài Xế A · 0900000101 · Ô tô\nShipper B\t0900000102\tXe máy\nShipper C (0900000103)')).toEqual([
+      { ten: 'Tài Xế A', sdt: '0900000101', pt: 'oto' }, { ten: 'Shipper B', sdt: '0900000102', pt: 'xemay' }, { ten: 'Shipper C', sdt: '0900000103', pt: 'xemay' },
+    ])
+  })
+})
+
+describe('baoCaoTuanHcm — dựng báo cáo', () => {
+  const files = { dsgh: parse(dsghAoa), dtt: parse(dttAoa), vtpC: parse(vtpC), vtpD: parse(vtpD), spx: parse(spx) }
+  const rosterSet = parseStaffRoster(`${KHO}\n${KHO2}`)
+  const staff = [{ ten: 'Shipper B', sdt: '0900000102', pt: 'oto' }, { ten: 'Shipper Nghỉ', sdt: '0900000199', pt: 'xemay' }]
+  const r = buildBaoCaoTuanHcm({ files, rosterSet, staff })
+  const g = Object.fromEntries(r.groups.map(x => [x.key, x]))
+
+  it('lọc kho HCM như bản cũ: loại đơn văn phòng, cảnh báo lệch kho, đơn huỷ không tính', () => {
+    expect(r.notes.other).toBe(1)
+    expect(r.notes.mismatch.map(x => x.kien)).toEqual(['K10'])
+    expect(r.notes.huy).toBe(1) // SPXVN002 đã huỷ
+    expect(r.all.tong).toBe(8) // K1–K7 + K11
+  })
+
+  it('chia nhóm giao và trạng thái', () => {
+    expect([g.oto.tong, g.xemay.tong, g.chanh.tong, g.vtpC.tong, g.vtpD.tong, g.spx.tong]).toEqual([2, 2, 1, 1, 1, 1])
+    // K3 trống phương tiện → lấy phương tiện mặc định của Shipper B trong danh sách (Ô tô)
+    expect(r.notes.ptStaff).toBe(1)
+    expect(g.oto).toMatchObject({ da: 1, tb: 1 })
+    expect(g.xemay).toMatchObject({ da: 1, tb: 1 })
+    expect(g.chanh).toMatchObject({ chua: 1 })
+    expect(g.vtpC).toMatchObject({ tb: 1, miss: 0 })
+    // K6 không có trong file VTP: Người tạo kiện adminIT → Kho DTP, tạm tính đang giao
+    expect(g.vtpD).toMatchObject({ dang: 1, miss: 1 })
+    expect(g.spx).toMatchObject({ tb: 1, web: 1 })
+    expect(r.all).toMatchObject({ tong: 8, da: 2, tb: 4, chua: 1, tbTT: 2, tbDT: 2, thuHo: 2000000 })
+  })
+
+  it('tuyến, ngày, chi tiết nhân viên (kho hỗ trợ giao, người 0 đơn)', () => {
+    expect(r.from).toBe('2026-11-28')
+    expect(r.to).toBe('2026-12-04')
+    expect(r.byDay).toHaveLength(7)
+    expect(r.byDay.find(d => d.ngay === '2026-12-01')).toMatchObject({ oto: 2, xemay: 2, dt: 4 })
+    expect(r.tuyen.map(t => t.tuyen)).toEqual(['Tỉnh khác (4 tỉnh)'])
+    expect(r.nv.xemay.map(x => x.ten)).toEqual(['Shipper B', 'Shipper Nghỉ', 'Kho hỗ trợ giao (1 người)'])
+    expect(r.nv.xemay[1]).toMatchObject({ tong: 0, tiLe: null })
+    expect(r.nv.oto.map(x => x.ten).sort()).toEqual(['Shipper B', 'Tài Xế A'])
+    expect(r.suggestStaff.map(s => s.ten)).toEqual(['Tài Xế A'])
+  })
+
+  it('vấn đề phát sinh: gom nhóm, khách website gộp riêng, giao bởi', () => {
+    const by = Object.fromEntries(r.vanDe.map(v => [v.nhom, v]))
+    expect(by['Thời gian nhận hàng'].rows[0]).toMatchObject({ kien: 'K2', src: 'tt', by: 'Xe máy · Shipper B' })
+    expect(by['Thời gian nhận hàng'].web).toHaveLength(1)
+    expect(by['Thời gian nhận hàng'].webSrc).toEqual(['spx'])
+    expect(by['Nhận hàng — Từ chối / Sai thông tin'].rows[0]).toMatchObject({ kien: 'K3', tinh: 'Tây Ninh' })
+    expect(by['Liên hệ KH / Định vị'].rows[0]).toMatchObject({ kien: 'K5', src: 'vtp', by: 'ViettelPost · Kho C', ttGoc: 'Chờ phát lại' })
+  })
+
+  it('chưa nhập Nhân sự kho HCM → không lọc', () => {
+    const r2 = buildBaoCaoTuanHcm({ files, rosterSet: new Set(), staff: [] })
+    expect(r2.notes.rosterEmpty).toBe(true)
+    expect(r2.all.tong).toBe(10)
+  })
+})

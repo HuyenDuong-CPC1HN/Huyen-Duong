@@ -1,0 +1,497 @@
+// Báo cáo giao ban tuần — mẫu mới (Demo), kho HCM.
+// Đầu vào: 5 file tải từ hệ thống (tự nhận dạng theo tiêu đề cột):
+//   - dsgh  "Danh sách giao hàng" (file chính: mỗi mã kiện = 1 đơn, kiện lặp lấy lần check cuối)
+//   - dtt   "Đơn truyền thống" (Bảng check kiện hàng) — lấy Bốc hàng / Đóng hàng để lọc đơn kho HCM, Đối tác vận chuyển
+//   - vtpC / vtpD  danh sách vận đơn ViettelPost đầy đủ của Kho C / Kho DTP (tách riêng, không gộp)
+//   - spx   cod_SPX
+// Lọc kho HCM giống bản cũ (warehouseStaffFilter): cả Bốc hàng + Đóng hàng thuộc Nhân sự kho HCM → tính;
+// cả 2 không thuộc → loại hẳn (văn phòng / kho khác); lệch 1 trong 2 → cảnh báo, không tính.
+import { classifyRowWarehouse } from './warehouseStaffFilter'
+import { partnerType } from './partnerType'
+
+export const GROUPS = [
+  { key: 'oto', label: 'Ô tô', kind: 'tt' },
+  { key: 'xemay', label: 'Xe máy', kind: 'tt' },
+  { key: 'chanh', label: 'Chành xe', kind: 'tt' },
+  { key: 'vtpC', label: 'ViettelPost · Kho C', kind: 'dt' },
+  { key: 'vtpD', label: 'ViettelPost · Kho DTP', kind: 'dt' },
+  { key: 'spx', label: 'SPX', kind: 'dt' },
+]
+export const SLOTS = [
+  { key: 'dsgh', label: 'Danh sách giao hàng' },
+  { key: 'dtt', label: 'Đơn truyền thống' },
+  { key: 'vtpC', label: 'VTP Kho C' },
+  { key: 'vtpD', label: 'VTP Kho DTP' },
+  { key: 'spx', label: 'cod_SPX' },
+]
+export const VAN_DE = [
+  'Nhận hàng — Từ chối / Sai thông tin',
+  'Hàng hoá — Thất lạc / Hoàn',
+  'Thời gian nhận hàng',
+  'Liên hệ KH / Định vị',
+  'Thanh toán',
+  'Chưa rõ lý do (đối tác để trống)',
+]
+// Thứ tự hiển thị trên báo cáo (khác thứ tự dò từ khoá ở trên)
+const VAN_DE_SHOW = [3, 2, 0, 4, 1, 5].map(i => VAN_DE[i])
+export const MIN_TUYEN = 10
+
+const str = v => String(v ?? '').replace(/\s+/g, ' ').trim()
+export const fold = v => str(v).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
+const digits = v => String(v ?? '').replace(/\D/g, '')
+const phoneKey = v => { const d = digits(v); return d.length >= 9 ? d.slice(-9) : '' }
+const num = v => {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : 0
+  const n = Number(String(v ?? '').replace(/[^\d.-]/g, ''))
+  return Number.isFinite(n) ? n : 0
+}
+const pad = n => String(n).padStart(2, '0')
+
+// Ngày / giờ: chuỗi "dd/mm/yyyy", "hh:mm:ss dd/mm/yyyy", "yyyy-mm-dd hh:mm", số serial Excel hoặc Date → "yyyy-mm-dd hh:mm:ss"
+export function stamp(v) {
+  if (v == null || v === '') return ''
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? '' : `${v.getFullYear()}-${pad(v.getMonth() + 1)}-${pad(v.getDate())} ${pad(v.getHours())}:${pad(v.getMinutes())}:${pad(v.getSeconds())}`
+  if (typeof v === 'number') {
+    if (!(v > 20000 && v < 80000)) return ''
+    const ms = Math.round((v - 25569) * 86400000)
+    const d = new Date(ms)
+    return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`
+  }
+  const s = String(v)
+  const t = s.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?/)
+  const hms = t ? `${pad(t[1])}:${t[2]}:${t[3] || '00'}` : '00:00:00'
+  let m = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/)
+  if (m) return `${m[3]}-${pad(m[2])}-${pad(m[1])} ${hms}`
+  m = s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/)
+  if (m) return `${m[1]}-${pad(m[2])}-${pad(m[3])} ${hms}`
+  return ''
+}
+const day = v => stamp(v).slice(0, 10)
+
+// ---------- Đọc file ----------
+const findRow = (aoa, test, max = 20) => {
+  for (let i = 0; i < Math.min(max, aoa.length); i++) {
+    const cells = (aoa[i] || []).map(str)
+    if (test(cells)) return i
+  }
+  return -1
+}
+const colMap = header => {
+  const m = new Map()
+  header.forEach((h, i) => { const k = str(h); if (k && !m.has(k)) m.set(k, i) })
+  return m
+}
+const getter = (row, cols) => name => {
+  const i = cols.get(name)
+  return i == null ? '' : row[i]
+}
+
+// aoa: mảng các dòng (sheet_to_json header:1) → { slot, rows, info } hoặc null nếu không nhận ra.
+export function parseBctSheet(aoa) {
+  if (!Array.isArray(aoa)) return null
+  // Danh sách giao hàng
+  let h = findRow(aoa, c => c.includes('Mã kiện hàng') && c.includes('Phương tiện') && c.includes('Hạn chuyển'))
+  if (h >= 0) {
+    const cols = colMap(aoa[h])
+    const rows = []
+    for (const r of aoa.slice(h + 1)) {
+      const g = getter(r, cols)
+      const kien = str(g('Mã kiện hàng'))
+      if (!kien) continue
+      rows.push({
+        kien, tt: str(g('Trạng thái')), mvd: str(g('Mã vận đơn')), id: str(g('ID giao hàng')), ng: str(g('Người giao hàng')),
+        pt: str(g('Phương tiện')), sdt: str(g('SĐT người giao')), check: stamp(g('Thời gian nhận check')), han: day(g('Hạn chuyển')),
+        kh: str(g('Khách hàng')), nn: str(g('Người nhận hàng')), tinh: str(g('Tỉnh/Thành phố')), thuHo: num(g('Thu hộ')),
+        ht: str(g('Hình thức thanh toán')), ttt: str(g('Trạng thái thanh toán')), gc: str(g('Ghi chú giao hàng')), fb: str(g('Feedback')),
+      })
+    }
+    return { slot: 'dsgh', rows, info: '' }
+  }
+  // Đơn truyền thống (Bảng check kiện hàng)
+  h = findRow(aoa, c => c.includes('Mã kiện hàng') && c.includes('Bốc hàng') && c.includes('Đóng hàng'))
+  if (h >= 0) {
+    const cols = colMap(aoa[h])
+    const rows = []
+    for (const r of aoa.slice(h + 1)) {
+      const g = getter(r, cols)
+      const kien = str(g('Mã kiện hàng'))
+      if (kien) rows.push({ kien, boc: str(g('Bốc hàng')), dong: str(g('Đóng hàng')), dt: str(g('Đối tác vận chuyển')), tao: str(g('Người tạo kiện')) })
+    }
+    return { slot: 'dtt', rows, info: '' }
+  }
+  // ViettelPost — danh sách vận đơn đầy đủ (header ở khoảng dòng 9)
+  h = findRow(aoa, c => c.includes('Mã Vận Đơn') && c.includes('Người gửi'))
+  if (h >= 0) {
+    const cols = colMap(aoa[h])
+    const rows = []
+    let dtp = 0
+    for (const r of aoa.slice(h + 1)) {
+      const g = getter(r, cols)
+      const mvd = str(g('Mã Vận Đơn'))
+      if (!mvd) continue
+      const gui = str(g('Người gửi'))
+      const tk = str(g('Tài khoản tạo đơn'))
+      if (/UPHARMA/i.test(`${gui} ${tk}`)) dtp++
+      rows.push({ mvd, tt: str(g('Trạng Thái')), lyDo: str(g('Lý do')), gui })
+    }
+    const period = aoa.slice(0, h).flat().map(str).find(s => /^Từ ngày/i.test(s)) || ''
+    return { slot: dtp * 2 > rows.length ? 'vtpD' : 'vtpC', rows, info: period }
+  }
+  // cod_SPX — 2 dòng tiêu đề (tiếng Anh + tiếng Việt)
+  h = findRow(aoa, c => c.includes('Tracking No.') || (c.includes('Mã vận đơn') && c.includes('Trạng thái hiện tại')))
+  if (h >= 0) {
+    const cols = colMap(aoa[h])
+    const en = cols.has('Tracking No.')
+    const ci = {
+      mvd: cols.get(en ? 'Tracking No.' : 'Mã vận đơn'),
+      tt: cols.get(en ? 'Tracking Status' : 'Trạng thái hiện tại'),
+      lyDo: cols.get(en ? 'Delivery failed Reason' : 'Giao hàng không thành công Lý do'),
+    }
+    const rows = []
+    for (const r of aoa.slice(h + 1)) {
+      const mvd = str(r[ci.mvd])
+      if (!mvd || !/^SPX/i.test(mvd)) continue // bỏ dòng tiêu đề tiếng Việt
+      const lyDo = ci.lyDo == null ? '' : str(r[ci.lyDo])
+      rows.push({ mvd, tt: str(r[ci.tt]), lyDo: lyDo === '-' ? '' : lyDo })
+    }
+    return { slot: 'spx', rows, info: '' }
+  }
+  return null
+}
+
+// ---------- Trạng thái ----------
+// Giao trực tiếp / chành xe (cột Trạng thái của Danh sách giao hàng)
+export function statusDirect(r) {
+  const ht = fold(r.ht)
+  const ttt = fold(r.ttt)
+  const tt = fold(r.tt)
+  if (ht.includes('tu choi')) return 'tb'
+  if (ttt.includes('khong thu duoc') && ht.includes('khong gap')) return 'tb'
+  if (tt.includes('khong gap')) return 'tb'
+  if (tt === 'da bao cao' || tt === 'hoan thanh') return 'da'
+  if (tt.includes('moi tao')) return 'chua'
+  return 'dang'
+}
+export function statusVtp(s) {
+  const t = fold(s)
+  if (!t) return ''
+  if (/\bhuy\b/.test(t)) return 'huy' // chú ý: "chuyen" cũng chứa "huy"
+  if (t.includes('giao thanh cong') || t.includes('phat thanh cong')) return 'da'
+  if (/cho phat lai|cho xu ly|that bai|khong thanh cong|\bhoan\b/.test(t)) return 'tb'
+  return 'dang'
+}
+export function statusSpx(s) {
+  const t = fold(s)
+  if (!t) return ''
+  if (/\bhuy\b/.test(t)) return 'huy'
+  if (t.startsWith('da giao')) return 'da'
+  if (/cho giao lai|khong thanh cong|tra hang/.test(t)) return 'tb'
+  return 'dang'
+}
+
+// Nhóm vấn đề theo từ khoá của lý do
+export function vanDeNhom(reason) {
+  const t = fold(reason)
+  if (!t) return VAN_DE[5]
+  if (/tu choi|khong nhan|sai thong tin|sai pxk|sai hang|sai don|huy don|khong dat/.test(t)) return VAN_DE[0]
+  if (/that lac|hu hong|\bvo\b|mop|\bhoan\b|tra hang/.test(t)) return VAN_DE[1]
+  if (/hen|giao lai|phat lai|giao sau|doi ngay|chieu giao|mai giao|thoi gian/.test(t)) return VAN_DE[2]
+  if (/lien he|lien lac|khong gap|thue bao|khong nghe|sai so|dia chi|dinh vi|khong tim|dong cua|vang nha/.test(t)) return VAN_DE[3]
+  if (/tien|thanh toan|cod|chuyen khoan/.test(t)) return VAN_DE[4]
+  return VAN_DE[5]
+}
+
+const NOISE_NOTE = /^\d+$|da chuyen logistics|in transit|tao qua phan tuyen|don logistics gop|tao bang qr/
+function reasonDirect(r) {
+  const ht = fold(r.ht)
+  if (ht.includes('tu choi') || ht.includes('khong gap')) return r.ht
+  if (r.gc && !NOISE_NOTE.test(fold(r.gc))) return r.gc
+  if (r.fb) return r.fb
+  if (fold(r.ttt).includes('khong thu duoc')) return r.ttt
+  return r.tt || 'Không gặp'
+}
+
+// ---------- Nhân viên giao hàng ----------
+// Danh sách dán (mỗi dòng: Tên · SĐT · Phương tiện, hoặc cách nhau bằng tab / dấu phẩy / "|")
+export function parseStaffPaste(text) {
+  const out = []
+  for (const line of String(text || '').split('\n')) {
+    const parts = line.split(/\t|·|\||;|,/).map(str).filter(Boolean)
+    if (!parts.length) continue
+    let ten = ''
+    let sdt = ''
+    let pt = 'xemay'
+    for (const p of parts) {
+      const f = fold(p)
+      const withPhone = p.match(/^(.*?\D)\s*\(([\d\s.+]+)\)$/) // "Tên (SĐT)"
+      if (/^o ?to$/.test(f)) pt = 'oto'
+      else if (/^xe ?may$/.test(f)) pt = 'xemay'
+      else if (withPhone && !ten) { ten = withPhone[1].trim(); sdt = sdt || withPhone[2].trim() }
+      else if (digits(p).length >= 9 && digits(p).length === p.replace(/[\s.+]/g, '').length) sdt = p
+      else if (!ten) ten = p
+    }
+    if (ten) out.push({ ten, sdt, pt })
+  }
+  return out
+}
+const ptOf = v => (fold(v).replace(/\s/g, '') === 'oto' ? 'oto' : fold(v).replace(/\s/g, '') === 'xemay' ? 'xemay' : '')
+
+function rosterIndex(rosterSet) {
+  const names = new Set()
+  const phones = new Set()
+  for (const line of rosterSet || []) {
+    const m = String(line).match(/^(.*?)\s*\(([^)]*)\)\s*$/)
+    names.add(fold(m ? m[1] : line))
+    const p = phoneKey(m ? m[2] : '')
+    if (p) phones.add(p)
+  }
+  return { names, phones }
+}
+
+// ---------- Dựng báo cáo ----------
+export function addDays(iso, n) {
+  const d = new Date(`${iso}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + n)
+  return d.toISOString().slice(0, 10)
+}
+// "Từ ngày 28/11/2026 đến ngày 04/12/2026" → { from, to }
+export function periodOf(info) {
+  const m = String(info || '').match(/(\d{1,2}\/\d{1,2}\/\d{4}).*?(\d{1,2}\/\d{1,2}\/\d{4})/)
+  return m ? { from: day(m[1]), to: day(m[2]) } : null
+}
+const blank = () => ({ tong: 0, da: 0, dang: 0, chua: 0, tb: 0 })
+const add = (o, st) => { o.tong++; o[st]++ }
+export const cleanTinh = v => str(v).replace(/^(thành phố|tỉnh|tp\.?)\s+/i, '') || 'Không rõ'
+
+// files: { dsgh, dtt, vtpC, vtpD, spx } (mỗi file: { rows }) · rosterSet: Set "Tên (SĐT)" Nhân sự kho HCM ·
+// staff: [{ ten, sdt, pt: 'oto' | 'xemay' }] Nhân viên giao hàng.
+export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = [], range = null }) {
+  const ds = files.dsgh?.rows || []
+  // 1 mã kiện = 1 đơn, lấy dòng có thời gian nhận check muộn nhất
+  const byKien = new Map()
+  for (const r of ds) {
+    const cur = byKien.get(r.kien)
+    if (!cur || (r.check || '') > (cur.check || '')) byKien.set(r.kien, r)
+  }
+  const dtt = new Map()
+  for (const r of files.dtt?.rows || []) if (!dtt.has(r.kien)) dtt.set(r.kien, r)
+  const vtpC = new Map((files.vtpC?.rows || []).map(r => [r.mvd, r]))
+  const vtpD = new Map((files.vtpD?.rows || []).map(r => [r.mvd, r]))
+  const spx = new Map((files.spx?.rows || []).map(r => [r.mvd, r]))
+  const useRoster = rosterSet && rosterSet.size > 0
+  const roster = rosterIndex(rosterSet)
+
+  const staffList = staff.map(s => ({ ...s, key: phoneKey(s.sdt), name: fold(s.ten) }))
+  const findStaff = r => {
+    const keys = [phoneKey(r.sdt), phoneKey(String(r.id).replace(/_.*$/, ''))].filter(Boolean)
+    return staffList.find(s => (s.key && keys.includes(s.key)) || (s.name && s.name === fold(r.ng))) || null
+  }
+  const isKho = (r, st) => {
+    const n = fold(st?.ten || r.ng)
+    return roster.names.has(n) || [phoneKey(r.sdt), phoneKey(String(r.id).replace(/_.*$/, '')), phoneKey(st?.sdt)].some(p => p && roster.phones.has(p))
+  }
+  // Phương tiện hay dùng nhất của từng người giao trong file (dùng khi đơn trống phương tiện và người này chưa có trong danh sách)
+  const ptCount = new Map()
+  for (const r of byKien.values()) {
+    const pt = ptOf(r.pt)
+    if (!pt) continue
+    const k = fold(r.ng)
+    const c = ptCount.get(k) || { oto: 0, xemay: 0 }
+    c[pt]++
+    ptCount.set(k, c)
+  }
+
+  const notes = { other: 0, mismatch: [], notInDtt: 0, vtpMiss: 0, spxMiss: 0, huy: 0, ptStaff: 0, ptGuess: 0, rosterEmpty: !useRoster, dsghRows: ds.length }
+  const orders = []
+  for (const r of byKien.values()) {
+    const d = dtt.get(r.kien)
+    if (useRoster) {
+      if (!d) notes.notInDtt++
+      else {
+        const cls = classifyRowWarehouse({ 'Bốc hàng': d.boc, 'Đóng hàng': d.dong }, rosterSet)
+        if (cls === 'other') { notes.other++; continue }
+        if (cls === 'mismatch') { notes.mismatch.push({ kien: r.kien, kh: r.kh, boc: d.boc, dong: d.dong }); continue }
+      }
+    } else if (!d) notes.notInDtt++
+    const ng = fold(r.ng)
+    const o = { kien: r.kien, ngay: r.han, kh: r.kh, nn: r.nn, tinh: cleanTinh(r.tinh), thuHo: r.thuHo, by: '', ten: '', kho: false }
+    if (ng.includes('viettel')) {
+      const hitC = vtpC.get(r.mvd)
+      const hitD = hitC ? null : vtpD.get(r.mvd)
+      const hit = hitC || hitD
+      // không khớp file VTP: Người tạo kiện adminIT → Kho DTP (giống bản cũ), hoặc tên/ID có UPHARMA
+      o.group = hitC ? 'vtpC' : hitD ? 'vtpD' : (/upharma/.test(fold(`${r.ng} ${r.id}`)) || fold(d?.tao) === 'adminit' ? 'vtpD' : 'vtpC')
+      o.st = hit ? statusVtp(hit.tt) || 'dang' : 'dang'
+      if (!hit) { notes.vtpMiss++; o.miss = true }
+      o.ttGoc = hit?.tt || ''
+      o.reason = hit ? (hit.lyDo || `${hit.tt} — VTP không ghi lý do`) : ''
+      o.lyDoTrong = hit ? !hit.lyDo : false
+      o.src = 'vtp'
+    } else if (ng.includes('spx')) {
+      const hit = spx.get(r.mvd)
+      o.group = 'spx'
+      o.st = hit ? statusSpx(hit.tt) || 'dang' : 'dang'
+      if (!hit) { notes.spxMiss++; o.miss = true }
+      o.ttGoc = hit?.tt || ''
+      o.reason = hit ? (hit.lyDo || `${hit.tt} — SPX không ghi lý do`) : ''
+      o.lyDoTrong = hit ? !hit.lyDo : false
+      o.src = 'spx'
+    } else {
+      o.st = statusDirect(r)
+      o.reason = reasonDirect(r)
+      o.src = 'tt'
+      const dtRaw = d?.dt || ''
+      const isChanh = (!ptOf(r.pt) && /chanh|nha xe/.test(ng)) || (d && !/website/.test(fold(dtRaw)) && partnerType({ 'Đối tác vận chuyển': dtRaw, 'Người giao hàng': r.ng }) === 'chanhxe' && dtRaw)
+      if (isChanh) {
+        o.group = 'chanh'
+        o.src = 'chanh'
+        o.chanh = /chanh|nha xe/.test(ng) || !dtRaw ? r.ng : dtRaw
+        o.by = o.chanh
+      } else {
+        const st = findStaff(r)
+        let pt = ptOf(r.pt)
+        if (!pt && st?.pt) { pt = st.pt; notes.ptStaff++ }
+        if (!pt) {
+          const c = ptCount.get(ng)
+          pt = c && c.oto > c.xemay ? 'oto' : 'xemay'
+          notes.ptGuess++
+        }
+        o.group = pt
+        o.ten = st?.ten || r.ng
+        o.sdt = st?.sdt || r.sdt
+        o.kho = isKho(r, st)
+        o.by = `${pt === 'oto' ? 'Ô tô' : 'Xe máy'} · ${o.ten}`
+      }
+    }
+    if (o.st === 'huy') { notes.huy++; continue }
+    o.web = fold(r.kh).includes('khach hang website')
+    orders.push(o)
+  }
+
+  // Tổng quan
+  const all = { ...blank(), thuHo: 0, tbTT: 0, tbDT: 0 }
+  const groups = Object.fromEntries(GROUPS.map(g => [g.key, { ...g, ...blank(), ten: new Set(), tinh: new Map(), chanh: new Set(), web: 0, miss: 0 }]))
+  const tuyenMap = new Map()
+  const dayMap = new Map()
+  for (const o of orders) {
+    add(all, o.st)
+    const g = groups[o.group]
+    add(g, o.st)
+    g.tinh.set(o.tinh, (g.tinh.get(o.tinh) || 0) + 1)
+    if (o.miss) g.miss++
+    if (o.ten) g.ten.add(fold(o.ten))
+    if (o.chanh) g.chanh.add(fold(o.chanh))
+    if (o.web) g.web++
+    if (o.st === 'tb') (g.kind === 'tt' ? all.tbTT++ : all.tbDT++)
+    if (o.st === 'da' && (o.group === 'oto' || o.group === 'xemay')) all.thuHo += o.thuHo
+    const t = tuyenMap.get(o.tinh) || { tuyen: o.tinh, tong: 0, da: 0, ...Object.fromEntries(GROUPS.map(x => [x.key, 0])) }
+    t.tong++
+    t[o.group]++
+    if (o.st === 'da') t.da++
+    tuyenMap.set(o.tinh, t)
+    if (o.ngay) {
+      const dd = dayMap.get(o.ngay) || { ngay: o.ngay, oto: 0, xemay: 0, dt: 0, dang: 0 }
+      if (o.group === 'oto' || o.group === 'xemay') dd[o.group]++
+      else dd.dt++
+      if (o.st === 'dang') dd.dang++
+      dayMap.set(o.ngay, dd)
+    }
+  }
+  all.tiLe = all.tong ? all.da / all.tong : 0
+  const groupList = GROUPS.map(x => {
+    const g = groups[x.key]
+    return { ...g, tiLe: g.tong ? g.da / g.tong : 0, ten: g.ten.size, tinh: [...g.tinh.entries()].sort((a, b) => b[1] - a[1]).map(([t]) => t), chanh: g.chanh.size }
+  })
+
+  // Tuyến: dưới MIN_TUYEN đơn gộp "Tỉnh khác"
+  const tAll = [...tuyenMap.values()].sort((a, b) => b.tong - a.tong)
+  const big = tAll.filter(t => t.tong >= MIN_TUYEN && t.tuyen !== 'Không rõ')
+  const small = tAll.filter(t => !big.includes(t))
+  const tuyen = big.map(t => ({ ...t, tiLe: t.da / t.tong }))
+  if (small.length) {
+    const k = { tuyen: `Tỉnh khác (${small.length} tỉnh)`, khac: small.map(t => t.tuyen), tong: 0, da: 0, ...Object.fromEntries(GROUPS.map(x => [x.key, 0])) }
+    for (const t of small) for (const f of ['tong', 'da', ...GROUPS.map(x => x.key)]) k[f] += t[f]
+    tuyen.push({ ...k, tiLe: k.tong ? k.da / k.tong : 0 })
+  }
+  const ranked = tuyen.filter(t => !t.khac)
+  const best = ranked.length ? ranked.reduce((a, b) => (b.tiLe > a.tiLe ? b : a)) : null
+  const worst = ranked.length > 1 ? ranked.reduce((a, b) => (b.tiLe < a.tiLe ? b : a)) : null
+
+  // Tuần báo cáo: anh chọn tay, không chọn thì lấy theo kỳ của file VTP ("Từ ngày … đến ngày …"), không có thì 7 ngày tới hạn chuyển cuối
+  const allDays = [...dayMap.values()].sort((a, b) => a.ngay.localeCompare(b.ngay))
+  const auto = periodOf(files.vtpC?.info) || periodOf(files.vtpD?.info) || (allDays.length ? { from: addDays(allDays[allDays.length - 1].ngay, -6), to: allDays[allDays.length - 1].ngay } : { from: '', to: '' })
+  const from = range?.from || auto.from
+  const to = range?.to || auto.to
+  const byDay = []
+  for (let dd = from; dd && to && dd <= to && byDay.length < 31; dd = addDays(dd, 1)) byDay.push(dayMap.get(dd) || { ngay: dd, oto: 0, xemay: 0, dt: 0, dang: 0 })
+  notes.ngoaiTuan = allDays.filter(x => x.ngay < from || x.ngay > to).reduce((n, x) => n + x.oto + x.xemay + x.dt, 0)
+  const days = byDay.map(d => d.ngay)
+  const lastDay = days[days.length - 1] || ''
+  const checks = ds.map(r => r.check).filter(Boolean).sort()
+  const capNhat = (checks[checks.length - 1] || '').slice(0, 10) || lastDay
+
+  // Chi tiết nhân viên giao trực tiếp (Ô tô / Xe máy)
+  const nv = {}
+  for (const key of ['oto', 'xemay']) {
+    const m = new Map()
+    const kho = { ten: '', kho: true, people: new Set(), ...blank() }
+    for (const o of orders.filter(x => x.group === key)) {
+      if (o.kho) { add(kho, o.st); kho.people.add(fold(o.ten)); continue }
+      const k = fold(o.ten)
+      const x = m.get(k) || { ten: o.ten, ...blank() }
+      add(x, o.st)
+      m.set(k, x)
+    }
+    for (const s of staffList) {
+      if (s.pt !== key || !s.name || m.has(s.name) || roster.names.has(s.name) || (s.key && roster.phones.has(s.key))) continue
+      if ([...m.values()].some(x => fold(x.ten) === s.name)) continue
+      m.set(s.name, { ten: s.ten, ...blank() })
+    }
+    const rows = [...m.values()].map(x => ({ ...x, tiLe: x.tong ? x.da / x.tong : null })).sort((a, b) => b.tong - a.tong)
+    if (kho.tong) rows.push({ ...kho, ten: `Kho hỗ trợ giao (${kho.people.size} người)`, n: kho.people.size, people: undefined, tiLe: kho.da / kho.tong })
+    // ★ 1 người tỉ lệ cao nhất, ↓ 1 người thấp nhất (xét người có từ 5 đơn; bằng tỉ lệ thì nhiều đơn hơn xếp trên)
+    let rated = rows.filter(x => !x.kho && x.tong >= 5)
+    if (rated.length < 2) rated = rows.filter(x => !x.kho && x.tong > 0)
+    const order = [...rated].sort((a, b) => b.tiLe - a.tiLe || b.tong - a.tong)
+    const best = order.length > 1 && order[0].tiLe > order[order.length - 1].tiLe ? order[0] : null
+    const worst = best ? [...rated].sort((a, b) => a.tiLe - b.tiLe || b.tong - a.tong)[0] : null
+    nv[key] = rows.map(x => ({ ...x, best: x === best, worst: x === worst }))
+  }
+
+  // Vấn đề phát sinh: mọi đơn thất bại (trực tiếp + VTP + SPX), gom nhóm theo từ khoá; khách website gộp 1 dòng / nhóm
+  const vdMap = new Map()
+  for (const o of orders.filter(x => x.st === 'tb')) {
+    const nhom = o.lyDoTrong ? VAN_DE[5] : vanDeNhom(o.reason)
+    const g = vdMap.get(nhom) || { nhom, rows: [], web: [] }
+    const by = o.src === 'vtp' ? groups[o.group].label : o.src === 'spx' ? 'SPX' : o.by
+    const row = { kien: o.kien, ngay: o.ngay, kh: o.kh, nn: o.nn, vanDe: o.reason, src: o.src, by, tinh: o.tinh, ttGoc: o.ttGoc || '' }
+    ;(o.web ? g.web : g.rows).push(row)
+    vdMap.set(nhom, g)
+  }
+  const vanDe = VAN_DE_SHOW.filter(n => vdMap.has(n)).map(n => {
+    const g = vdMap.get(n)
+    g.rows.sort((a, b) => (a.ngay || '').localeCompare(b.ngay || '') || a.kh.localeCompare(b.kh, 'vi'))
+    const cnt = new Map()
+    for (const w of g.web) cnt.set(w.vanDe, (cnt.get(w.vanDe) || 0) + 1)
+    const webVanDe = [...cnt.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k).slice(0, 2).join(' · ')
+    const webSrc = [...new Set(g.web.map(w => w.src))]
+    return { ...g, tong: g.rows.length + g.web.length, kh: new Set(g.rows.map(r => fold(r.kh))).size, webVanDe, webSrc }
+  })
+
+  // Người giao trực tiếp có trong file nhưng chưa có trong danh sách nhân viên giao hàng (không tính nhân sự kho)
+  const known = new Set(staffList.map(s => s.name))
+  const sug = new Map()
+  for (const o of orders) {
+    if (!(o.group === 'oto' || o.group === 'xemay') || o.kho) continue
+    const k = fold(o.ten)
+    if (!k || known.has(k) || staffList.some(s => s.key && s.key === phoneKey(o.sdt))) continue
+    const c = ptCount.get(k)
+    sug.set(k, { ten: o.ten, sdt: o.sdt || '', pt: c && c.oto > c.xemay ? 'oto' : 'xemay' })
+  }
+
+  return {
+    all, groups: groupList, tuyen, best, worst, byDay, days, from, to, lastDay, capNhat,
+    dangLast: byDay.find(d => d.ngay === lastDay)?.dang || 0,
+    nv, vanDe, notes, suggestStaff: [...sug.values()].sort((a, b) => a.ten.localeCompare(b.ten, 'vi')),
+  }
+}

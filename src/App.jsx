@@ -24,6 +24,7 @@ const DoiChieuSoSachTab = lazy(() => import('./components/DoiChieuSoSachTab'))
 const LoTrinhHocTab = lazy(() => import('./components/LoTrinhHocTab'))
 const DuTruHangTab = lazy(() => import('./components/DuTruHangTab'))
 const QuyCachTab = lazy(() => import('./components/QuyCachTab'))
+const BaoCaoTuanDemoTab = lazy(() => import('./components/BaoCaoTuanDemoTab'))
 
 const NAV = [
   { id: 'home', label: 'Trang chủ', icon: Home },
@@ -34,6 +35,7 @@ const NAV = [
     children: [
       { id: 'tongdon', label: 'Phân tích giao hàng',           icon: LayoutGrid },
       { id: 'gopKenh', label: 'Chi tiết giao hàng theo kênh', icon: Layers },
+      { id: 'bcTuanDemo', label: 'Báo cáo tuần (Demo)', icon: FileBarChart2 },
     ],
   },
   {
@@ -82,6 +84,7 @@ const BREADCRUMB = {
   home:     ['Trang chủ'],
   tongdon:  ['Trang chủ', 'Báo cáo giao ban', 'Phân tích giao hàng'],
   gopKenh:  ['Trang chủ', 'Báo cáo giao ban', 'Chi tiết giao hàng theo kênh'],
+  bcTuanDemo: ['Trang chủ', 'Báo cáo giao ban', 'Báo cáo tuần (Demo)'],
   tonkhocandate: ['Trang chủ', 'Quản lý tồn kho', 'Hàng cận date'],
   hangchamluanchuyen: ['Trang chủ', 'Quản lý tồn kho', 'Hàng chậm luân chuyển'],
   duTruHang: ['Trang chủ', 'Quản lý tồn kho', 'Dự trù hàng'],
@@ -512,6 +515,7 @@ function AppContent({ user }) {
           {active === 'hangHuyCD'  && <HangHuyTab key={`huy-${openTarget}`} initialOpenId={openTarget} />}
           {active === 'hangHuyA'   && <DamagedGoodsTrackingTab />}
           {active === 'doiTra'     && <SwapReturnHub key={`swap-${openTarget}`} initialOpenRecordId={openTarget} />}
+          {active === 'bcTuanDemo' && <Suspense fallback={tabLoadingState}><BaoCaoTuanDemoTab /></Suspense>}
           {active === 'flowV2'     && <Suspense fallback={tabLoadingState}><FlowV2Tab key={`v2-${openTarget?.id || ''}`} initialOpen={openTarget?.v2 ? openTarget : null} /></Suspense>}
           {active === 'loTrinhHoc' && <Suspense fallback={tabLoadingState}><LoTrinhHocTab /></Suspense>}
         </main>
