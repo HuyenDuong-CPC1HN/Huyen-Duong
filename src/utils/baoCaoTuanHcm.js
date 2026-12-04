@@ -93,7 +93,7 @@ export function parseBctSheet(aoa) {
       const kien = str(g('Mã kiện hàng'))
       if (!kien) continue
       rows.push({
-        kien, tt: str(g('Trạng thái')), mvd: str(g('Mã vận đơn')), id: str(g('ID giao hàng')), ng: str(g('Người giao hàng')),
+        kien, tt: str(g('Trạng thái')), mvd: str(g('Mã vận đơn')), maDon: str(g('Mã đơn hàng Logistics')), id: str(g('ID giao hàng')), ng: str(g('Người giao hàng')),
         pt: str(g('Phương tiện')), sdt: str(g('SĐT người giao')), check: stamp(g('Thời gian nhận check')), han: day(g('Hạn chuyển')),
         kh: str(g('Khách hàng')), nn: str(g('Người nhận hàng')), tinh: str(g('Tỉnh/Thành phố')), thuHo: num(g('Thu hộ')),
         ht: str(g('Hình thức thanh toán')), ttt: str(g('Trạng thái thanh toán')), gc: str(g('Ghi chú giao hàng')), fb: str(g('Feedback')),
@@ -325,7 +325,8 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
       }
     } else if (!d) notes.notInDtt++
     // Người tạo kiện "online" = đơn website (Đơn SO): luồng Đơn truyền thống không tính, chỉ còn adminIT (Đơn DTP) và 0201… (Đơn C)
-    if (boWebSpx && fold(d?.tao) === 'online') { notes.online++; continue }
+    // (kiện không có trong Bảng check kiện hàng thì nhận đơn website qua mã đơn hàng "ORD…")
+    if (boWebSpx && (fold(d?.tao) === 'online' || (!d && /^ORD/i.test(r.maDon || '')))) { notes.online++; continue }
     const ng = fold(r.ng)
     const o = { kien: r.kien, ngay: r.han, kh: r.kh, nn: r.nn, tinh: cleanTinh(r.tinh), thuHo: r.thuHo, by: '', ten: '', kho: false }
     if (ng.includes('viettel')) {

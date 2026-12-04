@@ -185,6 +185,14 @@ describe('baoCaoTuanHcm — dựng báo cáo', () => {
     expect(r5.groups.find(g => g.key === 'vtpC').tong).toBe(0)
   })
 
+  it('kiện không có trong Bảng check kiện hàng nhưng mã đơn hàng ORD… (đơn website) cũng chuyển sang Đơn SO', () => {
+    const H = [...DSGH_H, 'Mã đơn hàng Logistics']
+    const extra = parse([H, ...dsghAoa.slice(1).map(r => [...r, '']), [...tt('K99', { 'Người giao hàng': 'SPX', 'ID giao hàng': 'SPX', 'Phương tiện': '', 'Mã vận đơn': 'SPXVN099', 'Khách hàng': 'Chị Lan' }), 'ORD20261127-000001']])
+    const r7 = buildBaoCaoTuanHcm({ files: { ...files, dsgh: extra }, rosterSet, staff, hoTro, boWebSpx: true })
+    expect(r7.notes.online).toBe(1)
+    expect(r7.groups.find(g => g.key === 'spx').tong).toBe(0)
+  })
+
   it('chưa nhập Nhân sự kho HCM → không lọc', () => {
     const r2 = buildBaoCaoTuanHcm({ files, rosterSet: new Set(), staff: [] })
     expect(r2.notes.rosterEmpty).toBe(true)
