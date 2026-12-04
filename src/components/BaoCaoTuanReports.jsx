@@ -203,7 +203,7 @@ export function ReportTT({ r, title, weekLabel, nvNhom, nvkd, onNvkd, edits, onE
         // chỉ theo dõi tổng số Đơn C / Đơn DTP, còn lại báo cáo gộp
         ['Tổng đơn', fmt(all.tong), r.notes?.noDtt ? 'chưa tách Đơn C / DTP (thiếu Bảng check kiện hàng)' : kc ? `Đơn C ${fmt(kc.c)} · Đơn DTP ${fmt(kc.dtp)}` : 'kiện hàng', 'text-white'],
         ['Đã giao', fmt(all.da), `${pct(all.tiLe)} tỉ lệ${all.kct ? ' (không tính chành)' : ''}`, 'text-emerald-400'],
-        ['Đang giao', fmt(all.dang), all.chua ? `+ ${fmt(all.chua)} chưa giao` : 'đơn đang trên đường', 'text-orange-400'],
+        ['Đang giao', fmt(all.dang), all.dangTT != null ? `trực tiếp ${fmt(all.dangTT)} · đối tác ${fmt(all.dangDT)}${all.chua ? ` · + ${fmt(all.chua)} chưa giao` : ''}` : all.chua ? `+ ${fmt(all.chua)} chưa giao` : 'đơn đang trên đường', 'text-orange-400'],
         ['Thất bại', fmt(all.tb), `trực tiếp ${fmt(all.tbTT)} · đối tác ${fmt(all.tbDT)}`, 'text-red-400'],
         ['Thu hộ', ty(all.thuHo), 'giao trực tiếp đã thu', 'text-teal-300'],
       ]} />

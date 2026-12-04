@@ -403,7 +403,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
   }
 
   // Tổng quan
-  const all = { ...blank(), thuHo: 0, tbTT: 0, tbDT: 0 }
+  const all = { ...blank(), thuHo: 0, tbTT: 0, tbDT: 0, dangTT: 0, dangDT: 0 }
   const groups = Object.fromEntries(GROUPS.map(g => [g.key, { ...g, ...blank(), ten: new Set(), tinh: new Map(), chanh: new Set(), web: 0, miss: 0, gui: 0 }]))
   const tuyenMap = new Map()
   const dayMap = new Map()
@@ -418,6 +418,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
     if (o.gui) g.gui++
     if (o.web) g.web++
     if (o.st === 'tb') (g.kind === 'tt' ? all.tbTT++ : all.tbDT++)
+    if (o.st === 'dang') (g.kind === 'tt' ? all.dangTT++ : all.dangDT++)
     if (o.st === 'da' && (o.group === 'oto' || o.group === 'xemay')) all.thuHo += o.thuHo
     const t = tuyenMap.get(o.tinh) || { tuyen: o.tinh, tong: 0, da: 0, ...Object.fromEntries(GROUPS.map(x => [x.key, 0])) }
     t.tong++
