@@ -56,6 +56,10 @@ describe('BaoCaoTuanDemoTab', () => {
     expect(screen.queryByRole('group', { name: 'Lọc kênh' })).toBeNull()
     expect(screen.getByText(/1 đơn website \(người tạo kiện online\) — tính ở luồng Đơn SO/)).toBeInTheDocument()
     expect(screen.queryByTestId('card-spx')).toBeNull()
+    // Chi tiết nhân viên: không còn ô chọn Xe máy / Ô tô, hiện cả 2 bảng cùng lúc
+    expect(screen.queryByLabelText('Nhóm xem chi tiết nhân viên')).toBeNull()
+    expect(screen.getByText(/Chi tiết nhân viên — giao trực tiếp Xe máy/)).toBeInTheDocument()
+    expect(screen.getByText(/Chi tiết nhân viên — giao trực tiếp Ô tô/)).toBeInTheDocument()
     // mục Vấn đề: mỗi đơn 1 dòng, nút Sửa (NV kinh doanh, vấn đề, nhóm…), ↺ Gốc trả về dữ liệu file
     fireEvent.click(screen.getByRole('button', { name: 'Sửa Nhà thuốc Hai' }))
     fireEvent.change(screen.getByLabelText('Sửa NV kinh doanh'), { target: { value: 'NVKD 01' } })
@@ -79,6 +83,24 @@ describe('BaoCaoTuanDemoTab', () => {
     expect(screen.getByText('Nhà thuốc Hai')).toBeInTheDocument()
     expect(JSON.parse(store.values.get('bctuan_vande_edit'))).toEqual({})
     expect(screen.getByText('Thời gian nhận hàng — 1 thất bại')).toBeInTheDocument()
+  })
+
+  // Số đơn chính thức đếm theo bản cũ (từng dòng Bảng check kiện hàng + VTP + số nhập tay), không theo Danh sách giao hàng.
+  it('Tổng đơn / Đơn C / Đơn DTP đếm theo Bảng check kiện hàng như bản cũ, cộng số nhập tay', () => {
+    seed()
+    const r = (kien, tao, dt, o = {}) => ({ kien, boc: '', dong: '', dt, tao, mvd: '', hd: '', maKh: '', kh: '', ngay: '2026-12-01', ng: '', tk: '', ...o })
+    put('dtt', [r('K1', '0201.kho', 'GIAO HÀNG TRỰC TIẾP'), r('K2', '0201.kho', 'GIAO HÀNG TRỰC TIẾP'), r('K9', '0201.kho', 'Nhà xe Hùng'), r('D1', 'adminIT', 'GIAO HÀNG TRỰC TIẾP')])
+    render(<BaoCaoTuanDemoTab />)
+    // C = 2 trực tiếp + 1 chành; DTP = 1 trực tiếp → tổng 4 (dù Danh sách giao hàng chỉ có 3 kiện)
+    expect(screen.getByText('Đơn C 3 · Đơn DTP 1')).toBeInTheDocument()
+    const table = within(screen.getByTestId('dem-table'))
+    expect(table.getByText('Tổng đơn').closest('tr')).toHaveTextContent('4')
+    // 3 ô nhập tay như bản cũ, cộng thẳng vào tổng kênh
+    fireEvent.change(screen.getByLabelText('Đơn C chưa giao theo KH'), { target: { value: '5' } })
+    fireEvent.change(screen.getByLabelText('Đơn DTP chưa giao theo KH'), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText('Đơn C chưa gửi chành'), { target: { value: '3' } })
+    expect(screen.getByText('Đơn C 11 · Đơn DTP 3')).toBeInTheDocument()
+    expect(JSON.parse(store.values.get('bctuan_hcm_manual'))).toEqual({ cChuaGiao: 5, dChuaGiao: 2, cChuaGui: 3 })
   })
 
   it('luồng Đơn SO: đơn sàn theo shop, đơn website theo trạng thái SPX', () => {

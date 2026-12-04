@@ -213,19 +213,20 @@ const section = 'rounded-2xl bg-white p-4 flex flex-col gap-3'
 const grpLabel = 'text-[11px] font-extrabold tracking-widest uppercase text-slate-500'
 
 // ===== Luồng Đơn truyền thống =====
-export function ReportTT({ r, title, weekLabel, nvNhom, nvkd, onNvkd, edits, onEdit }) {
+export function ReportTT({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit }) {
   const { all, groups } = r
   const g = Object.fromEntries(groups.map(x => [x.key, x]))
   const doiTac = ['vtpC', 'vtpD', ...(g.spx?.tong ? ['spx'] : [])]
   const cols = GROUPS.filter(x => x.key !== 'spx' || g.spx?.tong)
-  const nvG = g[nvNhom]
-  const nvRows = r.nv[nvNhom] || []
   const kc = r.notes?.kenh
   return (
     <div className={shell} style={font}>
       <Header eyebrow={`${title} · Đơn truyền thống`} weekLabel={weekLabel} to={r.to} capNhat={r.capNhat} kpis={[
         // chỉ theo dõi tổng số Đơn C / Đơn DTP, còn lại báo cáo gộp
-        ['Tổng đơn', fmt(all.tong), r.notes?.noDtt ? 'chưa tách Đơn C / DTP (thiếu Bảng check kiện hàng)' : kc ? `Đơn C ${fmt(kc.c)} · Đơn DTP ${fmt(kc.dtp)}` : 'kiện hàng', 'text-white'],
+        // Số đơn theo cách bản cũ (dem) khi có Bảng check kiện hàng; tuần lưu từ bản trước chưa có dem thì giữ số cũ
+        r.dem
+          ? ['Tổng đơn', fmt(r.dem.total), `Đơn C ${fmt(r.dem.c.total)} · Đơn DTP ${fmt(r.dem.dtp.total)}`, 'text-white']
+          : ['Tổng đơn', fmt(all.tong), r.notes?.noDtt ? 'chưa tách Đơn C / DTP (thiếu Bảng check kiện hàng)' : kc ? `Đơn C ${fmt(kc.c)} · Đơn DTP ${fmt(kc.dtp)}` : 'kiện hàng', 'text-white'],
         ['Đã giao', fmt(all.da), `${pct(all.tiLe)} tỉ lệ${all.kct ? ' (không tính chành)' : ''}`, 'text-emerald-400'],
         ['Đang giao', fmt(all.dang), all.dangTT != null ? `trực tiếp ${fmt(all.dangTT)} · đối tác ${fmt(all.dangDT)}${all.chua ? ` · + ${fmt(all.chua)} chưa giao` : ''}` : all.chua ? `+ ${fmt(all.chua)} chưa giao` : 'đơn đang trên đường', 'text-orange-400'],
         ['Thất bại', fmt(all.tb), `trực tiếp ${fmt(all.tbTT)} · đối tác ${fmt(all.tbDT)}`, 'text-red-400'],
@@ -234,6 +235,7 @@ export function ReportTT({ r, title, weekLabel, nvNhom, nvkd, onNvkd, edits, onE
 
       <section className={section}>
         <SectionHead n={1} title="Đơn theo nhóm giao hàng" />
+        {r.dem && <DemTable dem={r.dem} />}
         <div className={grpLabel}>Giao hàng trực tiếp</div>
         <div className="grid gap-3 sm:grid-cols-3">{['oto', 'xemay'].map(k => <StatusCard key={k} id={`card-${k}`} label={g[k].label} sub={groupSub(g[k])} g={g[k]} color={COLOR[k]} />)}<ChanhCard g={g.chanh} /></div>
         <div className={grpLabel}>Giao qua đối tác vận chuyển</div>
@@ -264,6 +266,48 @@ export function ReportTT({ r, title, weekLabel, nvNhom, nvkd, onNvkd, edits, onE
           </div>
           <div className="w-full max-w-2xl"><DayChart byDay={r.byDay} lastDay={r.lastDay} series={[{ key: 'oto', label: 'Ô TÔ', color: COLOR.oto }, { key: 'xemay', label: 'XE MÁY', color: COLOR.xemay }, { key: 'dt', label: 'ĐỐI TÁC', color: COLOR.dt }]} /></div>
         </div>
+        {['xemay', 'oto'].map(k => <NvDetail key={k} nvG={g[k]} nvRows={r.nv[k] || []} />)}
+      </section>
+
+      <section className={section}>
+        <SectionHead n={3} title="Các vấn đề phát sinh" />
+        <VanDe vanDe={r.vanDe} nvkd={nvkd} onNvkd={onNvkd} edits={edits} onEdit={onEdit} />
+      </section>
+    </div>
+  )
+}
+
+// Số đơn chính thức theo cách bản cũ: đếm theo dòng Bảng check kiện hàng + VTP + số nhập tay. Các thẻ bên dưới (Ô tô, Xe máy,
+// đối tác…) lấy từ Danh sách giao hàng / file VTP để phân tích trạng thái, nên có thể lệch với bảng này.
+function DemTable({ dem }) {
+  const rows = [['Đơn C', dem.c], ['Đơn DTP', dem.dtp]]
+  const th2 = 'px-2 py-1.5 text-right text-[11px] font-bold text-slate-500 uppercase'
+  const cell = 'px-2 py-1.5 text-right tabular-nums'
+  const sub = b => (b ? <div className="text-[10.5px] font-normal text-slate-400">gồm {fmt(b)} nhập tay</div> : null)
+  return (
+    <div className="overflow-x-auto" data-testid="dem-table">
+      <table className="w-full text-[13px] border-collapse">
+        <thead><tr><th className={`${th2} text-left`}>Số đơn</th><th className={th2}>Giao trực tiếp</th><th className={th2}>Chành xe</th><th className={th2}>ViettelPost</th><th className={th2}>SPX</th><th className={th2}>Tổng</th></tr></thead>
+        <tbody>
+          {rows.map(([label, d]) => (
+            <tr key={label} className="border-t border-slate-100">
+              <td className={`${cell} text-left font-bold`}>{label}</td>
+              <td className={cell}>{fmt(d.tructiep + d.chuaGiao)}{sub(d.chuaGiao)}</td>
+              <td className={cell}>{label === 'Đơn C' ? <>{fmt(d.chanh + d.chuaGui)}{sub(d.chuaGui)}</> : '—'}</td>
+              <td className={cell}>{fmt(d.viettel)}</td>
+              <td className={cell}>{label === 'Đơn DTP' ? fmt(d.spx) : '—'}</td>
+              <td className={`${cell} font-extrabold`}>{fmt(d.total)}</td>
+            </tr>
+          ))}
+          <tr className="border-t border-slate-200 bg-slate-50 font-extrabold"><td className={`${cell} text-left`}>Tổng đơn</td><td colSpan={4} /><td className={cell}>{fmt(dem.total)}</td></tr>
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function NvDetail({ nvG, nvRows }) {
+  return (
         <div className="flex flex-col gap-1.5 border-t border-slate-100 pt-3">
           <div className="text-xs font-extrabold uppercase text-slate-800">Chi tiết nhân viên — giao trực tiếp {nvG.label} ({fmt(nvG.tong)} đơn{nvG.tinh.length ? ` · tuyến ${nvG.tinh.length <= 3 ? nvG.tinh.join(', ') : `${nvG.tinh.slice(0, 3).join(', ')} +${nvG.tinh.length - 3} tỉnh`}` : ''})</div>
           {nvRows.length ? (
@@ -281,13 +325,6 @@ export function ReportTT({ r, title, weekLabel, nvNhom, nvkd, onNvkd, edits, onE
             </table></div>
           ) : <div className="text-xs text-slate-400">Chưa có đơn giao trực tiếp {nvG.label.toLowerCase()}.</div>}
         </div>
-      </section>
-
-      <section className={section}>
-        <SectionHead n={3} title="Các vấn đề phát sinh" />
-        <VanDe vanDe={r.vanDe} nvkd={nvkd} onNvkd={onNvkd} edits={edits} onEdit={onEdit} />
-      </section>
-    </div>
   )
 }
 

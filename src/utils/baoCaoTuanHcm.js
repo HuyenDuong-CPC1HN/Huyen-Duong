@@ -130,6 +130,7 @@ export function parseBctSheet(aoa) {
         mvd: str(g('Mã vận đơn')), hd: str(g('Mã hóa đơn')), maKh: str(g('Mã khách hàng')), kh: str(g('Tên khách hàng')) || str(g('Khách hàng')),
         ngay: day(g('Ngày tạo')) || day(g('Ngày tạo kiện')),
         taoLuc: stamp(g('Ngày tạo')), tgDong: stamp(g('TG Đóng hàng')), // mốc 1 / mốc 2 của Đơn đạt (file Đơn SO)
+        ng: str(g('Người giao hàng')), tk: stamp(g('Ngày tạo kiện')), // phân loại đối tác + quy tắc Tân Thịnh như bản cũ (countOldStyle)
       })
     }
     return { slot: 'dtt', rows, info: '' }
@@ -291,6 +292,66 @@ export function vtpWeight(maDon, cbByPhieu = null) {
   }
   return { n, cbMiss }
 }
+// Đếm SỐ ĐƠN đúng cách bản cũ (tab "Gộp kênh": computeChannelSnapshot) — Danh sách giao hàng chỉ dùng để phân tích
+// chi tiết giao trực tiếp (khu vực, nhân viên, hiệu suất), không quyết định số đơn:
+//   Tổng kênh = giao trực tiếp + chưa giao theo KH (nhập tay) + chành xe + chưa gửi chành (nhập tay) + VTP + SPX
+// - Nguồn: từng dòng Bảng check kiện hàng (1 dòng = 1 đơn, KHÔNG gộp theo mã kiện), lọc kho HCM, tách theo Người tạo kiện
+//   (adminIT = Đơn DTP, còn lại = Đơn C; 'online' = đơn website thuộc luồng Đơn SO nên không tính ở đây).
+// - Phân loại bằng partnerType như bản cũ (Tân Thịnh = giao trực tiếp, chỉ Đơn C). Chành xe chỉ tính ở Đơn C, SPX chỉ ở Đơn DTP.
+// - VTP: có file VTP của kho thì cộng mọi vận đơn trừ "Shop hủy lấy" (không lọc chi nhánh gửi, không bỏ trùng), mỗi vận đơn =
+//   số dòng cùng mã vận đơn trong Bảng check của kênh, không khớp thì đếm theo Mã đơn hàng (CB = 2); không có file thì đếm dòng.
+const VTP_CANCEL = ['Shop hủy lấy', 'Shop huỷ lấy']
+const toDmy = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]}` : '' }
+export function countOldStyle({ files = {}, rosterSet = new Set(), manual = {} }) {
+  const rows = files.dtt?.rows || []
+  if (!rows.length) return null
+  const useRoster = rosterSet && rosterSet.size > 0
+  const notes = { online: 0, other: 0, mismatch: 0, khongNguoiTao: 0 }
+  const ch = { c: [], dtp: [] }
+  for (const r of rows) {
+    if (useRoster) {
+      const cls = classifyRowWarehouse({ 'Bốc hàng': r.boc, 'Đóng hàng': r.dong }, rosterSet)
+      if (cls === 'other') { notes.other++; continue }
+      if (cls === 'mismatch') { notes.mismatch++; continue }
+    }
+    const tao = fold(r.tao)
+    if (!tao) { notes.khongNguoiTao++; continue }
+    if (tao === 'online') { notes.online++; continue }
+    ch[tao === 'adminit' ? 'dtp' : 'c'].push(r)
+  }
+  const cbByPhieu = new Map((files.cb?.rows || []).filter(c => c.phieu).map(c => [c.phieu.toUpperCase(), c.n]))
+  const vtpFile = { c: files.vtpC, dtp: files.vtpD }
+  const out = {}
+  for (const k of ['c', 'dtp']) {
+    let tructiep = 0
+    let chanhRows = 0
+    let vtpRows = 0
+    let spxRows = 0
+    for (const r of ch[k]) {
+      const t = partnerType({ 'Đối tác vận chuyển': r.dt, 'Người giao hàng': r.ng || '', 'Ngày tạo kiện': toDmy(r.tk) }, { tanThinh: k === 'c' })
+      if (t === 'tructiep') tructiep++
+      else if (t === 'viettel') vtpRows++
+      else if (t === 'spx') spxRows++
+      else chanhRows++
+    }
+    let viettel = vtpRows
+    if (vtpFile[k]?.rows?.length) {
+      const lookup = new Map()
+      for (const r of ch[k]) { const code = String(r.mvd || '').toUpperCase(); if (code) lookup.set(code, (lookup.get(code) || 0) + 1) }
+      viettel = 0
+      for (const v of vtpFile[k].rows) {
+        if (VTP_CANCEL.includes(v.tt)) continue
+        viettel += lookup.get(String(v.mvd || '').toUpperCase()) || vtpWeight(v.maDon, cbByPhieu).n
+      }
+    }
+    const chuaGiao = Math.max(0, Number(manual[k === 'c' ? 'cChuaGiao' : 'dChuaGiao']) || 0)
+    const chuaGui = k === 'c' ? Math.max(0, Number(manual.cChuaGui) || 0) : 0
+    const chanh = k === 'c' ? chanhRows : 0
+    const spx = k === 'dtp' ? spxRows : 0
+    out[k] = { tructiep, chuaGiao, chanh, chuaGui, viettel, spx, rows: ch[k].length, total: tructiep + chuaGiao + chanh + chuaGui + viettel + spx }
+  }
+  return { ...out, total: out.c.total + out.dtp.total, notes, thieuThongTin: rows.some(r => !('ng' in r)) }
+}
 export function addDays(iso, n) {
   const d = new Date(`${iso}T00:00:00Z`)
   d.setUTCDate(d.getUTCDate() + n)
@@ -311,7 +372,7 @@ export const cleanTinh = v => str(v).replace(/^(thành phố|tỉnh|tp\.?)\s+/i,
 // boWebSpx: bỏ đơn khách website giao qua SPX (đã tính ở luồng Đơn SO) · kenh: 'all' | 'c' | 'dtp' (Người tạo kiện adminIT = Đơn DTP, như bản cũ)
 // staff: Nhân viên giao hàng · hoTro: Nhân viên hỗ trợ kho HCM. Có ít nhất 1 danh sách thì đơn giao trực tiếp chỉ tính khi người giao
 // thuộc 1 trong 2 danh sách (hỗ trợ gộp dòng "NV hỗ trợ giao"); người ngoài cả 2 danh sách (văn phòng khác) loại hẳn.
-export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = [], hoTro = [], range = null, boWebSpx = false, kenh = 'all' }) {
+export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = [], hoTro = [], range = null, boWebSpx = false, kenh = 'all', manual = {} }) {
   const ds = files.dsgh?.rows || []
   // 1 mã kiện = 1 đơn, lấy dòng có thời gian nhận check muộn nhất
   const byKien = new Map()
@@ -624,6 +685,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
 
   return {
     all, groups: groupList, tuyen, best, worst, byDay, days, from, to, lastDay, capNhat,
+    dem: countOldStyle({ files, rosterSet, manual }), // số đơn theo cách bản cũ (Tổng đơn, Đơn C / Đơn DTP, theo nhóm giao)
     dangLast: byDay.find(d => d.ngay === lastDay)?.dang || 0,
     nv, vanDe, notes: { ...notes, ngoaiDs: [...ngoaiDs.values()].sort((a, b) => b.n - a.n) },
     // gợi ý thêm vào danh sách: có danh sách thì là người bị loại (ngoài danh sách), chưa có thì là người giao trong file
