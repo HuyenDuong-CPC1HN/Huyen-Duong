@@ -297,6 +297,16 @@ function DonDatSection({ dat }) {
   return (
     <section className={section} data-testid="don-dat">
       <SectionHead n={2} title="Đơn giao thành công theo vùng" />
+      {dat.taiLai?.length > 0 && (
+        <div className="rounded-xl border border-amber-300 bg-amber-50 text-amber-800 text-sm px-3 py-2" data-noexport="1">
+          Chưa tính được đơn đạt: file {dat.taiLai.map(k => (k === 'so' ? '① Báo cáo đóng gói (Đơn SO)' : '② cod_SPX')).join(' và ')} được tải trước khi app có phần này nên chưa có các mốc thời gian. Chị bấm <b>Thay file</b> và tải lại {dat.taiLai.length > 1 ? '2 file này' : 'file này'} ở khu tải file Đơn SO.
+        </div>
+      )}
+      {!dat.taiLai?.length && dat.C.thieuMoc > 0 && dat.denHan === 0 && (
+        <div className="rounded-xl border border-amber-300 bg-amber-50 text-amber-800 text-sm px-3 py-2" data-noexport="1">
+          {fmt(dat.C.thieuMoc)} đơn website SPX không có Ngày tạo trong file Đơn SO nên chưa tính được đơn đạt.
+        </div>
+      )}
       <div className="grid gap-4 md:grid-cols-[minmax(0,260px)_minmax(0,1fr)] items-center">
         <div className="rounded-2xl bg-emerald-50 px-4 py-3.5 flex flex-col gap-1">
           <div className="text-xs font-bold uppercase tracking-wide text-emerald-700">Đơn đạt</div>

@@ -804,7 +804,11 @@ export function buildBaoCaoSo({ files = {}, rosterSet = new Set(), range = null,
     return { ...g, tong: g.web.length, kh: 0, webVanDe, webSrc: [...new Set(g.web.map(x => x.src))] }
   })
   return {
-    dat: donDat(web.filter(o => o.src === 'spx'), files.spx?.info ? new Date(files.spx.info.replace(' ', 'T')) : now),
+    dat: {
+      ...donDat(web.filter(o => o.src === 'spx'), files.spx?.info ? new Date(files.spx.info.replace(' ', 'T')) : now),
+      // file tải trước khi có Đơn đạt chưa lưu các mốc thời gian → cần tải lại
+      taiLai: [...(files.so?.rows?.length && !('taoLuc' in files.so.rows[0]) ? ['so'] : []), ...(files.spx?.rows?.length && !('giao' in files.spx.rows[0]) ? ['spx'] : [])],
+    },
     tong, tmdt, shops, web: w, qua, webTinh: new Set(web.map(o => o.tinh)).size, tuyen, best, worst, byDay, from, to,
     lastDay: byDay[byDay.length - 1]?.ngay || '', vanDe, notes: { ...notes, ngoaiDs: [...ngoaiDs.values()].sort((a, b) => b.n - a.n) },
   }

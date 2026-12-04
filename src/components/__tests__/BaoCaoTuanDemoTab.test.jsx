@@ -92,6 +92,7 @@ describe('BaoCaoTuanDemoTab', () => {
     expect(screen.getByText('Khách Web')).toBeInTheDocument() // đơn website liệt kê riêng, không gộp
     expect(screen.getByText('Mã vận đơn SPXVN1')).toBeInTheDocument() // Đơn SO ghi mã vận đơn SPX, không ghi mã kiện
     expect(screen.getByTestId('don-dat')).toBeInTheDocument() // mục Đơn đạt trong báo cáo
+    expect(within(screen.getByTestId('don-dat')).getByText(/Chưa tính được đơn đạt/)).toBeInTheDocument() // file cũ chưa có mốc thời gian → nhắc tải lại
     expect(screen.getByTestId('don-dat-tracker')).toBeInTheDocument() // khung theo dõi riêng, ngoài báo cáo
   })
 
