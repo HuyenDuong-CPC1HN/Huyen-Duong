@@ -51,7 +51,7 @@ describe('BaoCaoTuanDemoTab', () => {
     render(<BaoCaoTuanDemoTab />)
     expect(screen.getByText(/BÁO CÁO TUẦN/)).toBeInTheDocument()
     expect(within(screen.getByTestId('card-oto')).getByText('2')).toBeInTheDocument()
-    expect(screen.getByText(/1 đơn website giao qua SPX — tính ở luồng Đơn SO/)).toBeInTheDocument()
+    expect(screen.getByText(/1 đơn website \(người tạo kiện online\) — tính ở luồng Đơn SO/)).toBeInTheDocument()
     expect(screen.queryByTestId('card-spx')).toBeNull()
     // mục Vấn đề: mỗi đơn 1 dòng, nút Sửa (NV kinh doanh, vấn đề, nhóm…), ↺ Gốc trả về dữ liệu file
     fireEvent.click(screen.getByRole('button', { name: 'Sửa Nhà thuốc Hai' }))

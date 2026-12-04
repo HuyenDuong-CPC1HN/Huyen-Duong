@@ -273,12 +273,13 @@ export function ReportSO({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit }) {
   const maxShop = Math.max(1, ...shops.map(s => s.tong))
   const dang = w.dang + w.chua
   const tiLeOf = name => r.tuyen.find(t => t.tuyen === name)?.tiLe
+  const quaText = r.qua ? [['SPX', r.qua.spx], ['VTP', r.qua.vtp], ['trực tiếp', r.qua.tt]].filter(([, v]) => v).map(([k, v]) => `${k} ${fmt(v)}`).join(' · ') : ''
   return (
     <div className={shell} style={font}>
       <Header eyebrow={`${title} · Đơn SO`} weekLabel={weekLabel} to={r.to} kpis={[
         ['Tổng đơn SO', fmt(r.tong), 'kiện hàng', 'text-white'],
         ['Sàn TMĐT', fmt(r.tmdt), `${pct(r.tong ? r.tmdt / r.tong : 0)} · ${r.shops.filter(s => s.tong).length} shop`, 'text-sky-300'],
-        ['Website', fmt(w.tong), `${pct(r.tong ? w.tong / r.tong : 0)} · giao qua SPX`, 'text-purple-300'],
+        ['Website', fmt(w.tong), `${pct(r.tong ? w.tong / r.tong : 0)} · ${quaText || 'giao qua SPX'}`, 'text-purple-300'],
         ['Website đã giao', fmt(w.da), `${pct(w.tiLe)} · đang ${fmt(dang)}`, 'text-emerald-400'],
         ['Website thất bại', fmt(w.tb), tbText || 'không có', 'text-red-400'],
       ]} />
@@ -308,7 +309,7 @@ export function ReportSO({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit }) {
             </div>
           </div>
           <div className="rounded-2xl border border-slate-200 p-3.5 flex flex-col gap-2.5 min-w-0" data-testid="card-web">
-            <div className="flex items-baseline justify-between gap-2"><b className="text-sm">Website — giao qua SPX</b><span className="text-[26px] font-extrabold tabular-nums">{fmt(w.tong)}</span></div>
+            <div className="flex items-baseline justify-between gap-2"><b className="text-sm">Website{quaText ? <span className="font-normal text-slate-500"> — {quaText}</span> : ' — giao qua SPX'}</b><span className="text-[26px] font-extrabold tabular-nums">{fmt(w.tong)}</span></div>
             <div className="flex items-baseline gap-2"><b className="text-[40px] leading-none font-extrabold text-emerald-600 tabular-nums">{pct(w.tiLe)}</b><span className="text-[13px] text-slate-500">đã giao · {r.webTinh} tỉnh</span></div>
             <Stack n={w.tong} da={w.da} dang={dang} tb={w.tb} h="h-4" />
             <div className="grid grid-cols-3 gap-2">
@@ -316,7 +317,7 @@ export function ReportSO({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit }) {
                 <div key={l} className="rounded-xl bg-slate-100 px-2.5 py-2 min-w-0"><div className="text-[11.5px] text-slate-500">{l}</div><div className={`text-xl font-extrabold tabular-nums ${c}`}>{fmt(v)}</div><div className="text-[11px] text-slate-500">{d}</div></div>
               ))}
             </div>
-            {r.notes.spxMiss > 0 && <div className="text-xs text-amber-800 bg-amber-50 rounded-lg px-2 py-1">{fmt(r.notes.spxMiss)} đơn chưa có trong file cod_SPX — tạm tính đang giao</div>}
+            {r.notes.spxMiss > 0 && <div className="text-xs text-amber-800 bg-amber-50 rounded-lg px-2 py-1">{fmt(r.notes.spxMiss)} đơn chưa có trạng thái trong file SPX / VTP — tạm tính đang giao</div>}
           </div>
         </div>
       </section>

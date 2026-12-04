@@ -174,6 +174,13 @@ describe('baoCaoTuanHcm — dựng báo cáo', () => {
     expect(r4.suggestStaff.map(x => x.ten)).toEqual(['Kho Một', 'Tài Xế A'])
   })
 
+  it('luồng Đơn truyền thống bỏ toàn bộ đơn Người tạo kiện online (đơn website), kể cả giao qua VTP', () => {
+    const dtt2 = parse([DTT_H, ...dttAoa.slice(1).map(r => (r[0] === 'K5' ? dt('K5', 'VIETTELPOST', KHO, KHO2, 'online') : r))])
+    const r5 = buildBaoCaoTuanHcm({ files: { ...files, dtt: dtt2 }, rosterSet, staff, hoTro, boWebSpx: true })
+    expect(r5.notes.online).toBe(1)
+    expect(r5.groups.find(g => g.key === 'vtpC').tong).toBe(0)
+  })
+
   it('chưa nhập Nhân sự kho HCM → không lọc', () => {
     const r2 = buildBaoCaoTuanHcm({ files, rosterSet: new Set(), staff: [] })
     expect(r2.notes.rosterEmpty).toBe(true)
@@ -211,5 +218,16 @@ describe('baoCaoTuanHcm — luồng Đơn SO', () => {
     expect(r.vanDe).toHaveLength(1)
     expect(r.vanDe[0]).toMatchObject({ nhom: 'Thời gian nhận hàng', tong: 1 })
     expect(r.vanDe[0].web[0]).toMatchObject({ nn: 'Khách Web 1', tinh: 'Đồng Nai', src: 'spx' })
+  })
+
+  it('đơn website giao qua VTP lấy trạng thái file VTP; giao trực tiếp lấy Danh sách giao hàng, người ngoài danh sách bị loại', () => {
+    const extra = [SO_H, ...soAoa.slice(1), so('S9', '111', 'Đơn Website CPC1HN Shop', 'L00670'), so('K2', '', 'Đơn Website CPC1HN Shop', 'L00670'), so('K1', '', 'Đơn Website CPC1HN Shop', 'L00670')]
+    const f2 = { so: parse(extra), spx: parse(spx), vtpC: parse(vtpC), dsgh: parse(dsghAoa) }
+    const r6 = buildBaoCaoSo({ files: f2, rosterSet: parseStaffRoster(`${KHO}\n${KHO2}`), staff: [{ ten: 'Shipper B', sdt: '0900000102', pt: 'xemay' }] })
+    expect(r6.qua).toEqual({ spx: 2, vtp: 1, tt: 1 })
+    expect(r6.notes.ngoaiDs).toEqual([{ ten: 'Tài Xế A', n: 1 }]) // K1 do người ngoài danh sách giao
+    const all6 = r6.vanDe.flatMap(v => v.web)
+    expect(all6.find(x => x.kien === 'S9')).toMatchObject({ src: 'vtp', ttGoc: 'Chờ phát lại' })
+    expect(all6.find(x => x.kien === 'K2')).toMatchObject({ src: 'tt', by: 'Xe máy · Shipper B' })
   })
 })

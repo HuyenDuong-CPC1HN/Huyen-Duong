@@ -132,7 +132,7 @@ export function parseBctSheet(aoa) {
       const gui = str(g('Người gửi'))
       const tk = str(g('Tài khoản tạo đơn'))
       if (/UPHARMA/i.test(`${gui} ${tk}`)) dtp++
-      rows.push({ mvd, tt: str(g('Trạng Thái')), lyDo: str(g('Lý do')), gui })
+      rows.push({ mvd, tt: str(g('Trạng Thái')), lyDo: str(g('Lý do')), gui, tinh: str(g('Tỉnh/Thành phố nhận')), nn: str(g('Người nhận')) })
     }
     const period = aoa.slice(0, h).flat().map(str).find(s => /^Từ ngày/i.test(s)) || ''
     return { slot: dtp * 2 > rows.length ? 'vtpD' : 'vtpC', rows, info: period }
@@ -311,7 +311,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
     ptCount.set(k, c)
   }
 
-  const notes = { other: 0, mismatch: [], notInDtt: 0, vtpMiss: 0, spxMiss: 0, huy: 0, ptStaff: 0, ptGuess: 0, rosterEmpty: !useRoster, dsghRows: ds.length, webSpx: 0, kenh: { c: 0, dtp: 0 } }
+  const notes = { other: 0, mismatch: [], notInDtt: 0, vtpMiss: 0, spxMiss: 0, huy: 0, ptStaff: 0, ptGuess: 0, rosterEmpty: !useRoster, dsghRows: ds.length, webSpx: 0, online: 0, kenh: { c: 0, dtp: 0 } }
   const orders = []
   for (const r of byKien.values()) {
     const d = dtt.get(r.kien)
@@ -323,6 +323,8 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
         if (cls === 'mismatch') { notes.mismatch.push({ kien: r.kien, kh: r.kh, boc: d.boc, dong: d.dong }); continue }
       }
     } else if (!d) notes.notInDtt++
+    // Người tạo kiện "online" = đơn website (Đơn SO): luồng Đơn truyền thống không tính, chỉ còn adminIT (Đơn DTP) và 0201… (Đơn C)
+    if (boWebSpx && fold(d?.tao) === 'online') { notes.online++; continue }
     const ng = fold(r.ng)
     const o = { kien: r.kien, ngay: r.han, kh: r.kh, nn: r.nn, tinh: cleanTinh(r.tinh), thuHo: r.thuHo, by: '', ten: '', kho: false }
     if (ng.includes('viettel')) {
@@ -529,12 +531,29 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
 // ---------- Luồng Đơn SO ----------
 // files.so: "Báo cáo đóng gói" (Đơn vị vận chuyển: Đơn TMĐT / Đơn Website CPC1HN Shop, giống tab cũ) · files.spx: cod_SPX.
 // Sàn TMĐT chỉ đếm theo shop (Mã khách hàng); đơn website lấy trạng thái, lý do, tỉnh từ cod_SPX (ghép Mã vận đơn).
-export function buildBaoCaoSo({ files = {}, rosterSet = new Set(), range = null }) {
+// Đơn website giao qua SPX (file cod_SPX), VTP (file VTP Kho C / Kho DTP) hoặc giao trực tiếp (Danh sách giao hàng, áp danh sách
+// Nhân viên giao hàng / NV hỗ trợ kho HCM như luồng Đơn truyền thống: người ngoài 2 danh sách loại hẳn).
+export function buildBaoCaoSo({ files = {}, rosterSet = new Set(), range = null, staff = [], hoTro = [] }) {
   const useRoster = rosterSet && rosterSet.size > 0
   const spx = new Map((files.spx?.rows || []).map(r => [r.mvd, r]))
+  const vtp = new Map([...(files.vtpC?.rows || []), ...(files.vtpD?.rows || [])].map(r => [r.mvd, r]))
+  const dsKien = new Map()
+  const dsMvd = new Map()
+  for (const r of files.dsgh?.rows || []) {
+    const cur = dsKien.get(r.kien)
+    if (!cur || (r.check || '') > (cur.check || '')) dsKien.set(r.kien, r)
+  }
+  for (const r of dsKien.values()) if (r.mvd) dsMvd.set(r.mvd, r)
+  const lists = [...staff.map(x => ({ ...x, ht: false })), ...hoTro.map(x => ({ ...x, ht: true }))].map(x => ({ ...x, key: phoneKey(x.sdt), name: fold(x.ten) }))
+  const findNv = r => {
+    const keys = [phoneKey(r.sdt), phoneKey(String(r.id).replace(/_.*$/, ''))].filter(Boolean)
+    return lists.find(x => (x.key && keys.includes(x.key)) || (x.name && x.name === fold(r.ng))) || null
+  }
+  const ngoaiDs = new Map()
   const byKien = new Map()
   for (const r of files.so?.rows || []) if (!byKien.has(r.kien)) byKien.set(r.kien, r)
   const notes = { other: 0, mismatch: [], khac: 0, spxMiss: 0, huy: 0, rosterEmpty: !useRoster, ngoaiTuan: 0 }
+  const qua = { spx: 0, vtp: 0, tt: 0 }
   const shopMap = new Map(TMDT_SHOPS.map(x => [x.code, { ...x, tong: 0 }]))
   const shopKhac = { code: '', label: 'Shop khác', tong: 0 }
   const web = []
@@ -552,14 +571,31 @@ export function buildBaoCaoSo({ files = {}, rosterSet = new Set(), range = null 
       continue
     }
     if (!dv.includes('website')) { notes.khac++; continue }
-    const hit = spx.get(r.mvd)
-    const st = hit ? statusSpx(hit.tt) || 'dang' : 'dang'
-    if (st === 'huy') { notes.huy++; continue }
-    if (!hit) notes.spxMiss++
-    web.push({
-      kien: r.kien, mvd: r.mvd, ngay: r.ngay || hit?.ngay || '', st, kh: 'Khách hàng website', nn: hit?.nn || r.kh, tinh: cleanTinh(hit?.tinh),
-      reason: hit ? (hit.lyDo || `${hit.tt} — SPX không ghi lý do`) : '', lyDoTrong: hit ? !hit.lyDo : false, ttGoc: hit?.tt || '', miss: !hit,
-    })
+    const ds = dsKien.get(r.kien) || dsMvd.get(r.mvd) || null
+    const ng = fold(ds?.ng)
+    const hS = spx.get(r.mvd)
+    const hV = hS ? null : vtp.get(r.mvd)
+    const o = { kien: r.kien, mvd: r.mvd || ds?.mvd || '', ngay: r.ngay || ds?.han || hS?.ngay || '', kh: 'Khách hàng website', nn: hS?.nn || ds?.nn || hV?.nn || r.kh, tinh: cleanTinh(hS?.tinh || ds?.tinh || hV?.tinh) }
+    if (hS || ng.includes('spx') || (!ds && !hV && /^spx/i.test(r.mvd))) {
+      Object.assign(o, { src: 'spx', by: 'SPX', st: hS ? statusSpx(hS.tt) || 'dang' : 'dang', ttGoc: hS?.tt || '', reason: hS ? (hS.lyDo || `${hS.tt} — SPX không ghi lý do`) : '', lyDoTrong: hS ? !hS.lyDo : false, miss: !hS })
+    } else if (hV || ng.includes('viettel') || !ds) {
+      Object.assign(o, { src: 'vtp', by: 'ViettelPost', st: hV ? statusVtp(hV.tt) || 'dang' : 'dang', ttGoc: hV?.tt || '', reason: hV ? (hV.lyDo || `${hV.tt} — VTP không ghi lý do`) : '', lyDoTrong: hV ? !hV.lyDo : false, miss: !hV })
+    } else {
+      // giao trực tiếp: chỉ tính khi người giao thuộc danh sách kho HCM (nếu đã nhập danh sách)
+      const nv = findNv(ds)
+      if (lists.length && !nv) {
+        const x = ngoaiDs.get(ng) || { ten: ds.ng, n: 0 }
+        x.n++
+        ngoaiDs.set(ng, x)
+        continue
+      }
+      const pt = ptOf(ds.pt) || nv?.pt || 'xemay'
+      Object.assign(o, { src: 'tt', by: `${pt === 'oto' ? 'Ô tô' : 'Xe máy'} · ${nv?.ten || ds.ng}`, st: statusDirect(ds), ttGoc: '', reason: reasonDirect(ds), lyDoTrong: false, miss: false })
+    }
+    if (o.st === 'huy') { notes.huy++; continue }
+    if (o.miss) notes.spxMiss++
+    qua[o.src]++
+    web.push(o)
   }
   const w = blank()
   for (const o of web) add(w, o.st)
@@ -606,7 +642,7 @@ export function buildBaoCaoSo({ files = {}, rosterSet = new Set(), range = null 
   for (const o of web.filter(x => x.st === 'tb')) {
     const nhom = o.lyDoTrong ? VAN_DE[5] : vanDeNhom(o.reason)
     const g = vdMap.get(nhom) || { nhom, rows: [], web: [] }
-    g.web.push({ kien: o.kien, mvd: o.mvd, ngay: o.ngay, kh: o.kh, nn: o.nn, vanDe: o.reason, src: 'spx', by: 'SPX', tinh: o.tinh, ttGoc: o.ttGoc })
+    g.web.push({ kien: o.kien, mvd: o.mvd, ngay: o.ngay, kh: o.kh, nn: o.nn, vanDe: o.reason, src: o.src, by: o.by, tinh: o.tinh, ttGoc: o.ttGoc })
     vdMap.set(nhom, g)
   }
   const vanDe = VAN_DE_SHOW.filter(n => vdMap.has(n)).map(n => {
@@ -614,10 +650,10 @@ export function buildBaoCaoSo({ files = {}, rosterSet = new Set(), range = null 
     const cnt = new Map()
     for (const x of g.web) cnt.set(x.vanDe, (cnt.get(x.vanDe) || 0) + 1)
     const webVanDe = [...cnt.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k).slice(0, 2).join(' · ')
-    return { ...g, tong: g.web.length, kh: 0, webVanDe, webSrc: ['spx'] }
+    return { ...g, tong: g.web.length, kh: 0, webVanDe, webSrc: [...new Set(g.web.map(x => x.src))] }
   })
   return {
-    tong, tmdt, shops, web: w, webTinh: new Set(web.map(o => o.tinh)).size, tuyen, best, worst, byDay, from, to,
-    lastDay: byDay[byDay.length - 1]?.ngay || '', vanDe, notes,
+    tong, tmdt, shops, web: w, qua, webTinh: new Set(web.map(o => o.tinh)).size, tuyen, best, worst, byDay, from, to,
+    lastDay: byDay[byDay.length - 1]?.ngay || '', vanDe, notes: { ...notes, ngoaiDs: [...ngoaiDs.values()].sort((a, b) => b.n - a.n) },
   }
 }

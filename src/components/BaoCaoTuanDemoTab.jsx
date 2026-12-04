@@ -27,7 +27,7 @@ const SLOT = {
   vtpC: { flow: 'tt', n: 3, label: 'ViettelPost — Kho C', src: 'VTP › Danh sách vận đơn đầy đủ (CPC1 – CN HCM)', use: 'Trạng thái, lý do giao không thành công của đơn VTP Kho C', empty: 'đơn VTP Kho C tạm tính đang giao' },
   vtpD: { flow: 'tt', n: 4, label: 'ViettelPost — Kho DTP', src: 'VTP › Danh sách vận đơn đầy đủ (Upharma – HCM)', use: 'Trạng thái, lý do giao không thành công của đơn VTP Kho DTP', empty: 'đơn VTP Kho DTP tạm tính đang giao' },
   so: { flow: 'so', n: 1, req: true, label: 'Báo cáo đóng gói (Đơn SO)', src: 'Báo cáo đóng gói các kiện hàng — Đơn TMĐT / Đơn Website', use: 'Lọc kho HCM · đếm đơn sàn theo 4 shop · danh sách đơn website', empty: 'chưa dựng được báo cáo' },
-  spx: { flow: 'so', n: 2, label: 'cod_SPX', src: 'SPX › Xuất danh sách vận đơn', use: 'Trạng thái, lý do giao không thành công, tỉnh nhận của đơn website', empty: 'đơn website tạm tính đang giao' },
+  spx: { flow: 'so', n: 2, label: 'cod_SPX', src: 'SPX › Xuất danh sách vận đơn', use: 'Trạng thái, lý do giao không thành công, tỉnh nhận của đơn website giao qua SPX (đơn website giao VTP / trực tiếp lấy từ file của luồng Đơn truyền thống)', empty: 'đơn website SPX tạm tính đang giao' },
 }
 const SLOT_KEYS = Object.keys(SLOT)
 // Loại file app nhận ra (parseBctSheet) → ô nhận được. Bảng check kiện hàng và Báo cáo đóng gói cùng dạng cột.
@@ -169,7 +169,7 @@ export default function BaoCaoTuanDemoTab() {
 
   const buildTT = k => buildBaoCaoTuanHcm({ files, rosterSet, staff, hoTro, range, boWebSpx: true, kenh: k })
   const rTT = useMemo(() => (files.dsgh?.rows?.length ? buildBaoCaoTuanHcm({ files, rosterSet, staff, hoTro, range, boWebSpx: true, kenh }) : null), [files, rosterSet, staff, hoTro, range, kenh])
-  const rSO = useMemo(() => (files.so?.rows?.length ? buildBaoCaoSo({ files, rosterSet, range }) : null), [files, rosterSet, range])
+  const rSO = useMemo(() => (files.so?.rows?.length ? buildBaoCaoSo({ files, rosterSet, range, staff, hoTro }) : null), [files, rosterSet, range, staff, hoTro])
   const liveFrom = rTT?.from || rSO?.from || ''
   const liveTo = rTT?.to || rSO?.to || ''
   const liveId = liveFrom && liveTo ? `${liveFrom}_${liveTo}` : ''
@@ -388,7 +388,7 @@ export default function BaoCaoTuanDemoTab() {
                 {n.other > 0 && <span className={chip}>Đã loại <b>{fmt(n.other)}</b> kiện không phải kho HCM (văn phòng) — bốc / đóng hàng không thuộc Nhân sự kho HCM</span>}
                 {n.mismatch.length > 0 && <button type="button" onClick={() => setShowMismatch(v => !v)} className={chipW}>⚠ {fmt(n.mismatch.length)} kiện bốc và đóng lệch kho — chưa tính, {showMismatch ? 'ẩn' : 'bấm xem'}</button>}
                 {n.notInDtt > 0 && files.dtt && <span className={chip}>{fmt(n.notInDtt)} kiện không có trong Bảng check kiện hàng — vẫn tính</span>}
-                {n.webSpx > 0 && <span className={chip}>{fmt(n.webSpx)} đơn website giao qua SPX — tính ở luồng Đơn SO</span>}
+                {(n.webSpx || 0) + (n.online || 0) > 0 && <span className={chip}>{fmt((n.webSpx || 0) + (n.online || 0))} đơn website (người tạo kiện online) — tính ở luồng Đơn SO</span>}
                 {n.khac > 0 && <span className={chip}>{fmt(n.khac)} kiện không phải Đơn TMĐT / Đơn Website — không tính</span>}
                 {n.huy > 0 && <span className={chip}>{fmt(n.huy)} đơn đối tác đã huỷ — không tính</span>}
                 {n.ngoaiDs?.length > 0 && <button type="button" onClick={() => setShowNgoai(v => !v)} className={chip}>Đã loại <b>{fmt(n.ngoaiDs.reduce((t, x) => t + x.n, 0))}</b> đơn giao trực tiếp của {n.ngoaiDs.length} người ngoài danh sách (văn phòng khác) — {showNgoai ? 'ẩn' : 'bấm xem'}</button>}
@@ -445,7 +445,7 @@ export default function BaoCaoTuanDemoTab() {
                 <ul className="m-0 mt-1 pl-4 list-disc flex flex-col gap-0.5">
                   <li><b>Chỉ tính đơn kho HCM (giống bản cũ)</b>: ghép mã kiện với Bảng check kiện hàng lấy Bốc hàng / Đóng hàng, so với Nhân sự kho HCM — cả 2 là người kho HCM → tính; cả 2 không phải → loại (văn phòng / kho khác); lệch 1 trong 2 → cảnh báo, không tính.</li>
                   <li><b>Mỗi mã kiện = 1 đơn</b> (kiện lặp lấy lần check cuối). Giao trực tiếp: Đã giao = Đã báo cáo + Hoàn thành · Đang giao = Đang thực hiện · Chưa giao = Mới tạo · Thất bại = Không gặp + khách từ chối nhận + không thu được tiền vì không gặp khách.</li>
-                  <li><b>Nhóm giao</b>: Ô tô / Xe máy theo cột Phương tiện (trống thì lấy phương tiện mặc định trong danh sách nhân viên giao hàng); Chành xe theo Đối tác vận chuyển; ViettelPost tách Kho C / Kho DTP theo file vận đơn khớp mã. Đơn khách website giao qua SPX tính ở luồng Đơn SO. <b>Đơn DTP</b> = Người tạo kiện adminIT (như bản cũ), còn lại là Đơn C.</li>
+                  <li><b>Nhóm giao</b>: Ô tô / Xe máy theo cột Phương tiện (trống thì lấy phương tiện mặc định trong danh sách nhân viên giao hàng); Chành xe theo Đối tác vận chuyển; ViettelPost tách Kho C / Kho DTP theo file vận đơn khớp mã. Đơn website (Người tạo kiện online, giao qua SPX hay VTP) tính ở luồng Đơn SO. <b>Đơn DTP</b> = Người tạo kiện adminIT, <b>Đơn C</b> = Người tạo kiện 0201… (kiện không có trong Bảng check kiện hàng tạm tính Đơn C).</li>
                   <li><b>Người giao trực tiếp</b>: chỉ tính đơn của người có trong <b>Nhân viên giao hàng</b> (mỗi người 1 dòng) hoặc <b>NV hỗ trợ kho HCM</b> (gộp dòng NV hỗ trợ giao); người ngoài 2 danh sách là văn phòng khác — loại hẳn. Chưa nhập 2 danh sách thì chưa lọc.</li>
                   <li><b>Thu hộ</b> = cộng Thu hộ các đơn giao trực tiếp (ô tô, xe máy) đã giao. <b>Tuyến</b> = cột Tỉnh/Thành phố, dưới {MIN_TUYEN} đơn gộp "Tỉnh khác". <b>Đơn theo ngày</b> = cột Hạn chuyển, ngày cuối tuần làm mờ (○).</li>
                   <li><b>Vấn đề phát sinh</b>: tự gom đơn thất bại của giao trực tiếp + lý do giao không thành công của VTP, xếp nhóm theo từ khoá; mỗi đơn 1 dòng, nút ✎ Sửa để sửa khách hàng, vấn đề, nhóm, NV kinh doanh, tỉnh, trạng thái (app tự lưu theo mã kiện, ↺ Gốc trả về dữ liệu file; ảnh báo cáo không có nút Sửa).</li>
@@ -454,7 +454,7 @@ export default function BaoCaoTuanDemoTab() {
                 <ul className="m-0 mt-1 pl-4 list-disc flex flex-col gap-0.5">
                   <li><b>Chỉ tính đơn kho HCM</b>: Bốc hàng / Đóng hàng trong file Báo cáo đóng gói so với Nhân sự kho HCM, như luồng Đơn truyền thống.</li>
                   <li><b>Sàn TMĐT</b> = Đơn vị vận chuyển "Đơn TMĐT", đếm theo 4 shop (Mã khách hàng, như bản cũ). <b>Website</b> = "Đơn Website CPC1HN Shop".</li>
-                  <li><b>Đơn website</b> ghép Mã vận đơn với file cod_SPX: Đã giao = Đã giao hàng · Thất bại = Chờ giao lại, lấy hàng không thành công, trả hàng · Đơn SPX đã huỷ không tính. Tỉnh lấy theo tỉnh người nhận của SPX; ngày theo ngày tạo đơn.</li>
+                  <li><b>Đơn website</b> ghép Mã vận đơn: giao qua SPX lấy trạng thái file cod_SPX (Đã giao = Đã giao hàng · Thất bại = Chờ giao lại, lấy hàng không thành công, trả hàng); giao qua VTP lấy trạng thái file VTP Kho C / Kho DTP (ô 3, 4 luồng Đơn truyền thống); giao trực tiếp lấy trạng thái Danh sách giao hàng (ô 1) và chỉ tính khi người giao thuộc Nhân viên giao hàng / NV hỗ trợ kho HCM. Đơn đã huỷ không tính. Tỉnh theo tỉnh người nhận; ngày theo ngày tạo đơn.</li>
                 </ul>
               )}
             </div>
