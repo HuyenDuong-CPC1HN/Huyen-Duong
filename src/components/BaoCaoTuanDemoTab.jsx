@@ -5,7 +5,7 @@ import { Download, Pencil, Save, Plus, Trash2, Truck, Upload, UserPlus, Users, X
 import { opsStore } from '../data/workspace'
 import { parseStaffRoster } from '../utils/warehouseStaffFilter'
 import { MIN_TUYEN, buildBaoCaoSo, buildBaoCaoTuanHcm, parseBctSheet, parseStaffPaste } from '../utils/baoCaoTuanHcm'
-import { ReportSO, ReportTT } from './BaoCaoTuanReports'
+import { DonDatTracker, ReportSO, ReportTT } from './BaoCaoTuanReports'
 
 // Báo cáo giao ban tuần — mẫu mới (Demo), kho HCM. Chạy song song, không đụng các tab báo cáo cũ.
 // 2 luồng đơn tách riêng như bản cũ: Đơn truyền thống (4 file) và Đơn SO (2 file); mỗi file 1 ô đánh số.
@@ -436,6 +436,7 @@ export default function BaoCaoTuanDemoTab() {
                 ? <ReportTT r={shown} title={title} weekLabel={weekLabel} nvNhom={nvNhom} nvkd={nvkd} onNvkd={saveNvkd} edits={edits} onEdit={saveEdit} />
                 : <ReportSO r={shown} title={title} weekLabel={weekLabel} nvkd={nvkd} onNvkd={saveNvkd} edits={edits} onEdit={saveEdit} />}
             </div>
+            {flow === 'so' && shown.dat && <DonDatTracker dat={shown.dat} fileName={`DonChuaDat_${from}_${to}`} />}
             <div className="rounded-xl border border-gray-200 bg-white px-3.5 py-3 text-xs text-gray-600">
               <b className="text-gray-800">Cách tính — {flow === 'tt' ? 'Đơn truyền thống' : 'Đơn SO'}</b>
               {flow === 'tt' ? (
@@ -452,6 +453,7 @@ export default function BaoCaoTuanDemoTab() {
                 <ul className="m-0 mt-1 pl-4 list-disc flex flex-col gap-0.5">
                   <li><b>Chỉ tính đơn kho HCM</b>: Bốc hàng / Đóng hàng trong file Báo cáo đóng gói so với Nhân sự kho HCM, như luồng Đơn truyền thống.</li>
                   <li><b>Sàn TMĐT</b> = Đơn vị vận chuyển "Đơn TMĐT", đếm theo 4 shop (Mã khách hàng, như bản cũ). <b>Website</b> = "Đơn Website CPC1HN Shop".</li>
+                  <li><b>Đơn đạt</b> (đơn website SPX, như bản cũ): mốc 1 Ngày tạo, mốc 2 TG Đóng hàng (file Đơn SO), mốc 3 SPX lấy hàng, mốc 4 SPX giao thành công (cod_SPX). Đạt = giao trong hạn vùng tính từ lúc tạo đơn: Nội tỉnh (HCM) 48h · Nội miền 72h · Liên miền 96h (theo tỉnh gửi / tỉnh nhận). Tỉ lệ tính trên đơn đã đến hạn; hoàn hàng tính riêng; mốc &quot;hiện tại&quot; là giờ tải file SPX. Đơn sàn TMĐT không tính.</li>
                   <li><b>Đơn website</b> ghép Mã vận đơn: giao qua SPX lấy trạng thái file cod_SPX (Đã giao = Đã giao hàng · Thất bại = Chờ giao lại, lấy hàng không thành công, trả hàng); giao qua VTP lấy trạng thái file VTP Kho C / Kho DTP (ô 3, 4 luồng Đơn truyền thống); giao trực tiếp lấy trạng thái Danh sách giao hàng (ô 1) và chỉ tính khi người giao thuộc Nhân viên giao hàng / NV hỗ trợ kho HCM. Đơn đã huỷ không tính. Tỉnh theo tỉnh người nhận; ngày theo ngày tạo đơn.</li>
                 </ul>
               )}

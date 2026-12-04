@@ -91,6 +91,8 @@ describe('BaoCaoTuanDemoTab', () => {
     expect(screen.getByText('Thời gian nhận hàng — 1 thất bại')).toBeInTheDocument()
     expect(screen.getByText('Khách Web')).toBeInTheDocument() // đơn website liệt kê riêng, không gộp
     expect(screen.getByText('Mã vận đơn SPXVN1')).toBeInTheDocument() // Đơn SO ghi mã vận đơn SPX, không ghi mã kiện
+    expect(screen.getByTestId('don-dat')).toBeInTheDocument() // mục Đơn đạt trong báo cáo
+    expect(screen.getByTestId('don-dat-tracker')).toBeInTheDocument() // khung theo dõi riêng, ngoài báo cáo
   })
 
   it('lưu tuần, bắt đầu tuần mới, xem lại tuần đã lưu', () => {

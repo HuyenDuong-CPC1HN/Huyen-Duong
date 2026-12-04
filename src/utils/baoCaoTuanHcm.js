@@ -9,6 +9,7 @@
 import { classifyRowWarehouse } from './warehouseStaffFilter'
 import { partnerType } from './partnerType'
 import { TMDT_SHOPS } from './unifiedTrialSplit'
+import { ZONES, deliveryZone } from './lateDeliveryAnalysis'
 
 export const GROUPS = [
   { key: 'oto', label: 'Ô tô', kind: 'tt' },
@@ -128,6 +129,7 @@ export function parseBctSheet(aoa) {
         kien, boc: str(g('Bốc hàng')), dong: str(g('Đóng hàng')), dt: str(g('Đơn vị vận chuyển')) || str(g('Đối tác vận chuyển')), tao: str(g('Người tạo kiện')),
         mvd: str(g('Mã vận đơn')), hd: str(g('Mã hóa đơn')), maKh: str(g('Mã khách hàng')), kh: str(g('Tên khách hàng')) || str(g('Khách hàng')),
         ngay: day(g('Ngày tạo')) || day(g('Ngày tạo kiện')),
+        taoLuc: stamp(g('Ngày tạo')), tgDong: stamp(g('TG Đóng hàng')), // mốc 1 / mốc 2 của Đơn đạt (file Đơn SO)
       })
     }
     return { slot: 'dtt', rows, info: '' }
@@ -160,6 +162,10 @@ export function parseBctSheet(aoa) {
       tt: cols.get(en ? 'Tracking Status' : 'Trạng thái hiện tại'),
       lyDo: cols.get(en ? 'Delivery failed Reason' : 'Giao hàng không thành công Lý do'),
       tinh: cols.get(en ? 'Receiver Province' : 'Tỉnh, thành'),
+      // tỉnh người gửi: tiếng Việt trùng tên cột với tỉnh người nhận → lấy cột "Tỉnh, thành" thứ 2
+      tinhGui: en ? cols.get('Sender Province') : aoa[h].map(str).indexOf('Tỉnh, thành', (cols.get('Tỉnh, thành') ?? -1) + 1),
+      lay: cols.get(en ? 'Actual Pickup/Drop Off Time' : 'Thời gian lấy hàng/gửi hàng'),
+      giao: cols.get(en ? 'Delivered Time' : 'Thời gian giao hàng'),
       nn: cols.get(en ? 'Receiver Name' : 'Tên người nhận'),
       tao: cols.get(en ? 'Create Time' : 'Thời gian tạo đơn'),
     }
@@ -169,9 +175,11 @@ export function parseBctSheet(aoa) {
       const mvd = str(r[ci.mvd])
       if (!mvd || !/^SPX/i.test(mvd)) continue // bỏ dòng tiêu đề tiếng Việt
       const lyDo = ci.lyDo == null ? '' : str(r[ci.lyDo])
-      rows.push({ mvd, tt: str(r[ci.tt]), lyDo: lyDo === '-' ? '' : lyDo, tinh: at(r, 'tinh'), nn: at(r, 'nn'), ngay: day(at(r, 'tao')) })
+      rows.push({ mvd, tt: str(r[ci.tt]), lyDo: lyDo === '-' ? '' : lyDo, tinh: at(r, 'tinh'), nn: at(r, 'nn'), ngay: day(at(r, 'tao')), tinhGui: ci.tinhGui >= 0 ? at(r, 'tinhGui') : '', lay: stamp(at(r, 'lay')), giao: stamp(at(r, 'giao')) })
     }
-    return { slot: 'spx', rows, info: '' }
+    // giờ tải file SPX ("Report Download Time: 2026-12-03 16:17") = thời điểm trạng thái được chốt, dùng làm mốc "hiện tại" cho Đơn đạt
+    const dl = aoa.slice(0, h).flat().map(str).find(x => /download time|thời gian tải xuống/i.test(x)) || ''
+    return { slot: 'spx', rows, info: stamp(dl.replace(/^[^:]*:\s*/, '')) }
   }
   return null
 }
@@ -625,11 +633,57 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
 }
 
 // ---------- Luồng Đơn SO ----------
+// Đơn đạt — đơn website giao qua SPX, theo đúng quy tắc đối soát 4 mốc của bản cũ (reconcileNgoaiSan + lateDeliveryAnalysis):
+//   Mốc 1 Ngày tạo · Mốc 2 TG Đóng hàng (file Đơn SO) · Mốc 3 SPX lấy hàng · Mốc 4 SPX giao thành công (file cod_SPX)
+//   A) Đóng kiện mốc 1→2 đạt ≤ 24h · B) SPX lấy hàng mốc 2→3 nhóm ≤24/48/72h · C) Giao mốc 1→4 trong hạn vùng = Đơn đạt
+//   (Nội tỉnh 48h, Nội miền 72h, Liên miền 96h theo tỉnh gửi / tỉnh nhận; chưa xác định được vùng thì hạn 48h).
+//   Tỉ lệ đơn đạt tính trên đơn đã đến hạn (bỏ đơn chưa giao còn trong hạn); hoàn hàng tính riêng.
+//   Trễ do: đóng kiện > 24h → kho đóng kiện; đóng kiện → SPX lấy > 8h → kho bàn giao; còn lại → SPX vận chuyển.
+const toTime = v => (v ? new Date(v.replace(' ', 'T')).getTime() : NaN)
+const hoursBetween = (a, b) => { const x = toTime(a); const y = typeof b === 'number' ? b : toTime(b); return Number.isFinite(x) && Number.isFinite(y) ? (y - x) / 3600000 : null }
+export function donDat(orders, now = new Date()) {
+  const nowMs = now.getTime()
+  const A = { dat: 0, tre: 0, cho: 0, quaHan: 0 }
+  const B = { h24: 0, h48: 0, h72: 0, qua72: 0, chuaLay: 0, khongDong: 0 }
+  const zones = Object.fromEntries([...Object.keys(ZONES), 'khac'].map(k => [k, { dat: 0, tre: 0 }]))
+  const C = { dat: 0, tre: 0, quaHan: 0, dangHan: 0, hoan: 0, thieuMoc: 0 }
+  const list = []
+  for (const o of orders) {
+    if (!Number.isFinite(toTime(o.m1))) { C.thieuMoc++; continue }
+    const a = o.m2 ? hoursBetween(o.m1, o.m2) : null
+    if (a != null) a <= 24 ? A.dat++ : A.tre++
+    else hoursBetween(o.m1, nowMs) <= 24 ? A.cho++ : A.quaHan++
+    const b = o.m2 && o.m3 ? hoursBetween(o.m2, o.m3) : null
+    if (!o.m2) B.khongDong++
+    else if (b == null) B.chuaLay++
+    else if (b <= 24) B.h24++
+    else if (b <= 48) B.h48++
+    else if (b <= 72) B.h72++
+    else B.qua72++
+    if (o.hoan) { C.hoan++; continue }
+    const zone = deliveryZone(o.tinhGui, o.tinhNhan) || 'khac'
+    const sla = ZONES[zone]?.sla || 48
+    const c = o.m4 ? hoursBetween(o.m1, o.m4) : hoursBetween(o.m1, nowMs)
+    let tre = false
+    if (o.m4) {
+      if (c <= sla) { C.dat++; zones[zone].dat++ } else { C.tre++; zones[zone].tre++; tre = true }
+    } else if (c <= sla) C.dangHan++
+    else { C.quaHan++; zones[zone].tre++; tre = true }
+    if (tre) {
+      const stage = a != null && a > 24 ? 'kho' : b != null && b > 8 ? 'bg' : 'spx'
+      list.push({ kien: o.kien, mvd: o.mvd, tao: o.m1, tinh: o.tinh, zone, sla, a, b, c, over: c - sla, stage, giao: Boolean(o.m4) })
+    }
+  }
+  list.sort((x, y) => y.over - x.over)
+  const den = C.dat + C.tre + C.quaHan
+  return { A, B, C, zones, tiLe: den ? C.dat / den : null, denHan: den, list, stages: { kho: list.filter(x => x.stage === 'kho').length, bg: list.filter(x => x.stage === 'bg').length, spx: list.filter(x => x.stage === 'spx').length } }
+}
+
 // files.so: "Báo cáo đóng gói" (Đơn vị vận chuyển: Đơn TMĐT / Đơn Website CPC1HN Shop, giống tab cũ) · files.spx: cod_SPX.
 // Sàn TMĐT chỉ đếm theo shop (Mã khách hàng); đơn website lấy trạng thái, lý do, tỉnh từ cod_SPX (ghép Mã vận đơn).
 // Đơn website giao qua SPX (file cod_SPX), VTP (file VTP Kho C / Kho DTP) hoặc giao trực tiếp (Danh sách giao hàng, áp danh sách
 // Nhân viên giao hàng / NV hỗ trợ kho HCM như luồng Đơn truyền thống: người ngoài 2 danh sách loại hẳn).
-export function buildBaoCaoSo({ files = {}, rosterSet = new Set(), range = null, staff = [], hoTro = [] }) {
+export function buildBaoCaoSo({ files = {}, rosterSet = new Set(), range = null, staff = [], hoTro = [], now = new Date() }) {
   const useRoster = rosterSet && rosterSet.size > 0
   const spx = new Map((files.spx?.rows || []).map(r => [r.mvd, r]))
   const vtp = new Map([...(files.vtpC?.rows || []), ...(files.vtpD?.rows || [])].map(r => [r.mvd, r]))
@@ -673,7 +727,8 @@ export function buildBaoCaoSo({ files = {}, rosterSet = new Set(), range = null,
     const hV = hS ? null : vtp.get(r.mvd)
     const o = { kien: r.kien, mvd: r.mvd || ds?.mvd || '', ngay: r.ngay || ds?.han || hS?.ngay || '', kh: 'Khách hàng website', nn: hS?.nn || ds?.nn || hV?.nn || r.kh, tinh: cleanTinh(hS?.tinh || ds?.tinh || hV?.tinh) }
     if (hS || ng.includes('spx') || (!ds && !hV && /^spx/i.test(r.mvd))) {
-      Object.assign(o, { src: 'spx', by: 'SPX', st: hS ? statusSpx(hS.tt) || 'dang' : 'dang', ttGoc: hS?.tt || '', reason: hS ? (hS.lyDo || `${hS.tt} — SPX không ghi lý do`) : '', lyDoTrong: hS ? !hS.lyDo : false, miss: !hS })
+      Object.assign(o, { src: 'spx', by: 'SPX', st: hS ? statusSpx(hS.tt) || 'dang' : 'dang', ttGoc: hS?.tt || '', reason: hS ? (hS.lyDo || `${hS.tt} — SPX không ghi lý do`) : '', lyDoTrong: hS ? !hS.lyDo : false, miss: !hS,
+        m1: r.taoLuc, m2: r.tgDong, m3: hS?.lay || '', m4: hS && fold(hS.tt).startsWith('da giao') ? hS.giao : '', hoan: hS ? /tra hang/.test(fold(hS.tt)) : false, tinhGui: hS?.tinhGui || '', tinhNhan: hS?.tinh || '' })
     } else if (hV || ng.includes('viettel') || !ds) {
       Object.assign(o, { src: 'vtp', by: 'ViettelPost', st: hV ? statusVtp(hV.tt) || 'dang' : 'dang', ttGoc: hV?.tt || '', reason: hV ? (hV.lyDo || `${hV.tt} — VTP không ghi lý do`) : '', lyDoTrong: hV ? !hV.lyDo : false, miss: !hV })
     } else {
@@ -749,6 +804,7 @@ export function buildBaoCaoSo({ files = {}, rosterSet = new Set(), range = null,
     return { ...g, tong: g.web.length, kh: 0, webVanDe, webSrc: [...new Set(g.web.map(x => x.src))] }
   })
   return {
+    dat: donDat(web.filter(o => o.src === 'spx'), files.spx?.info ? new Date(files.spx.info.replace(' ', 'T')) : now),
     tong, tmdt, shops, web: w, qua, webTinh: new Set(web.map(o => o.tinh)).size, tuyen, best, worst, byDay, from, to,
     lastDay: byDay[byDay.length - 1]?.ngay || '', vanDe, notes: { ...notes, ngoaiDs: [...ngoaiDs.values()].sort((a, b) => b.n - a.n) },
   }

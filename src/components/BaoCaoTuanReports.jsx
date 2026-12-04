@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import * as XLSX from 'xlsx'
 import { GROUPS, VAN_DE_SHOW } from '../utils/baoCaoTuanHcm'
 
 // Phần báo cáo (đúng mẫu giao ban mới) của tab Báo cáo tuần (Demo): luồng Đơn truyền thống và luồng Đơn SO.
@@ -285,6 +286,103 @@ export function ReportTT({ r, title, weekLabel, nvNhom, nvkd, onNvkd, edits, onE
   )
 }
 
+// ===== Đơn đạt (đơn website SPX) =====
+const ZONE_ROWS = [['noiTinh', 'Nội tỉnh (HCM)', 48], ['noiMien', 'Nội miền', 72], ['lienMien', 'Liên miền', 96], ['khac', 'Chưa rõ vùng', 48]]
+const STAGE_UI = { kho: ['bg-amber-100 text-amber-800', 'Đóng kiện trễ'], bg: ['bg-indigo-100 text-indigo-800', 'Kho bàn giao chậm'], spx: ['bg-orange-100 text-orange-700', 'SPX vận chuyển'] }
+const hh = v => (v == null ? '—' : `${v.toLocaleString('vi-VN', { maximumFractionDigits: 1 })}h`)
+
+// Trong báo cáo (có trong ảnh): chỉ % đơn đạt tổng + tách theo vùng
+function DonDatSection({ dat }) {
+  const rows = ZONE_ROWS.filter(([k]) => k !== 'khac' || dat.zones.khac.dat + dat.zones.khac.tre > 0)
+  return (
+    <section className={section} data-testid="don-dat">
+      <SectionHead n={2} title="Đơn giao thành công theo vùng" />
+      <div className="grid gap-4 md:grid-cols-[minmax(0,260px)_minmax(0,1fr)] items-center">
+        <div className="rounded-2xl bg-emerald-50 px-4 py-3.5 flex flex-col gap-1">
+          <div className="text-xs font-bold uppercase tracking-wide text-emerald-700">Đơn đạt</div>
+          <div className="text-[44px] leading-none font-extrabold text-emerald-600 tabular-nums">{pct(dat.tiLe)}</div>
+          <div className="text-xs text-slate-500"><b className="text-slate-800">{fmt(dat.C.dat)}</b> / {fmt(dat.denHan)} đơn đã đến hạn giao trong hạn vùng (tính từ lúc tạo đơn)</div>
+        </div>
+        <div className="overflow-x-auto"><table className="w-full text-[13.5px] border-collapse">
+          <thead><tr>{['Vùng', 'Hạn', 'Đạt', 'Trễ', 'Tỉ lệ'].map((h, i) => <th key={h} className={`${th} ${i ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr></thead>
+          <tbody>{rows.map(([k, label, sla]) => {
+            const z = dat.zones[k]
+            const n = z.dat + z.tre
+            return (
+              <tr key={k}>
+                <td className={td}>{label}</td><td className={`${td} text-right tabular-nums`}>{sla}h</td>
+                <td className={`${td} text-right tabular-nums font-bold text-emerald-600`}>{fmt(z.dat)}</td>
+                <td className={`${td} text-right tabular-nums font-bold text-red-500`}>{fmt(z.tre)}</td>
+                <td className={`${td} text-right tabular-nums font-extrabold`}>{n ? pct(z.dat / n) : '—'}</td>
+              </tr>
+            )
+          })}</tbody>
+        </table></div>
+      </div>
+    </section>
+  )
+}
+
+// Khung theo dõi riêng (không nằm trong ảnh báo cáo): đóng kiện, SPX lấy hàng, danh sách đơn chưa đạt lọc theo khâu / vùng
+export function DonDatTracker({ dat, fileName = 'DonChuaDat' }) {
+  const [stage, setStage] = useState('')
+  const [zone, setZone] = useState('')
+  const [q, setQ] = useState('')
+  const key = q.trim().toLowerCase()
+  const list = dat.list.filter(x => (!stage || x.stage === stage) && (!zone || x.zone === zone) && (!key || `${x.mvd} ${x.tinh}`.toLowerCase().includes(key)))
+  const zoneLabel = Object.fromEntries(ZONE_ROWS.map(([k, l]) => [k, l]))
+  const chipBtn = on => `rounded-full border-[1.5px] px-3 py-1 text-[12.5px] font-bold ${on ? 'border-[#1e3a5f] bg-[#1e3a5f] text-white' : 'border-slate-200 bg-white text-slate-700'}`
+  const exportXlsx = () => {
+    const ws = XLSX.utils.json_to_sheet(list.map(x => ({ 'Mã vận đơn': x.mvd, 'Tạo đơn': x.tao, 'Tỉnh nhận': x.tinh, Vùng: zoneLabel[x.zone], 'Hạn (giờ)': x.sla, 'Đóng kiện (giờ)': x.a == null ? '' : Math.round(x.a * 10) / 10, 'Đóng → SPX lấy (giờ)': x.b == null ? '' : Math.round(x.b * 10) / 10, 'Đến giao (giờ)': Math.round(x.c * 10) / 10, 'Vượt hạn (giờ)': Math.round(x.over * 10) / 10, 'Đã giao': x.giao ? 'Có' : 'Chưa', 'Trễ do': STAGE_UI[x.stage][1] })))
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, ws, 'Đơn chưa đạt')
+    XLSX.writeFile(wb, `${fileName}.xlsx`)
+  }
+  const { A, B } = dat
+  return (
+    <div className="rounded-2xl border-2 border-dashed border-blue-300 bg-white p-4 flex flex-col gap-3" data-testid="don-dat-tracker">
+      <div className="flex flex-wrap items-baseline justify-between gap-2"><b className="text-[15px]">Theo dõi đơn chưa đạt — website SPX</b><span className="text-[11.5px] font-bold text-blue-700 bg-blue-50 rounded-md px-2 py-0.5">Chỉ để theo dõi · không in vào ảnh báo cáo</span></div>
+      <div className="grid gap-3 sm:grid-cols-2 text-[12.5px]">
+        <div className="rounded-xl border border-slate-200 px-3 py-2"><b>Kho đóng kiện</b> <span className="text-slate-500">(tạo → đóng kiện, đạt ≤ 24h)</span>
+          <div className="flex flex-wrap gap-x-3 mt-1"><span>Đạt <b className="text-emerald-600">{fmt(A.dat)}</b></span><span>Trễ <b className="text-red-500">{fmt(A.tre)}</b></span><span>Chờ đóng, còn hạn <b>{fmt(A.cho)}</b></span><span>Chưa đóng, quá 24h <b className="text-red-700">{fmt(A.quaHan)}</b></span></div></div>
+        <div className="rounded-xl border border-slate-200 px-3 py-2"><b>SPX lấy hàng</b> <span className="text-slate-500">(từ lúc đóng kiện)</span>
+          <div className="flex flex-wrap gap-x-3 mt-1"><span>≤ 24h <b className="text-emerald-600">{fmt(B.h24)}</b></span><span>≤ 48h <b>{fmt(B.h48)}</b></span><span>≤ 72h <b>{fmt(B.h72)}</b></span><span>&gt; 72h <b className="text-red-500">{fmt(B.qua72)}</b></span><span>Chưa lấy <b>{fmt(B.chuaLay)}</b></span></div></div>
+      </div>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Lọc theo khâu trễ">
+        <button type="button" className={chipBtn(!stage)} aria-pressed={!stage} onClick={() => setStage('')}>Tất cả <span className="font-medium opacity-75">{fmt(dat.list.length)}</span></button>
+        {Object.entries(STAGE_UI).map(([k, [, l]]) => <button key={k} type="button" className={chipBtn(stage === k)} aria-pressed={stage === k} onClick={() => setStage(stage === k ? '' : k)}>{l} <span className="font-medium opacity-75">{fmt(dat.stages[k])}</span></button>)}
+      </div>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Lọc theo vùng">
+        <button type="button" className={chipBtn(!zone)} aria-pressed={!zone} onClick={() => setZone('')}>Mọi vùng</button>
+        {ZONE_ROWS.filter(([k]) => dat.list.some(x => x.zone === k)).map(([k, l]) => <button key={k} type="button" className={chipBtn(zone === k)} aria-pressed={zone === k} onClick={() => setZone(zone === k ? '' : k)}>{l} <span className="font-medium opacity-75">{fmt(dat.list.filter(x => x.zone === k).length)}</span></button>)}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Tìm mã vận đơn / tỉnh…" aria-label="Tìm đơn chưa đạt" className="border border-slate-200 rounded-lg px-2.5 py-1.5 text-sm min-w-[220px]" />
+        <span className="text-slate-500">{fmt(list.length)} đơn</span>
+        {list.length > 0 && <button type="button" className="sheet-tab-action ml-auto" onClick={exportXlsx}>Tải Excel danh sách đang lọc</button>}
+      </div>
+      {list.length ? (
+        <div className="overflow-x-auto max-h-[480px] overflow-y-auto"><table className="w-full text-[13px] border-collapse">
+          <thead className="sticky top-0 bg-white"><tr>{['Mã vận đơn', 'Tạo đơn', 'Tỉnh nhận', 'Vùng · hạn', 'Đóng kiện', 'Đóng → SPX lấy', 'Đến giao', 'Vượt hạn', 'Trễ do'].map((h, i) => <th key={h} className={`${th} ${i >= 4 && i <= 7 ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr></thead>
+          <tbody>{list.map(x => (
+            <tr key={x.kien}>
+              <td className={`${td} whitespace-nowrap`}>{x.mvd}</td>
+              <td className={`${td} whitespace-nowrap text-slate-500`}>{x.tao ? `${x.tao.slice(8, 10)}/${x.tao.slice(5, 7)} ${x.tao.slice(11, 16)}` : ''}</td>
+              <td className={td}>{x.tinh}</td>
+              <td className={`${td} whitespace-nowrap`}>{zoneLabel[x.zone]} · {x.sla}h</td>
+              <td className={`${td} text-right tabular-nums ${x.a != null && x.a > 24 ? 'text-red-500 font-bold' : ''}`}>{hh(x.a)}</td>
+              <td className={`${td} text-right tabular-nums ${x.b != null && x.b > 8 ? 'text-red-500 font-bold' : ''}`}>{hh(x.b)}</td>
+              <td className={`${td} text-right tabular-nums`}>{hh(x.c)}{x.giao ? '' : <span className="text-[11px] text-slate-400"> chưa giao</span>}</td>
+              <td className={`${td} text-right tabular-nums font-bold text-red-500`}>+{hh(x.over)}</td>
+              <td className={td}><span className={`text-[11px] font-extrabold rounded-full px-2 py-0.5 whitespace-nowrap ${STAGE_UI[x.stage][0]}`}>{STAGE_UI[x.stage][1]}</span></td>
+            </tr>
+          ))}</tbody>
+        </table></div>
+      ) : <div className="text-sm text-slate-500">Không có đơn chưa đạt{stage || zone || key ? ' theo bộ lọc này' : ''}.</div>}
+    </div>
+  )
+}
+
 // ===== Luồng Đơn SO =====
 const SHOP_COLOR = ['#1e3a8a', '#2563eb', '#60a5fa', '#bfdbfe', '#94a3b8']
 const WEB_COLOR = '#9333ea'
@@ -357,8 +455,10 @@ export function ReportSO({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit }) {
         </div>
       </section>
 
+      {r.dat && <DonDatSection dat={r.dat} />}
+
       <section className={section}>
-        <SectionHead n={2} title="Đơn website theo tuyến giao" />
+        <SectionHead n={r.dat ? 3 : 2} title="Đơn theo tuyến giao" />
         <div className="min-w-0 overflow-x-auto">
           <table className="w-full text-[13px] border-collapse">
             <thead><tr>{['Tuyến', 'Đơn', 'Tiến độ', 'Đã giao', 'Đang', 'Thất bại', 'Tỉ lệ'].map((h, i) => <th key={h} className={`${th} ${i && i !== 2 ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr></thead>
@@ -386,7 +486,7 @@ export function ReportSO({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit }) {
       </section>
 
       <section className={section}>
-        <SectionHead n={3} title="Các vấn đề phát sinh — website" />
+        <SectionHead n={r.dat ? 4 : 3} title="Các vấn đề phát sinh — website" />
         <VanDe vanDe={r.vanDe} nvkd={nvkd} onNvkd={onNvkd} edits={edits} onEdit={onEdit} />
       </section>
     </div>
