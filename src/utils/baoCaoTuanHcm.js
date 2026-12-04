@@ -312,7 +312,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
     ptCount.set(k, c)
   }
 
-  const notes = { other: 0, mismatch: [], notInDtt: 0, vtpMiss: 0, spxMiss: 0, huy: 0, ptStaff: 0, ptGuess: 0, rosterEmpty: !useRoster, dsghRows: ds.length, webSpx: 0, online: 0, kenh: { c: 0, dtp: 0 } }
+  const notes = { other: 0, mismatch: [], notInDtt: 0, vtpMiss: 0, spxMiss: 0, huy: 0, ptStaff: 0, ptGuess: 0, rosterEmpty: !useRoster, dsghRows: ds.length, webSpx: 0, online: 0, kenh: { c: 0, dtp: 0 }, noDtt: !(files.dtt?.rows?.length) }
   const orders = []
   const allOrders = [] // mọi đơn trước khi lọc Đơn C / Đơn DTP (cho khung so sánh C / DTP)
   for (const r of byKien.values()) {

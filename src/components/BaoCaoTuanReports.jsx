@@ -82,7 +82,17 @@ function KenhChip({ k }) {
   return <span className={`inline-block text-[10.5px] font-extrabold rounded px-1.5 mr-1.5 align-middle ${KENH_UI[k].chip}`}>{k === 'c' ? 'C' : 'DTP'}</span>
 }
 
-function KenhCompare({ cmp }) {
+function KenhCompare({ cmp, noDtt = false, notInDtt = 0 }) {
+  if (noDtt) {
+    return (
+      <section className={section} data-testid="kenh-compare">
+        <SectionHead n="★" title="Theo nhóm đơn C / DTP" />
+        <div className="rounded-xl border border-amber-300 bg-amber-50 text-amber-800 text-sm px-3 py-2.5">
+          Chưa có file <b>② Bảng check kiện hàng</b> ở luồng Đơn truyền thống nên app chưa tách được Đơn C / Đơn DTP (Người tạo kiện adminIT = Đơn DTP, 0201… = Đơn C), chưa bỏ được đơn website (online) và chưa lọc được kho HCM, chành xe. Chị tải file vào ô 2 rồi xem lại.
+        </div>
+      </section>
+    )
+  }
   const theoDoi = x => x.tong - (x.kct || 0)
   const rows = [
     ['g', 'Số đơn theo nhóm giao'],
@@ -137,6 +147,7 @@ function KenhCompare({ cmp }) {
           )
         })}</tbody>
       </table></div>
+      {notInDtt > 0 && <div className="text-[11px] italic text-slate-400">{fmt(notInDtt)} kiện không có trong Bảng check kiện hàng — tạm tính Đơn C.</div>}
     </section>
   )
 }
@@ -273,7 +284,7 @@ export function ReportTT({ r, title, weekLabel, kenhLabel, nvNhom, nvkd, onNvkd,
         ['Thu hộ', ty(all.thuHo), 'giao trực tiếp đã thu', 'text-teal-300'],
       ]} />
 
-      {!kenhLabel && r.cmp && <KenhCompare cmp={r.cmp} />}
+      {!kenhLabel && r.cmp && <KenhCompare cmp={r.cmp} noDtt={r.notes?.noDtt} notInDtt={r.notes?.notInDtt || 0} />}
 
       <section className={section}>
         <SectionHead n={1} title="Đơn theo nhóm giao hàng" />

@@ -52,6 +52,7 @@ describe('BaoCaoTuanDemoTab', () => {
     expect(screen.getByText(/BÁO CÁO TUẦN/)).toBeInTheDocument()
     expect(within(screen.getByTestId('card-oto')).getByText('2')).toBeInTheDocument()
     expect(screen.getByTestId('kenh-compare')).toBeInTheDocument() // khung Theo nhóm đơn C / DTP ở báo cáo gộp
+    expect(within(screen.getByTestId('kenh-compare')).getByText(/Chưa có file/)).toBeInTheDocument() // chưa có Bảng check kiện hàng → chưa tách được C / DTP
     fireEvent.click(screen.getByRole('button', { name: 'Đơn C' }))
     expect(screen.queryByTestId('kenh-compare')).toBeNull() // lọc 1 bên thì ẩn
     fireEvent.click(screen.getByRole('button', { name: 'Tất cả' }))
