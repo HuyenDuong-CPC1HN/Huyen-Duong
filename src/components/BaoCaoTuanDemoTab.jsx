@@ -33,7 +33,6 @@ const SLOT_KEYS = Object.keys(SLOT)
 // Loại file app nhận ra (parseBctSheet) → ô nhận được. Bảng check kiện hàng và Báo cáo đóng gói cùng dạng cột.
 const ACCEPT = { dsgh: 'dsgh', dtt: 'dtt', vtpC: 'vtpC', vtpD: 'vtpD', so: 'dtt', spx: 'spx' }
 const KIND_LABEL = { dsgh: 'Danh sách giao hàng', dtt: 'Bảng check kiện hàng / Báo cáo đóng gói', vtpC: 'VTP Kho C (người gửi CPC1)', vtpD: 'VTP Kho DTP (người gửi Upharma)', spx: 'cod_SPX' }
-const KENH = [{ key: 'all', label: 'Tất cả' }, { key: 'c', label: 'Đơn C' }, { key: 'dtp', label: 'Đơn DTP' }]
 
 const readJson = (k, f) => { try { const raw = opsStore.getItem(k); return raw ? JSON.parse(raw) ?? f : f } catch { return f } }
 const fmt = n => Number(n || 0).toLocaleString('vi-VN')
@@ -154,7 +153,6 @@ export default function BaoCaoTuanDemoTab() {
   const [title, setTitle] = useState(() => opsStore.getItem(TITLE_KEY) || 'CPC1HN Logistics — Kho HCM')
   const [range, setRange] = useState(() => readJson(RANGE_KEY, { from: '', to: '' }))
   const [flow, setFlow] = useState('tt')
-  const [kenh, setKenh] = useState('all')
   const [view, setView] = useState('live')
   const [ym, setYm] = useState('')
   const [rename, setRename] = useState(null)
@@ -167,8 +165,7 @@ export default function BaoCaoTuanDemoTab() {
   const reportRef = useRef(null)
   const rosterSet = useMemo(() => parseStaffRoster(rosterText), [rosterText])
 
-  const buildTT = k => buildBaoCaoTuanHcm({ files, rosterSet, staff, hoTro, range, boWebSpx: true, kenh: k })
-  const rTT = useMemo(() => (files.dsgh?.rows?.length ? buildBaoCaoTuanHcm({ files, rosterSet, staff, hoTro, range, boWebSpx: true, kenh }) : null), [files, rosterSet, staff, hoTro, range, kenh])
+  const rTT = useMemo(() => (files.dsgh?.rows?.length ? buildBaoCaoTuanHcm({ files, rosterSet, staff, hoTro, range, boWebSpx: true }) : null), [files, rosterSet, staff, hoTro, range])
   const rSO = useMemo(() => (files.so?.rows?.length ? buildBaoCaoSo({ files, rosterSet, range, staff, hoTro }) : null), [files, rosterSet, range, staff, hoTro])
   const liveFrom = rTT?.from || rSO?.from || ''
   const liveTo = rTT?.to || rSO?.to || ''
@@ -179,7 +176,7 @@ export default function BaoCaoTuanDemoTab() {
   const savedSO = Boolean(rSO && liveEntry?.so && liveEntry.so.at >= lastAt('so'))
 
   const entry = view === 'live' ? null : weeks.find(w => w.id === view) || null
-  const shownTT = entry ? entry.tt?.r?.[kenh] || null : rTT
+  const shownTT = entry ? entry.tt?.r?.all || null : rTT
   const shownSO = entry ? entry.so?.r || null : rSO
   const from = entry ? entry.from : liveFrom
   const to = entry ? entry.to : liveTo
@@ -228,7 +225,7 @@ export default function BaoCaoTuanDemoTab() {
     const at = new Date().toISOString()
     const next = {
       id: liveId, from: liveFrom, to: liveTo, label: liveEntry?.label || `Tuần ${dm(liveFrom)}–${dm(liveTo)}`,
-      tt: rTT ? { at, files: filesOf('tt'), r: { all: buildTT('all'), c: buildTT('c'), dtp: buildTT('dtp') } } : liveEntry?.tt || null,
+      tt: rTT ? { at, files: filesOf('tt'), r: { all: rTT } } : liveEntry?.tt || null,
       so: rSO ? { at, files: filesOf('so'), r: rSO } : liveEntry?.so || null,
     }
     persistWeeks([...weeks.filter(w => w.id !== liveId), next])
@@ -422,10 +419,6 @@ export default function BaoCaoTuanDemoTab() {
             <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
               {flow === 'tt' && (
                 <>
-                  <span>Xem báo cáo:</span>
-                  <div className="inline-flex rounded-lg border border-gray-200 overflow-hidden" role="group" aria-label="Lọc kênh">
-                    {KENH.map(k => <button key={k.key} type="button" aria-pressed={kenh === k.key} onClick={() => setKenh(k.key)} className={`px-2.5 py-1 font-semibold ${kenh === k.key ? 'bg-blue-100 text-blue-700' : 'bg-white text-gray-500'}`}>{k.label}</button>)}
-                  </div>
                   <label className="flex items-center gap-1">Chi tiết nhân viên:
                     <select value={nvNhom} onChange={e => setNvNhom(e.target.value)} aria-label="Nhóm xem chi tiết nhân viên" className={selCls}>
                       <option value="xemay">Xe máy</option><option value="oto">Ô tô</option>
@@ -436,7 +429,7 @@ export default function BaoCaoTuanDemoTab() {
             </div>
             <div ref={reportRef}>
               {flow === 'tt'
-                ? <ReportTT r={shown} title={title} weekLabel={weekLabel} kenhLabel={kenh === 'all' ? '' : KENH.find(k => k.key === kenh).label} nvNhom={nvNhom} nvkd={nvkd} onNvkd={saveNvkd} edits={edits} onEdit={saveEdit} />
+                ? <ReportTT r={shown} title={title} weekLabel={weekLabel} nvNhom={nvNhom} nvkd={nvkd} onNvkd={saveNvkd} edits={edits} onEdit={saveEdit} />
                 : <ReportSO r={shown} title={title} weekLabel={weekLabel} nvkd={nvkd} onNvkd={saveNvkd} edits={edits} onEdit={saveEdit} />}
             </div>
             <div className="rounded-xl border border-gray-200 bg-white px-3.5 py-3 text-xs text-gray-600">
