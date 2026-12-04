@@ -637,7 +637,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
 //   Mốc 1 Ngày tạo · Mốc 2 TG Đóng hàng (file Đơn SO) · Mốc 3 SPX lấy hàng · Mốc 4 SPX giao thành công (file cod_SPX)
 //   A) Đóng kiện mốc 1→2 đạt ≤ 24h · B) SPX lấy hàng mốc 2→3 nhóm ≤24/48/72h · C) Giao mốc 1→4 trong hạn vùng = Đơn đạt
 //   (Nội tỉnh 48h, Nội miền 72h, Liên miền 96h theo tỉnh gửi / tỉnh nhận; chưa xác định được vùng thì hạn 48h).
-//   Tỉ lệ đơn đạt tính trên đơn đã đến hạn (bỏ đơn chưa giao còn trong hạn); hoàn hàng tính riêng.
+//   Tỉ lệ đơn đạt tính trên đơn đã giao thành công (đạt + trễ) như bản cũ; chưa giao quá hạn và hoàn hàng ghi riêng.
 //   Trễ do: đóng kiện > 24h → kho đóng kiện; đóng kiện → SPX lấy > 8h → kho bàn giao; còn lại → SPX vận chuyển.
 const toTime = v => (v ? new Date(v.replace(' ', 'T')).getTime() : NaN)
 const hoursBetween = (a, b) => { const x = toTime(a); const y = typeof b === 'number' ? b : toTime(b); return Number.isFinite(x) && Number.isFinite(y) ? (y - x) / 3600000 : null }
@@ -645,7 +645,7 @@ export function donDat(orders, now = new Date()) {
   const nowMs = now.getTime()
   const A = { dat: 0, tre: 0, cho: 0, quaHan: 0 }
   const B = { h24: 0, h48: 0, h72: 0, qua72: 0, chuaLay: 0, khongDong: 0 }
-  const zones = Object.fromEntries([...Object.keys(ZONES), 'khac'].map(k => [k, { dat: 0, tre: 0 }]))
+  const zones = Object.fromEntries([...Object.keys(ZONES), 'khac'].map(k => [k, { dat: 0, tre: 0, quaHan: 0 }]))
   const C = { dat: 0, tre: 0, quaHan: 0, dangHan: 0, hoan: 0, thieuMoc: 0 }
   const list = []
   for (const o of orders) {
@@ -668,14 +668,15 @@ export function donDat(orders, now = new Date()) {
     if (o.m4) {
       if (c <= sla) { C.dat++; zones[zone].dat++ } else { C.tre++; zones[zone].tre++; tre = true }
     } else if (c <= sla) C.dangHan++
-    else { C.quaHan++; zones[zone].tre++; tre = true }
+    else { C.quaHan++; zones[zone].quaHan++; tre = true }
     if (tre) {
       const stage = a != null && a > 24 ? 'kho' : b != null && b > 8 ? 'bg' : 'spx'
       list.push({ kien: o.kien, mvd: o.mvd, tao: o.m1, tinh: o.tinh, zone, sla, a, b, c, over: c - sla, stage, giao: Boolean(o.m4) })
     }
   }
   list.sort((x, y) => y.over - x.over)
-  const den = C.dat + C.tre + C.quaHan
+  // như bản cũ: tỉ lệ đúng hạn tính trên đơn đã giao thành công (đúng hạn + trễ); chưa giao quá hạn ghi riêng
+  const den = C.dat + C.tre
   return { A, B, C, zones, tiLe: den ? C.dat / den : null, denHan: den, list, stages: { kho: list.filter(x => x.stage === 'kho').length, bg: list.filter(x => x.stage === 'bg').length, spx: list.filter(x => x.stage === 'spx').length } }
 }
 

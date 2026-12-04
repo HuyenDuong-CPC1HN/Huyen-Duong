@@ -279,12 +279,12 @@ describe('baoCaoTuanHcm — Đơn đạt (đơn website SPX, như bản cũ)', (
     o('8', '2026-12-01 08:00:00', '2026-12-01 09:00:00', '2026-12-01 10:00:00', '', 'Thành phố Hồ Chí Minh', { hoan: true }), // hoàn hàng
   ], now)
 
-  it('đạt theo hạn vùng: nội tỉnh 48h, nội miền 72h, liên miền 96h; tỉ lệ trên đơn đã đến hạn', () => {
-    expect(d.zones.noiTinh).toEqual({ dat: 1, tre: 2 })
-    expect(d.zones.noiMien).toEqual({ dat: 1, tre: 1 })
-    expect(d.zones.lienMien).toEqual({ dat: 1, tre: 0 })
+  it('đạt theo hạn vùng: nội tỉnh 48h, nội miền 72h, liên miền 96h; tỉ lệ trên đơn đã giao thành công', () => {
+    expect(d.zones.noiTinh).toEqual({ dat: 1, tre: 1, quaHan: 1 })
+    expect(d.zones.noiMien).toEqual({ dat: 1, tre: 1, quaHan: 0 })
+    expect(d.zones.lienMien).toEqual({ dat: 1, tre: 0, quaHan: 0 })
     expect(d.C).toMatchObject({ dat: 3, tre: 2, quaHan: 1, dangHan: 1, hoan: 1 })
-    expect(d.tiLe).toBeCloseTo(3 / 6)
+    expect(d.tiLe).toBeCloseTo(3 / 5) // như bản cũ: trên đơn đã giao thành công (3 đạt + 2 trễ); đơn 7 chưa giao quá hạn ghi riêng
   })
 
   it('đóng kiện ≤ 24h, SPX lấy hàng theo nhóm, trễ do khâu nào', () => {
@@ -305,6 +305,6 @@ describe('baoCaoTuanHcm — Đơn đạt (đơn website SPX, như bản cũ)', (
     expect(spxF.rows[0]).toMatchObject({ lay: '2026-12-01 12:00:00', giao: '2026-12-02 08:00:00', tinhGui: 'Thành phố Hồ Chí Minh' })
     const r = buildBaoCaoSo({ files: { so, spx: spxF }, rosterSet: parseStaffRoster(`${KHO}\n${KHO2}`) })
     expect(r.dat).toMatchObject({ tiLe: 1, C: { dat: 1 } })
-    expect(r.dat.zones.noiTinh).toEqual({ dat: 1, tre: 0 })
+    expect(r.dat.zones.noiTinh).toEqual({ dat: 1, tre: 0, quaHan: 0 })
   })
 })
