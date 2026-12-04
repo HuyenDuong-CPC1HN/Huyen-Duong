@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import * as XLSX from 'xlsx'
 import { toPng } from 'html-to-image'
-import { Download, Pencil, Save, Plus, Trash2, Truck, Upload, Users, X } from 'lucide-react'
+import { Download, Pencil, Save, Plus, Trash2, Truck, Upload, UserPlus, Users, X } from 'lucide-react'
 import { opsStore } from '../data/workspace'
 import { parseStaffRoster } from '../utils/warehouseStaffFilter'
 import { MIN_TUYEN, buildBaoCaoSo, buildBaoCaoTuanHcm, parseBctSheet, parseStaffPaste } from '../utils/baoCaoTuanHcm'
@@ -13,6 +13,7 @@ import { ReportSO, ReportTT } from './BaoCaoTuanReports'
 const FILE_KEY = slot => `bctuan_hcm_f_${slot}`
 const ROSTER_KEY = 'unified_trial_hcm_staff_roster' // dùng chung với tab Chi tiết giao hàng theo kênh (bản cũ)
 const STAFF_KEY = 'bctuan_giaohang_staff'
+const HOTRO_KEY = 'bctuan_hotro_kho_hcm' // Nhân viên hỗ trợ kho HCM: được tính đơn, gộp dòng NV hỗ trợ giao
 const NVKD_KEY = 'bctuan_nvkd'
 const EDIT_KEY = 'bctuan_vande_edit' // phần anh sửa ở mục Vấn đề phát sinh, theo mã kiện
 const WEEKS_KEY = 'bctuan_hcm_weeks'
@@ -97,7 +98,7 @@ function RosterModal({ onClose, onSaved }) {
   )
 }
 
-function StaffModal({ staff, suggest, onClose, onSave }) {
+function StaffModal({ staff, suggest, onClose, onSave, title = 'Nhân viên giao hàng — kho HCM', label = 'Nhân viên giao hàng', note = '' }) {
   const [list, setList] = useState(() => staff.map(s => ({ ...s })))
   const [paste, setPaste] = useState(null)
   const set = (i, k, v) => setList(l => l.map((s, j) => (j === i ? { ...s, [k]: v } : s)))
@@ -108,9 +109,9 @@ function StaffModal({ staff, suggest, onClose, onSave }) {
   })
   const missing = suggest.filter(s => !list.some(x => x.ten.trim().toLowerCase() === s.ten.trim().toLowerCase()))
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-3 flex flex-col gap-2 shadow-lg" role="dialog" aria-label="Nhân viên giao hàng">
-      <div className="flex items-center justify-between"><b className="text-sm">Nhân viên giao hàng — kho HCM ({list.length})</b><button type="button" onClick={onClose} aria-label="Đóng" className="p-1 text-slate-400 hover:text-slate-700"><X size={14} /></button></div>
-      <p className="text-xs text-slate-500 m-0">App khớp theo SĐT / ID giao hàng trong file (tên gõ khác vẫn nhận đúng). Dùng để: đơn chưa ghi phương tiện lấy phương tiện mặc định; bảng chi tiết nhân viên hiện đủ người kể cả người 0 đơn; người giao không có trong danh sách này (kể cả nhân viên kho giao hộ) gộp vào dòng "NV hỗ trợ giao".</p>
+    <div className="rounded-xl border border-slate-200 bg-white p-3 flex flex-col gap-2 shadow-lg" role="dialog" aria-label={label}>
+      <div className="flex items-center justify-between"><b className="text-sm">{title} ({list.length})</b><button type="button" onClick={onClose} aria-label="Đóng" className="p-1 text-slate-400 hover:text-slate-700"><X size={14} /></button></div>
+      <p className="text-xs text-slate-500 m-0">{note || 'App khớp theo SĐT / ID giao hàng trong file (tên gõ khác vẫn nhận đúng). Mỗi người 1 dòng riêng ở bảng chi tiết nhân viên, kể cả người 0 đơn; đơn chưa ghi phương tiện lấy phương tiện mặc định. Đơn của người không có trong danh sách này và danh sách Nhân viên hỗ trợ kho HCM (văn phòng khác) bị loại hẳn.'}</p>
       <div className="overflow-x-auto"><table className="w-full text-xs border-collapse">
         <thead><tr className="text-slate-400 text-left"><th className="px-1.5 py-1 font-semibold">Tên</th><th className="px-1.5 py-1 font-semibold">SĐT / ID giao hàng</th><th className="px-1.5 py-1 font-semibold">Phương tiện mặc định</th><th /></tr></thead>
         <tbody>{list.map((s, i) => (
@@ -145,6 +146,8 @@ export default function BaoCaoTuanDemoTab() {
   const [errs, setErrs] = useState({})
   const [rosterText, setRosterText] = useState(() => readJson(ROSTER_KEY, ''))
   const [staff, setStaff] = useState(() => readJson(STAFF_KEY, []))
+  const [hoTro, setHoTro] = useState(() => readJson(HOTRO_KEY, []))
+  const [showNgoai, setShowNgoai] = useState(false)
   const [nvkd, setNvkd] = useState(() => readJson(NVKD_KEY, {}))
   const [edits, setEdits] = useState(() => readJson(EDIT_KEY, {}))
   const [weeks, setWeeks] = useState(() => readJson(WEEKS_KEY, []))
@@ -164,8 +167,8 @@ export default function BaoCaoTuanDemoTab() {
   const reportRef = useRef(null)
   const rosterSet = useMemo(() => parseStaffRoster(rosterText), [rosterText])
 
-  const buildTT = k => buildBaoCaoTuanHcm({ files, rosterSet, staff, range, boWebSpx: true, kenh: k })
-  const rTT = useMemo(() => (files.dsgh?.rows?.length ? buildBaoCaoTuanHcm({ files, rosterSet, staff, range, boWebSpx: true, kenh }) : null), [files, rosterSet, staff, range, kenh])
+  const buildTT = k => buildBaoCaoTuanHcm({ files, rosterSet, staff, hoTro, range, boWebSpx: true, kenh: k })
+  const rTT = useMemo(() => (files.dsgh?.rows?.length ? buildBaoCaoTuanHcm({ files, rosterSet, staff, hoTro, range, boWebSpx: true, kenh }) : null), [files, rosterSet, staff, hoTro, range, kenh])
   const rSO = useMemo(() => (files.so?.rows?.length ? buildBaoCaoSo({ files, rosterSet, range }) : null), [files, rosterSet, range])
   const liveFrom = rTT?.from || rSO?.from || ''
   const liveTo = rTT?.to || rSO?.to || ''
@@ -293,10 +296,14 @@ export default function BaoCaoTuanDemoTab() {
           <span className="text-xs text-gray-500">Mẫu giao ban mới — chạy song song, không ảnh hưởng các tab báo cáo cũ.</span>
           <button type="button" className="sheet-tab-action ml-auto" aria-expanded={panel === 'roster'} onClick={() => setPanel(panel === 'roster' ? '' : 'roster')}><Users size={13} /> Nhân sự kho HCM ({rosterSet.size})</button>
           <button type="button" className="sheet-tab-action" aria-expanded={panel === 'staff'} onClick={() => setPanel(panel === 'staff' ? '' : 'staff')}><Truck size={13} /> Nhân viên giao hàng ({staff.length})</button>
+          <button type="button" className="sheet-tab-action" aria-expanded={panel === 'hotro'} onClick={() => setPanel(panel === 'hotro' ? '' : 'hotro')}><UserPlus size={13} /> NV hỗ trợ kho HCM ({hoTro.length})</button>
         </header>
         {panel === 'roster' && <RosterModal onClose={() => setPanel('')} onSaved={t => { setRosterText(t); setPanel(''); setMsg('Đã lưu danh sách Nhân sự kho HCM.') }} />}
         {panel === 'staff' && <StaffModal staff={staff} suggest={rTT?.suggestStaff || []} onClose={() => setPanel('')}
           onSave={l => { setStaff(l); opsStore.setItem(STAFF_KEY, JSON.stringify(l)); setPanel(''); setMsg(`Đã lưu ${l.length} nhân viên giao hàng.`) }} />}
+        {panel === 'hotro' && <StaffModal staff={hoTro} suggest={rTT?.suggestStaff || []} onClose={() => setPanel('')} title="Nhân viên hỗ trợ kho HCM" label="Nhân viên hỗ trợ kho HCM"
+          note={'Người hỗ trợ giao hàng của kho HCM (vd nhân viên kho giao hộ). Đơn của họ được tính, gộp vào 1 dòng "NV hỗ trợ giao" ở bảng chi tiết nhân viên. Người không có trong danh sách này và danh sách Nhân viên giao hàng (văn phòng khác) bị loại hẳn.'}
+          onSave={l => { setHoTro(l); opsStore.setItem(HOTRO_KEY, JSON.stringify(l)); setPanel(''); setMsg(`Đã lưu ${l.length} nhân viên hỗ trợ kho HCM.`) }} />}
 
         {/* Tuần báo cáo — dùng chung 2 luồng */}
         <div className="rounded-xl border border-blue-200 bg-white p-3 flex flex-col gap-2" aria-label="Tuần báo cáo">
@@ -384,8 +391,15 @@ export default function BaoCaoTuanDemoTab() {
                 {n.webSpx > 0 && <span className={chip}>{fmt(n.webSpx)} đơn website giao qua SPX — tính ở luồng Đơn SO</span>}
                 {n.khac > 0 && <span className={chip}>{fmt(n.khac)} kiện không phải Đơn TMĐT / Đơn Website — không tính</span>}
                 {n.huy > 0 && <span className={chip}>{fmt(n.huy)} đơn đối tác đã huỷ — không tính</span>}
+                {n.ngoaiDs?.length > 0 && <button type="button" onClick={() => setShowNgoai(v => !v)} className={chip}>Đã loại <b>{fmt(n.ngoaiDs.reduce((t, x) => t + x.n, 0))}</b> đơn giao trực tiếp của {n.ngoaiDs.length} người ngoài danh sách (văn phòng khác) — {showNgoai ? 'ẩn' : 'bấm xem'}</button>}
                 {n.ptGuess > 0 && <span className={chip}>{fmt(n.ptGuess)} đơn trống phương tiện, người giao chưa có trong danh sách — lấy phương tiện người đó hay dùng</span>}
                 {n.ngoaiTuan > 0 && <span className={chip}>{fmt(n.ngoaiTuan)} đơn ngoài tuần báo cáo — vẫn tính trong tổng, không vẽ trên biểu đồ</span>}
+              </div>
+            )}
+            {showNgoai && n?.ngoaiDs?.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 text-xs rounded-lg border border-gray-200 p-2">
+                <span className="text-gray-500">Người giao bị loại (thêm vào Nhân viên giao hàng hoặc NV hỗ trợ kho HCM nếu là người kho HCM):</span>
+                {n.ngoaiDs.map(x => <span key={x.ten} className={chip}>{x.ten} · {fmt(x.n)} đơn</span>)}
               </div>
             )}
             {showMismatch && n?.mismatch.length > 0 && (
@@ -432,6 +446,7 @@ export default function BaoCaoTuanDemoTab() {
                   <li><b>Chỉ tính đơn kho HCM (giống bản cũ)</b>: ghép mã kiện với Bảng check kiện hàng lấy Bốc hàng / Đóng hàng, so với Nhân sự kho HCM — cả 2 là người kho HCM → tính; cả 2 không phải → loại (văn phòng / kho khác); lệch 1 trong 2 → cảnh báo, không tính.</li>
                   <li><b>Mỗi mã kiện = 1 đơn</b> (kiện lặp lấy lần check cuối). Giao trực tiếp: Đã giao = Đã báo cáo + Hoàn thành · Đang giao = Đang thực hiện · Chưa giao = Mới tạo · Thất bại = Không gặp + khách từ chối nhận + không thu được tiền vì không gặp khách.</li>
                   <li><b>Nhóm giao</b>: Ô tô / Xe máy theo cột Phương tiện (trống thì lấy phương tiện mặc định trong danh sách nhân viên giao hàng); Chành xe theo Đối tác vận chuyển; ViettelPost tách Kho C / Kho DTP theo file vận đơn khớp mã. Đơn khách website giao qua SPX tính ở luồng Đơn SO. <b>Đơn DTP</b> = Người tạo kiện adminIT (như bản cũ), còn lại là Đơn C.</li>
+                  <li><b>Người giao trực tiếp</b>: chỉ tính đơn của người có trong <b>Nhân viên giao hàng</b> (mỗi người 1 dòng) hoặc <b>NV hỗ trợ kho HCM</b> (gộp dòng NV hỗ trợ giao); người ngoài 2 danh sách là văn phòng khác — loại hẳn. Chưa nhập 2 danh sách thì chưa lọc.</li>
                   <li><b>Thu hộ</b> = cộng Thu hộ các đơn giao trực tiếp (ô tô, xe máy) đã giao. <b>Tuyến</b> = cột Tỉnh/Thành phố, dưới {MIN_TUYEN} đơn gộp "Tỉnh khác". <b>Đơn theo ngày</b> = cột Hạn chuyển, ngày cuối tuần làm mờ (○).</li>
                   <li><b>Vấn đề phát sinh</b>: tự gom đơn thất bại của giao trực tiếp + lý do giao không thành công của VTP, xếp nhóm theo từ khoá; mỗi đơn 1 dòng, nút ✎ Sửa để sửa khách hàng, vấn đề, nhóm, NV kinh doanh, tỉnh, trạng thái (app tự lưu theo mã kiện, ↺ Gốc trả về dữ liệu file; ảnh báo cáo không có nút Sửa).</li>
                 </ul>

@@ -111,5 +111,13 @@ describe('BaoCaoTuanDemoTab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Thêm' }))
     fireEvent.click(screen.getByRole('button', { name: 'Lưu danh sách' }))
     expect(JSON.parse(store.values.get('bctuan_giaohang_staff'))).toEqual([{ ten: 'Tài Xế A', sdt: '0900000101', pt: 'oto' }])
+
+    // khung Nhân viên hỗ trợ kho HCM lưu riêng
+    fireEvent.click(screen.getByRole('button', { name: /NV hỗ trợ kho HCM \(0\)/ }))
+    const dlg = screen.getByRole('dialog', { name: 'Nhân viên hỗ trợ kho HCM' })
+    fireEvent.click(within(dlg).getByRole('button', { name: '+ Thêm người' }))
+    fireEvent.change(within(dlg).getByLabelText('Tên'), { target: { value: 'Kho Một' } })
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Lưu danh sách' }))
+    expect(JSON.parse(store.values.get('bctuan_hotro_kho_hcm'))).toEqual([{ ten: 'Kho Một', sdt: '', pt: 'xemay' }])
   })
 })

@@ -100,7 +100,8 @@ describe('baoCaoTuanHcm — dựng báo cáo', () => {
   const files = { dsgh: parse(dsghAoa), dtt: parse(dttAoa), vtpC: parse(vtpC), vtpD: parse(vtpD), spx: parse(spx) }
   const rosterSet = parseStaffRoster(`${KHO}\n${KHO2}`)
   const staff = [{ ten: 'Shipper B', sdt: '0900000102', pt: 'oto' }, { ten: 'Shipper Nghỉ', sdt: '0900000199', pt: 'xemay' }]
-  const r = buildBaoCaoTuanHcm({ files, rosterSet, staff })
+  const hoTro = [{ ten: 'Tài Xế A', sdt: '0900000101', pt: 'oto' }, { ten: 'Kho Một', sdt: '0900000001', pt: 'xemay' }]
+  const r = buildBaoCaoTuanHcm({ files, rosterSet, staff, hoTro })
   const g = Object.fromEntries(r.groups.map(x => [x.key, x]))
 
   it('lọc kho HCM như bản cũ: loại đơn văn phòng, cảnh báo lệch kho, đơn huỷ không tính', () => {
@@ -130,13 +131,13 @@ describe('baoCaoTuanHcm — dựng báo cáo', () => {
     expect(r.byDay).toHaveLength(7)
     expect(r.byDay.find(d => d.ngay === '2026-12-01')).toMatchObject({ oto: 2, xemay: 2, dt: 4 })
     expect(r.tuyen.map(t => t.tuyen)).toEqual(['Tỉnh khác (4 tỉnh)'])
-    // có danh sách nhân viên giao hàng: người ngoài danh sách (Tài Xế A, nhân viên kho Kho Một) gộp dòng NV hỗ trợ giao
+    // người trong danh sách Nhân viên hỗ trợ kho HCM (Tài Xế A, Kho Một) gộp dòng NV hỗ trợ giao
     expect(r.nv.xemay.map(x => x.ten)).toEqual(['Shipper B', 'Shipper Nghỉ', 'NV hỗ trợ giao (1 người)'])
     expect(r.nv.xemay[1]).toMatchObject({ tong: 0, tiLe: null })
     expect(r.nv.xemay[2]).toMatchObject({ kho: true, tong: 1, people: ['Kho Một'] })
     expect(r.nv.oto.map(x => x.ten)).toEqual(['Shipper B', 'NV hỗ trợ giao (1 người)'])
     expect(r.nv.oto[1].people).toEqual(['Tài Xế A'])
-    expect(r.suggestStaff.map(s => s.ten)).toEqual(['Tài Xế A'])
+    expect(r.suggestStaff).toEqual([]) // không ai bị loại
   })
 
   it('vấn đề phát sinh: gom nhóm, khách website gộp riêng, giao bởi', () => {
@@ -155,13 +156,22 @@ describe('baoCaoTuanHcm — dựng báo cáo', () => {
   })
 
   it('luồng Đơn truyền thống: bỏ đơn website giao SPX, lọc Đơn C / Đơn DTP (Người tạo kiện adminIT)', () => {
-    const all = buildBaoCaoTuanHcm({ files, rosterSet, staff, boWebSpx: true })
+    const all = buildBaoCaoTuanHcm({ files, rosterSet, staff, hoTro, boWebSpx: true })
     expect(all.notes.webSpx).toBe(2) // K7, K8
     expect(all.all.tong).toBe(7)
     expect(all.notes.kenh).toEqual({ c: 6, dtp: 1 })
-    const dtp = buildBaoCaoTuanHcm({ files, rosterSet, staff, boWebSpx: true, kenh: 'dtp' })
+    const dtp = buildBaoCaoTuanHcm({ files, rosterSet, staff, hoTro, boWebSpx: true, kenh: 'dtp' })
     expect(dtp.all.tong).toBe(1)
     expect(dtp.groups.find(g => g.key === 'vtpD').tong).toBe(1)
+  })
+
+  it('người giao ngoài 2 danh sách (văn phòng khác) bị loại hẳn, gợi ý thêm vào danh sách', () => {
+    const r4 = buildBaoCaoTuanHcm({ files, rosterSet, staff })
+    expect(r4.notes.ngoaiDs.map(x => [x.ten, x.n])).toEqual([['Tài Xế A', 1], ['Kho Một', 1]])
+    expect(r4.all.tong).toBe(6)
+    expect(r4.nv.oto.map(x => x.ten)).toEqual(['Shipper B'])
+    expect(r4.nv.xemay.map(x => x.ten)).toEqual(['Shipper B', 'Shipper Nghỉ'])
+    expect(r4.suggestStaff.map(x => x.ten)).toEqual(['Kho Một', 'Tài Xế A'])
   })
 
   it('chưa nhập Nhân sự kho HCM → không lọc', () => {

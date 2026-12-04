@@ -270,7 +270,9 @@ export const cleanTinh = v => str(v).replace(/^(thành phố|tỉnh|tp\.?)\s+/i,
 // files: { dsgh, dtt, vtpC, vtpD, spx } (mỗi file: { rows }) · rosterSet: Set "Tên (SĐT)" Nhân sự kho HCM ·
 // staff: [{ ten, sdt, pt: 'oto' | 'xemay' }] Nhân viên giao hàng.
 // boWebSpx: bỏ đơn khách website giao qua SPX (đã tính ở luồng Đơn SO) · kenh: 'all' | 'c' | 'dtp' (Người tạo kiện adminIT = Đơn DTP, như bản cũ)
-export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = [], range = null, boWebSpx = false, kenh = 'all' }) {
+// staff: Nhân viên giao hàng · hoTro: Nhân viên hỗ trợ kho HCM. Có ít nhất 1 danh sách thì đơn giao trực tiếp chỉ tính khi người giao
+// thuộc 1 trong 2 danh sách (hỗ trợ gộp dòng "NV hỗ trợ giao"); người ngoài cả 2 danh sách (văn phòng khác) loại hẳn.
+export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = [], hoTro = [], range = null, boWebSpx = false, kenh = 'all' }) {
   const ds = files.dsgh?.rows || []
   // 1 mã kiện = 1 đơn, lấy dòng có thời gian nhận check muộn nhất
   const byKien = new Map()
@@ -287,10 +289,13 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
   const roster = rosterIndex(rosterSet)
 
   const staffList = staff.map(s => ({ ...s, key: phoneKey(s.sdt), name: fold(s.ten) }))
-  const findStaff = r => {
+  const hoTroList = hoTro.map(s => ({ ...s, key: phoneKey(s.sdt), name: fold(s.ten) }))
+  const useLists = staffList.length > 0 || hoTroList.length > 0
+  const findIn = (list, r) => {
     const keys = [phoneKey(r.sdt), phoneKey(String(r.id).replace(/_.*$/, ''))].filter(Boolean)
-    return staffList.find(s => (s.key && keys.includes(s.key)) || (s.name && s.name === fold(r.ng))) || null
+    return list.find(s => (s.key && keys.includes(s.key)) || (s.name && s.name === fold(r.ng))) || null
   }
+  const ngoaiDs = new Map()
   const isKho = (r, st) => {
     const n = fold(st?.ten || r.ng)
     return roster.names.has(n) || [phoneKey(r.sdt), phoneKey(String(r.id).replace(/_.*$/, '')), phoneKey(st?.sdt)].some(p => p && roster.phones.has(p))
@@ -353,20 +358,31 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
         o.chanh = /chanh|nha xe/.test(ng) || !dtRaw ? r.ng : dtRaw
         o.by = o.chanh
       } else {
-        const st = findStaff(r)
+        const st = findIn(staffList, r)
+        const ht = st ? null : findIn(hoTroList, r)
+        if (useLists && !st && !ht) {
+          // người giao không thuộc kho HCM (văn phòng khác): loại hẳn đơn
+          const k = fold(r.ng)
+          const x = ngoaiDs.get(k) || { ten: r.ng, sdt: r.sdt || '', n: 0, oto: 0, xemay: 0 }
+          x.n++
+          if (ptOf(r.pt)) x[ptOf(r.pt)]++
+          ngoaiDs.set(k, x)
+          continue
+        }
+        const ref = st || ht
         let pt = ptOf(r.pt)
-        if (!pt && st?.pt) { pt = st.pt; notes.ptStaff++ }
+        if (!pt && ref?.pt) { pt = ref.pt; notes.ptStaff++ }
         if (!pt) {
           const c = ptCount.get(ng)
           pt = c && c.oto > c.xemay ? 'oto' : 'xemay'
           notes.ptGuess++
         }
         o.group = pt
-        o.ten = st?.ten || r.ng
-        o.sdt = st?.sdt || r.sdt
-        // Có danh sách nhân viên giao hàng: ai ngoài danh sách gộp dòng "NV hỗ trợ giao"; chưa có danh sách: gộp nhân sự kho HCM
-        o.khoHcm = isKho(r, st)
-        o.kho = staffList.length ? !st : o.khoHcm
+        o.ten = ref?.ten || r.ng
+        o.sdt = ref?.sdt || r.sdt
+        // Có danh sách: người trong danh sách hỗ trợ gộp dòng "NV hỗ trợ giao"; chưa có danh sách nào: gộp nhân sự kho HCM như trước
+        o.khoHcm = isKho(r, ref)
+        o.kho = useLists ? Boolean(ht) : o.khoHcm
         o.by = `${pt === 'oto' ? 'Ô tô' : 'Xe máy'} · ${o.ten}`
       }
     }
@@ -503,7 +519,10 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
   return {
     all, groups: groupList, tuyen, best, worst, byDay, days, from, to, lastDay, capNhat,
     dangLast: byDay.find(d => d.ngay === lastDay)?.dang || 0,
-    nv, vanDe, notes, suggestStaff: [...sug.values()].sort((a, b) => a.ten.localeCompare(b.ten, 'vi')),
+    nv, vanDe, notes: { ...notes, ngoaiDs: [...ngoaiDs.values()].sort((a, b) => b.n - a.n) },
+    // gợi ý thêm vào danh sách: có danh sách thì là người bị loại (ngoài danh sách), chưa có thì là người giao trong file
+    suggestStaff: useLists ? [...ngoaiDs.values()].map(x => ({ ten: x.ten, sdt: x.sdt, pt: x.oto > x.xemay ? 'oto' : 'xemay' })).sort((a, b) => a.ten.localeCompare(b.ten, 'vi'))
+      : [...sug.values()].sort((a, b) => a.ten.localeCompare(b.ten, 'vi')),
   }
 }
 
