@@ -8,6 +8,7 @@
 // cả 2 không thuộc → loại hẳn (văn phòng / kho khác); lệch 1 trong 2 → cảnh báo, không tính.
 import { classifyRowWarehouse } from './warehouseStaffFilter'
 import { partnerType } from './partnerType'
+import { TMDT_SHOPS } from './unifiedTrialSplit'
 
 export const GROUPS = [
   { key: 'oto', label: 'Ô tô', kind: 'tt' },
@@ -16,13 +17,6 @@ export const GROUPS = [
   { key: 'vtpC', label: 'ViettelPost · Kho C', kind: 'dt' },
   { key: 'vtpD', label: 'ViettelPost · Kho DTP', kind: 'dt' },
   { key: 'spx', label: 'SPX', kind: 'dt' },
-]
-export const SLOTS = [
-  { key: 'dsgh', label: 'Danh sách giao hàng' },
-  { key: 'dtt', label: 'Đơn truyền thống' },
-  { key: 'vtpC', label: 'VTP Kho C' },
-  { key: 'vtpD', label: 'VTP Kho DTP' },
-  { key: 'spx', label: 'cod_SPX' },
 ]
 export const VAN_DE = [
   'Nhận hàng — Từ chối / Sai thông tin',
@@ -107,15 +101,21 @@ export function parseBctSheet(aoa) {
     }
     return { slot: 'dsgh', rows, info: '' }
   }
-  // Đơn truyền thống (Bảng check kiện hàng)
-  h = findRow(aoa, c => c.includes('Mã kiện hàng') && c.includes('Bốc hàng') && c.includes('Đóng hàng'))
+  // Danh sách kiện có Bốc hàng / Đóng hàng: "Bảng check kiện hàng" (Đơn truyền thống) hoặc "Báo cáo đóng gói" (Đơn SO).
+  // Hai file cùng dạng cột nên trả slot 'dtt' cho cả 2; ô tải lên (Đơn truyền thống hay Đơn SO) quyết định dùng vào đâu.
+  h = findRow(aoa, c => c.includes('Mã kiện hàng') && ((c.includes('Bốc hàng') && c.includes('Đóng hàng')) || c.includes('Đơn vị vận chuyển')))
   if (h >= 0) {
     const cols = colMap(aoa[h])
     const rows = []
     for (const r of aoa.slice(h + 1)) {
       const g = getter(r, cols)
       const kien = str(g('Mã kiện hàng'))
-      if (kien) rows.push({ kien, boc: str(g('Bốc hàng')), dong: str(g('Đóng hàng')), dt: str(g('Đối tác vận chuyển')), tao: str(g('Người tạo kiện')) })
+      if (!kien) continue
+      rows.push({
+        kien, boc: str(g('Bốc hàng')), dong: str(g('Đóng hàng')), dt: str(g('Đơn vị vận chuyển')) || str(g('Đối tác vận chuyển')), tao: str(g('Người tạo kiện')),
+        mvd: str(g('Mã vận đơn')), maKh: str(g('Mã khách hàng')), kh: str(g('Tên khách hàng')) || str(g('Khách hàng')),
+        ngay: day(g('Ngày tạo')) || day(g('Ngày tạo kiện')),
+      })
     }
     return { slot: 'dtt', rows, info: '' }
   }
@@ -146,13 +146,17 @@ export function parseBctSheet(aoa) {
       mvd: cols.get(en ? 'Tracking No.' : 'Mã vận đơn'),
       tt: cols.get(en ? 'Tracking Status' : 'Trạng thái hiện tại'),
       lyDo: cols.get(en ? 'Delivery failed Reason' : 'Giao hàng không thành công Lý do'),
+      tinh: cols.get(en ? 'Receiver Province' : 'Tỉnh, thành'),
+      nn: cols.get(en ? 'Receiver Name' : 'Tên người nhận'),
+      tao: cols.get(en ? 'Create Time' : 'Thời gian tạo đơn'),
     }
+    const at = (r, k) => (ci[k] == null ? '' : str(r[ci[k]]))
     const rows = []
     for (const r of aoa.slice(h + 1)) {
       const mvd = str(r[ci.mvd])
       if (!mvd || !/^SPX/i.test(mvd)) continue // bỏ dòng tiêu đề tiếng Việt
       const lyDo = ci.lyDo == null ? '' : str(r[ci.lyDo])
-      rows.push({ mvd, tt: str(r[ci.tt]), lyDo: lyDo === '-' ? '' : lyDo })
+      rows.push({ mvd, tt: str(r[ci.tt]), lyDo: lyDo === '-' ? '' : lyDo, tinh: at(r, 'tinh'), nn: at(r, 'nn'), ngay: day(at(r, 'tao')) })
     }
     return { slot: 'spx', rows, info: '' }
   }
@@ -265,7 +269,8 @@ export const cleanTinh = v => str(v).replace(/^(thành phố|tỉnh|tp\.?)\s+/i,
 
 // files: { dsgh, dtt, vtpC, vtpD, spx } (mỗi file: { rows }) · rosterSet: Set "Tên (SĐT)" Nhân sự kho HCM ·
 // staff: [{ ten, sdt, pt: 'oto' | 'xemay' }] Nhân viên giao hàng.
-export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = [], range = null }) {
+// boWebSpx: bỏ đơn khách website giao qua SPX (đã tính ở luồng Đơn SO) · kenh: 'all' | 'c' | 'dtp' (Người tạo kiện adminIT = Đơn DTP, như bản cũ)
+export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = [], range = null, boWebSpx = false, kenh = 'all' }) {
   const ds = files.dsgh?.rows || []
   // 1 mã kiện = 1 đơn, lấy dòng có thời gian nhận check muộn nhất
   const byKien = new Map()
@@ -301,7 +306,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
     ptCount.set(k, c)
   }
 
-  const notes = { other: 0, mismatch: [], notInDtt: 0, vtpMiss: 0, spxMiss: 0, huy: 0, ptStaff: 0, ptGuess: 0, rosterEmpty: !useRoster, dsghRows: ds.length }
+  const notes = { other: 0, mismatch: [], notInDtt: 0, vtpMiss: 0, spxMiss: 0, huy: 0, ptStaff: 0, ptGuess: 0, rosterEmpty: !useRoster, dsghRows: ds.length, webSpx: 0, kenh: { c: 0, dtp: 0 } }
   const orders = []
   for (const r of byKien.values()) {
     const d = dtt.get(r.kien)
@@ -365,8 +370,12 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
         o.by = `${pt === 'oto' ? 'Ô tô' : 'Xe máy'} · ${o.ten}`
       }
     }
-    if (o.st === 'huy') { notes.huy++; continue }
     o.web = fold(r.kh).includes('khach hang website')
+    if (boWebSpx && o.web && o.group === 'spx') { notes.webSpx++; continue }
+    if (o.st === 'huy') { notes.huy++; continue }
+    o.kenh = fold(d?.tao) === 'adminit' || (!d?.tao && o.group === 'vtpD') ? 'dtp' : 'c'
+    notes.kenh[o.kenh]++
+    if (kenh !== 'all' && o.kenh !== kenh) continue
     orders.push(o)
   }
 
@@ -495,5 +504,101 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
     all, groups: groupList, tuyen, best, worst, byDay, days, from, to, lastDay, capNhat,
     dangLast: byDay.find(d => d.ngay === lastDay)?.dang || 0,
     nv, vanDe, notes, suggestStaff: [...sug.values()].sort((a, b) => a.ten.localeCompare(b.ten, 'vi')),
+  }
+}
+
+// ---------- Luồng Đơn SO ----------
+// files.so: "Báo cáo đóng gói" (Đơn vị vận chuyển: Đơn TMĐT / Đơn Website CPC1HN Shop, giống tab cũ) · files.spx: cod_SPX.
+// Sàn TMĐT chỉ đếm theo shop (Mã khách hàng); đơn website lấy trạng thái, lý do, tỉnh từ cod_SPX (ghép Mã vận đơn).
+export function buildBaoCaoSo({ files = {}, rosterSet = new Set(), range = null }) {
+  const useRoster = rosterSet && rosterSet.size > 0
+  const spx = new Map((files.spx?.rows || []).map(r => [r.mvd, r]))
+  const byKien = new Map()
+  for (const r of files.so?.rows || []) if (!byKien.has(r.kien)) byKien.set(r.kien, r)
+  const notes = { other: 0, mismatch: [], khac: 0, spxMiss: 0, huy: 0, rosterEmpty: !useRoster, ngoaiTuan: 0 }
+  const shopMap = new Map(TMDT_SHOPS.map(x => [x.code, { ...x, tong: 0 }]))
+  const shopKhac = { code: '', label: 'Shop khác', tong: 0 }
+  const web = []
+  let tmdt = 0
+  for (const r of byKien.values()) {
+    if (useRoster) {
+      const cls = classifyRowWarehouse({ 'Bốc hàng': r.boc, 'Đóng hàng': r.dong }, rosterSet)
+      if (cls === 'other') { notes.other++; continue }
+      if (cls === 'mismatch') { notes.mismatch.push({ kien: r.kien, kh: r.kh, boc: r.boc, dong: r.dong }); continue }
+    }
+    const dv = fold(r.dt)
+    if (dv.includes('tmdt')) {
+      tmdt++
+      ;(shopMap.get(str(r.maKh)) || shopKhac).tong++
+      continue
+    }
+    if (!dv.includes('website')) { notes.khac++; continue }
+    const hit = spx.get(r.mvd)
+    const st = hit ? statusSpx(hit.tt) || 'dang' : 'dang'
+    if (st === 'huy') { notes.huy++; continue }
+    if (!hit) notes.spxMiss++
+    web.push({
+      kien: r.kien, ngay: r.ngay || hit?.ngay || '', st, kh: 'Khách hàng website', nn: hit?.nn || r.kh, tinh: cleanTinh(hit?.tinh),
+      reason: hit ? (hit.lyDo || `${hit.tt} — SPX không ghi lý do`) : '', lyDoTrong: hit ? !hit.lyDo : false, ttGoc: hit?.tt || '', miss: !hit,
+    })
+  }
+  const w = blank()
+  for (const o of web) add(w, o.st)
+  w.tiLe = w.tong ? w.da / w.tong : 0
+  const shops = [...shopMap.values(), ...(shopKhac.tong ? [shopKhac] : [])]
+  const tong = tmdt + web.length
+  // Tuyến (đơn website)
+  const tm = new Map()
+  for (const o of web) {
+    const t = tm.get(o.tinh) || { tuyen: o.tinh, ...blank() }
+    add(t, o.st)
+    tm.set(o.tinh, t)
+  }
+  const tAll = [...tm.values()].sort((a, b) => b.tong - a.tong)
+  const big = tAll.filter(t => t.tong >= MIN_TUYEN && t.tuyen !== 'Không rõ')
+  const small = tAll.filter(t => !big.includes(t))
+  const tuyen = big.map(t => ({ ...t, tiLe: t.da / t.tong }))
+  if (small.length) {
+    const k = { tuyen: `Tỉnh khác (${small.length} tỉnh)`, khac: small.map(t => t.tuyen), ...blank() }
+    for (const t of small) for (const f of ['tong', 'da', 'dang', 'chua', 'tb']) k[f] += t[f]
+    tuyen.push({ ...k, tiLe: k.tong ? k.da / k.tong : 0 })
+  }
+  const ranked = tuyen.filter(t => !t.khac)
+  const best = ranked.length > 1 ? ranked.reduce((a, b) => (b.tiLe > a.tiLe ? b : a)).tuyen : ''
+  const worst = ranked.length > 1 ? ranked.reduce((a, b) => (b.tiLe < a.tiLe ? b : a)).tuyen : ''
+  // Ngày (ngày tạo đơn website)
+  const dayMap = new Map()
+  for (const o of web) {
+    if (!o.ngay) continue
+    const d = dayMap.get(o.ngay) || { ngay: o.ngay, web: 0, da: 0 }
+    d.web++
+    if (o.st === 'da') d.da++
+    dayMap.set(o.ngay, d)
+  }
+  const allDays = [...dayMap.values()].sort((a, b) => a.ngay.localeCompare(b.ngay))
+  const lastAll = allDays[allDays.length - 1]?.ngay || ''
+  const from = range?.from || (lastAll ? addDays(lastAll, -6) : '')
+  const to = range?.to || lastAll
+  const byDay = []
+  for (let dd = from; dd && to && dd <= to && byDay.length < 31; dd = addDays(dd, 1)) byDay.push(dayMap.get(dd) || { ngay: dd, web: 0, da: 0 })
+  notes.ngoaiTuan = allDays.filter(x => x.ngay < from || x.ngay > to).reduce((n, x) => n + x.web, 0)
+  // Vấn đề: đơn website thất bại, gom nhóm theo lý do SPX (website gộp 1 dòng / nhóm như luồng Đơn truyền thống)
+  const vdMap = new Map()
+  for (const o of web.filter(x => x.st === 'tb')) {
+    const nhom = o.lyDoTrong ? VAN_DE[5] : vanDeNhom(o.reason)
+    const g = vdMap.get(nhom) || { nhom, rows: [], web: [] }
+    g.web.push({ kien: o.kien, ngay: o.ngay, kh: o.kh, nn: o.nn, vanDe: o.reason, src: 'spx', by: 'SPX', tinh: o.tinh, ttGoc: o.ttGoc })
+    vdMap.set(nhom, g)
+  }
+  const vanDe = VAN_DE_SHOW.filter(n => vdMap.has(n)).map(n => {
+    const g = vdMap.get(n)
+    const cnt = new Map()
+    for (const x of g.web) cnt.set(x.vanDe, (cnt.get(x.vanDe) || 0) + 1)
+    const webVanDe = [...cnt.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k).slice(0, 2).join(' · ')
+    return { ...g, tong: g.web.length, kh: 0, webVanDe, webSrc: ['spx'] }
+  })
+  return {
+    tong, tmdt, shops, web: w, webTinh: new Set(web.map(o => o.tinh)).size, tuyen, best, worst, byDay, from, to,
+    lastDay: byDay[byDay.length - 1]?.ngay || '', vanDe, notes,
   }
 }

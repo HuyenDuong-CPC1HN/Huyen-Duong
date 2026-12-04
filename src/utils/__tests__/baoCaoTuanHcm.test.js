@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildBaoCaoTuanHcm, parseBctSheet, parseStaffPaste, periodOf, stamp, statusDirect, statusSpx, statusVtp, vanDeNhom } from '../baoCaoTuanHcm'
+import { buildBaoCaoSo, buildBaoCaoTuanHcm, parseBctSheet, parseStaffPaste, periodOf, stamp, statusDirect, statusSpx, statusVtp, vanDeNhom } from '../baoCaoTuanHcm'
 import { parseStaffRoster } from '../warehouseStaffFilter'
 
 // Toàn bộ số liệu dưới đây là giả lập.
@@ -38,9 +38,9 @@ const vtpC = [['TỔNG CÔNG TY BƯU CHÍNH'], ['Từ ngày 28/11/2026 đến ng
   [1, '111', 'X1', 'CÔNG TY CPC1 - CN HCM', 'Chờ phát lại', 'Không liên hệ được người nhận', 'cn'],
   [2, '999', 'X2', 'CÔNG TY CPC1 - VP.KHÁC', 'Giao thành công', '', 'vp']]
 const vtpD = [VTP_H, [1, '333', 'D1', 'CÔNG TY CỔ PHẦN UPHARMA - HCM', 'Đang vận chuyển', '', 'up']]
-const spx = [['Report Download Time'], ['Thời gian tải xuống'], ['Tracking No.', 'Tracking Status', 'COD Amount', 'Delivery failed Reason'],
-  ['Mã vận đơn', 'Trạng thái hiện tại', 'Số tiền COD', 'Giao hàng không thành công Lý do'],
-  ['SPXVN001', 'Chờ giao lại', 100, 'Người nhận hẹn lại ngày giao'], ['SPXVN002', 'Đã hủy', 0, '-']]
+const spx = [['Report Download Time'], ['Thời gian tải xuống'], ['Tracking No.', 'Create Time', 'Tracking Status', 'Receiver Name', 'Receiver Province', 'COD Amount', 'Delivery failed Reason'],
+  ['Mã vận đơn', 'Thời gian tạo đơn', 'Trạng thái hiện tại', 'Tên người nhận', 'Tỉnh, thành', 'Số tiền COD', 'Giao hàng không thành công Lý do'],
+  ['SPXVN001', '2026-12-01 09:00', 'Chờ giao lại', 'Khách Web 1', 'Tỉnh Đồng Nai', 100, 'Người nhận hẹn lại ngày giao'], ['SPXVN002', '2026-12-01 10:00', 'Đã hủy', 'Khách Web 2', 'Thành phố Hồ Chí Minh', 0, '-']]
 
 const parse = aoa => parseBctSheet(aoa)
 
@@ -54,7 +54,7 @@ describe('baoCaoTuanHcm — đọc file', () => {
     expect(parse(vtpD).slot).toBe('vtpD')
     const s = parse(spx)
     expect(s.slot).toBe('spx')
-    expect(s.rows).toEqual([{ mvd: 'SPXVN001', tt: 'Chờ giao lại', lyDo: 'Người nhận hẹn lại ngày giao' }, { mvd: 'SPXVN002', tt: 'Đã hủy', lyDo: '' }])
+    expect(s.rows).toMatchObject([{ mvd: 'SPXVN001', tt: 'Chờ giao lại', lyDo: 'Người nhận hẹn lại ngày giao', tinh: 'Tỉnh Đồng Nai', nn: 'Khách Web 1' }, { mvd: 'SPXVN002', tt: 'Đã hủy', lyDo: '' }])
     expect(parse([['abc']])).toBeNull()
   })
 
@@ -154,9 +154,52 @@ describe('baoCaoTuanHcm — dựng báo cáo', () => {
     expect(r3.nv.oto.map(x => x.ten)).toEqual(['Tài Xế A']) // K3 trống phương tiện → lấy xe máy Shipper B hay dùng
   })
 
+  it('luồng Đơn truyền thống: bỏ đơn website giao SPX, lọc Đơn C / Đơn DTP (Người tạo kiện adminIT)', () => {
+    const all = buildBaoCaoTuanHcm({ files, rosterSet, staff, boWebSpx: true })
+    expect(all.notes.webSpx).toBe(2) // K7, K8
+    expect(all.all.tong).toBe(7)
+    expect(all.notes.kenh).toEqual({ c: 6, dtp: 1 })
+    const dtp = buildBaoCaoTuanHcm({ files, rosterSet, staff, boWebSpx: true, kenh: 'dtp' })
+    expect(dtp.all.tong).toBe(1)
+    expect(dtp.groups.find(g => g.key === 'vtpD').tong).toBe(1)
+  })
+
   it('chưa nhập Nhân sự kho HCM → không lọc', () => {
     const r2 = buildBaoCaoTuanHcm({ files, rosterSet: new Set(), staff: [] })
     expect(r2.notes.rosterEmpty).toBe(true)
     expect(r2.all.tong).toBe(10)
+  })
+})
+
+describe('baoCaoTuanHcm — luồng Đơn SO', () => {
+  const SO_H = ['Mã kiện hàng', 'Mã vận đơn', 'Đơn vị vận chuyển', 'Mã khách hàng', 'Tên khách hàng', 'Ngày tạo', 'Bốc hàng', 'Đóng hàng']
+  const so = (kien, mvd, dv, maKh, boc = KHO, dong = KHO2) => [kien, mvd, dv, maKh, 'Khách hàng website', '01/12/2026', boc, dong]
+  const soAoa = [SO_H,
+    so('S1', '', 'Đơn TMĐT', 'L00702'), so('S2', '', 'Đơn TMĐT', 'L00671'), so('S3', '', 'Đơn TMĐT', 'L09999'),
+    so('S4', 'SPXVN001', 'Đơn Website CPC1HN Shop', 'L00670'), so('S5', 'SPXVN003', 'Đơn Website CPC1HN Shop', 'L00670'),
+    so('S6', 'SPXVN002', 'Đơn Website CPC1HN Shop', 'L00670'), so('S7', '', 'Đơn TMĐT', 'L00702', VP, VP), so('S8', '', 'Chuyển kho', 'X1'),
+  ]
+  const files = { so: parse(soAoa), spx: parse(spx) }
+  const r = buildBaoCaoSo({ files, rosterSet: parseStaffRoster(`${KHO}\n${KHO2}`) })
+
+  it('file Báo cáo đóng gói cùng dạng Bảng check kiện hàng', () => {
+    expect(files.so.slot).toBe('dtt')
+    expect(files.so.rows[3]).toMatchObject({ kien: 'S4', mvd: 'SPXVN001', dt: 'Đơn Website CPC1HN Shop', ngay: '2026-12-01' })
+  })
+
+  it('sàn TMĐT đếm theo shop, website lấy trạng thái SPX, lọc kho HCM', () => {
+    expect(r.tmdt).toBe(3)
+    expect(r.shops.map(s => [s.label, s.tong])).toEqual([['Zentokid Vietnam Shopee', 1], ['Zentokid Vietnam', 1], ['Dược Phẩm CPC1HN', 0], ['DTP Sức Khỏe', 0], ['Shop khác', 1]])
+    expect(r.web).toMatchObject({ tong: 2, tb: 1, dang: 1 })
+    expect(r.tong).toBe(5)
+    expect(r.notes).toMatchObject({ other: 1, khac: 1, huy: 1, spxMiss: 1 })
+  })
+
+  it('tuyến theo tỉnh người nhận SPX, vấn đề gom nhóm', () => {
+    expect(r.tuyen.map(t => t.tuyen)).toEqual(['Tỉnh khác (2 tỉnh)'])
+    expect(r.byDay.find(d => d.ngay === '2026-12-01')).toMatchObject({ web: 2 })
+    expect(r.vanDe).toHaveLength(1)
+    expect(r.vanDe[0]).toMatchObject({ nhom: 'Thời gian nhận hàng', tong: 1 })
+    expect(r.vanDe[0].web[0]).toMatchObject({ nn: 'Khách Web 1', tinh: 'Đồng Nai', src: 'spx' })
   })
 })

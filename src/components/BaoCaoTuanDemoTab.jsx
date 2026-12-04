@@ -1,204 +1,84 @@
 import { useMemo, useRef, useState } from 'react'
 import * as XLSX from 'xlsx'
 import { toPng } from 'html-to-image'
-import { Download, FileUp, Pencil, Truck, Users, X } from 'lucide-react'
+import { Download, Pencil, Save, Plus, Trash2, Truck, Upload, Users, X } from 'lucide-react'
 import { opsStore } from '../data/workspace'
 import { parseStaffRoster } from '../utils/warehouseStaffFilter'
-import { GROUPS, MIN_TUYEN, SLOTS, buildBaoCaoTuanHcm, parseBctSheet, parseStaffPaste } from '../utils/baoCaoTuanHcm'
+import { MIN_TUYEN, buildBaoCaoSo, buildBaoCaoTuanHcm, parseBctSheet, parseStaffPaste } from '../utils/baoCaoTuanHcm'
+import { ReportSO, ReportTT } from './BaoCaoTuanReports'
 
 // Báo cáo giao ban tuần — mẫu mới (Demo), kho HCM. Chạy song song, không đụng các tab báo cáo cũ.
-// Tải 5 file (Danh sách giao hàng, Đơn truyền thống, VTP Kho C, VTP Kho DTP, cod_SPX) → dựng báo cáo đúng bố cục mẫu
-// (tổng quan, đơn theo nhóm giao hàng, theo tuyến + theo ngày + chi tiết nhân viên, các vấn đề phát sinh) → tải ảnh để gửi.
+// 2 luồng đơn tách riêng như bản cũ: Đơn truyền thống (4 file) và Đơn SO (2 file); mỗi file 1 ô đánh số.
+// Mỗi tuần: tải file → xem báo cáo → Lưu tuần này; tuần sau bấm Bắt đầu tuần mới; xem lại tuần cũ theo Năm › Tháng › Tuần.
 const FILE_KEY = slot => `bctuan_hcm_f_${slot}`
 const ROSTER_KEY = 'unified_trial_hcm_staff_roster' // dùng chung với tab Chi tiết giao hàng theo kênh (bản cũ)
 const STAFF_KEY = 'bctuan_giaohang_staff'
 const NVKD_KEY = 'bctuan_nvkd'
+const WEEKS_KEY = 'bctuan_hcm_weeks'
 const TITLE_KEY = 'bctuan_hcm_title'
 const RANGE_KEY = 'bctuan_hcm_range'
 
+const FLOWS = [{ key: 'tt', label: 'Đơn truyền thống' }, { key: 'so', label: 'Đơn SO' }]
+const SLOT = {
+  dsgh: { flow: 'tt', n: 1, req: true, label: 'Danh sách giao hàng', src: 'Hệ thống Logistics › Danh sách giao hàng', use: 'Trạng thái giao, người giao, phương tiện, tỉnh, thu hộ', empty: 'chưa dựng được báo cáo' },
+  dtt: { flow: 'tt', n: 2, label: 'Bảng check kiện hàng', src: 'Đơn truyền thống › Bảng check kiện hàng', use: 'Bốc / Đóng hàng để lọc kho HCM · tách Đơn C / Đơn DTP · đối tác (chành xe)', empty: 'chưa lọc được kho HCM, chưa tách Đơn C / Đơn DTP' },
+  vtpC: { flow: 'tt', n: 3, label: 'ViettelPost — Kho C', src: 'VTP › Danh sách vận đơn đầy đủ (CPC1 – CN HCM)', use: 'Trạng thái, lý do giao không thành công của đơn VTP Kho C', empty: 'đơn VTP Kho C tạm tính đang giao' },
+  vtpD: { flow: 'tt', n: 4, label: 'ViettelPost — Kho DTP', src: 'VTP › Danh sách vận đơn đầy đủ (Upharma – HCM)', use: 'Trạng thái, lý do giao không thành công của đơn VTP Kho DTP', empty: 'đơn VTP Kho DTP tạm tính đang giao' },
+  so: { flow: 'so', n: 1, req: true, label: 'Báo cáo đóng gói (Đơn SO)', src: 'Báo cáo đóng gói các kiện hàng — Đơn TMĐT / Đơn Website', use: 'Lọc kho HCM · đếm đơn sàn theo 4 shop · danh sách đơn website', empty: 'chưa dựng được báo cáo' },
+  spx: { flow: 'so', n: 2, label: 'cod_SPX', src: 'SPX › Xuất danh sách vận đơn', use: 'Trạng thái, lý do giao không thành công, tỉnh nhận của đơn website', empty: 'đơn website tạm tính đang giao' },
+}
+const SLOT_KEYS = Object.keys(SLOT)
+// Loại file app nhận ra (parseBctSheet) → ô nhận được. Bảng check kiện hàng và Báo cáo đóng gói cùng dạng cột.
+const ACCEPT = { dsgh: 'dsgh', dtt: 'dtt', vtpC: 'vtpC', vtpD: 'vtpD', so: 'dtt', spx: 'spx' }
+const KIND_LABEL = { dsgh: 'Danh sách giao hàng', dtt: 'Bảng check kiện hàng / Báo cáo đóng gói', vtpC: 'VTP Kho C (người gửi CPC1)', vtpD: 'VTP Kho DTP (người gửi Upharma)', spx: 'cod_SPX' }
+const KENH = [{ key: 'all', label: 'Tất cả' }, { key: 'c', label: 'Đơn C' }, { key: 'dtp', label: 'Đơn DTP' }]
+
 const readJson = (k, f) => { try { const raw = opsStore.getItem(k); return raw ? JSON.parse(raw) ?? f : f } catch { return f } }
 const fmt = n => Number(n || 0).toLocaleString('vi-VN')
-const pct = v => (v == null ? '—' : `${(v * 100).toLocaleString('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`)
 const dm = iso => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '')
-const dmy = iso => (iso ? `${dm(iso)}/${iso.slice(0, 4)}` : '')
-const ty = n => (n >= 1e9 ? `${(n / 1e9).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} tỷ` : n >= 1e6 ? `${(n / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 0 })} tr` : fmt(n))
-const COLOR = { oto: '#1d4ed8', xemay: '#16a34a', chanh: '#64748b', vtpC: '#dc2626', vtpD: '#2563eb', spx: '#f97316', dt: '#a855f7' }
-const VD_CLS = {
-  'Liên hệ KH / Định vị': 'bg-amber-100 text-amber-900',
-  'Thời gian nhận hàng': 'bg-green-100 text-green-900',
-  'Nhận hàng — Từ chối / Sai thông tin': 'bg-violet-100 text-violet-900',
-  'Thanh toán': 'bg-pink-100 text-pink-900',
-  'Hàng hoá — Thất lạc / Hoàn': 'bg-sky-100 text-sky-900',
-}
-const SRC = { tt: ['bg-blue-100 text-blue-700', 'Trực tiếp'], chanh: ['bg-slate-200 text-slate-700', 'Chành xe'], vtp: ['bg-red-100 text-red-700', 'VTP'], spx: ['bg-orange-100 text-orange-700', 'SPX'] }
-const tinhText = list => (list.length === 1 ? list[0] : `${list.length} tỉnh`)
+const hm = iso => (iso ? new Date(iso).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : '')
+const chip = 'rounded-lg border border-gray-200 bg-white px-2 py-1'
+const chipW = 'rounded-lg border border-amber-300 bg-amber-50 text-amber-800 px-2 py-1'
+const selCls = 'border border-gray-200 rounded-md px-2 py-1 text-xs bg-white'
 
-function SectionHead({ n, title }) {
-  return <h2 className="m-0 flex items-center gap-2.5 text-[15px] font-extrabold uppercase tracking-wide text-slate-800"><span className="w-6 h-6 rounded-full bg-[#111827] text-white text-xs flex items-center justify-center">{n}</span>{title}</h2>
+async function readFile(file) {
+  const wb = XLSX.read(await file.arrayBuffer())
+  for (const name of wb.SheetNames) {
+    const parsed = parseBctSheet(XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '', raw: true }))
+    if (parsed) return parsed
+  }
+  return null
 }
 
-function GroupCard({ g }) {
-  const sub = g.key === 'oto' || g.key === 'xemay' ? `${g.ten} NV · ${tinhText(g.tinh)}`
-    : g.key === 'chanh' ? `${g.chanh} chành · ${tinhText(g.tinh)}`
-      : g.key === 'spx' && g.tong && g.web === g.tong ? 'đơn website' : tinhText(g.tinh)
+function FileSlot({ k, file, err, onPick, onClear, onMove }) {
+  const m = SLOT[k]
+  const [drag, setDrag] = useState(false)
+  const cls = err ? 'border-solid border-red-300 bg-white' : file ? 'border-solid border-green-300 bg-emerald-50/60' : m.req ? 'border-dashed border-amber-300 bg-amber-50' : 'border-dashed border-gray-300 bg-gray-50'
+  const target = err?.target ? SLOT[err.target] : null
   return (
-    <div className="rounded-xl border border-slate-200 p-3.5 flex flex-col gap-1.5 min-w-0" data-testid={`card-${g.key}`}>
-      <div className="flex items-center justify-between gap-2"><b className="text-sm">{g.label}</b><span className="text-[11px] text-slate-400 truncate">{g.tong ? sub : ''}</span></div>
-      <div className="text-[32px] font-extrabold leading-none tabular-nums">{fmt(g.tong)}</div>
-      <div className="text-xs"><span className="text-emerald-600">{fmt(g.da)} đã giao</span> · <span className="text-orange-500">{fmt(g.dang)} đang</span>{g.chua ? <> · <span className="text-slate-500">{fmt(g.chua)} chưa giao</span></> : null} · <span className="text-red-500">{fmt(g.tb)} thất bại</span></div>
-      <div className="h-2 rounded-full bg-slate-100 overflow-hidden"><div className="h-full rounded-full" style={{ width: `${g.tiLe * 100}%`, background: COLOR[g.key] }} /></div>
-      <b className="text-sm">Tỉ lệ: {pct(g.tiLe)}</b>
-      {g.miss > 0 && <div className="text-[11.5px] text-amber-800 bg-amber-50 rounded-md px-2 py-0.5">{fmt(g.miss)} vận đơn chưa có trong file {g.key === 'spx' ? 'cod_SPX' : 'VTP'} — tạm tính đang giao</div>}
-    </div>
-  )
-}
-
-function DayChart({ byDay, lastDay }) {
-  const max = Math.max(1, ...byDay.flatMap(d => [d.oto, d.xemay, d.dt]))
-  const W = 62, H = 115
-  return (
-    <div className="flex flex-col gap-2 min-w-0">
-      <div className="flex flex-wrap items-center gap-3 text-xs font-extrabold text-slate-800">ĐƠN THEO NGÀY
-        {[['oto', 'Ô TÔ'], ['xemay', 'XE MÁY'], ['dt', 'ĐỐI TÁC']].map(([k, l]) => <span key={k} className="flex items-center gap-1 text-[11px]" style={{ color: COLOR[k] }}><i className="w-2.5 h-2.5 rounded-sm inline-block" style={{ background: COLOR[k] }} />{l}</span>)}
+    <div data-testid={`slot-${k}`} className={`rounded-xl border-[1.5px] p-3 flex flex-col gap-1 min-w-0 ${cls} ${drag ? 'ring-2 ring-[#1e3a5f]' : ''}`}
+      onDragOver={e => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)}
+      onDrop={e => { e.preventDefault(); setDrag(false); const f = e.dataTransfer?.files?.[0]; if (f) onPick(f) }}>
+      <div className="flex items-center gap-2 font-extrabold text-[13.5px]"><span className="w-[22px] h-[22px] rounded-full bg-[#1e3a5f] text-white text-xs flex items-center justify-center shrink-0">{m.n}</span><span className="leading-tight">{m.label}</span>{m.req && <span className="shrink-0 text-[10.5px] font-bold text-red-700 bg-red-100 rounded px-1 whitespace-nowrap">bắt buộc</span>}</div>
+      <div className="text-[11.5px] text-gray-500">{m.src}</div>
+      <div className="text-xs text-gray-700">{m.use}</div>
+      {err ? <div className="text-xs font-semibold text-red-600">✕ {err.msg}</div>
+        : file ? <div className="text-xs font-semibold text-emerald-700 break-all">✓ {file.name} · {fmt(file.rows.length)} dòng · {hm(file.at)}</div>
+          : <div className="text-xs font-semibold text-amber-700">⚠ Chưa có file — {m.empty}</div>}
+      <div className="flex flex-wrap gap-1.5 mt-0.5">
+        {err ? (
+          <>
+            {target && <button type="button" className="sheet-tab-action is-primary" onClick={onMove}>Chuyển sang ô {target.n} ({FLOWS.find(f => f.key === target.flow).label})</button>}
+            <button type="button" className="sheet-tab-action" onClick={() => onClear(true)}>Bỏ</button>
+          </>
+        ) : (
+          <>
+            <label className={`sheet-tab-action cursor-pointer ${file ? '' : 'is-primary'}`}><Upload size={12} /> {file ? 'Thay file' : 'Tải lên'}
+              <input type="file" accept=".xlsx,.xls" hidden aria-label={`Tải file ${m.label}`} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onPick(f) }} /></label>
+            {file && <button type="button" className="sheet-tab-action" onClick={() => onClear(false)}>Xoá</button>}
+          </>
+        )}
       </div>
-      <svg viewBox={`0 0 ${Math.max(1, byDay.length) * W} ${H + 34}`} className="w-full" role="img" aria-label="Đơn theo ngày">
-        {byDay.map((d, i) => {
-          const x = i * W
-          const last = d.ngay === lastDay
-          return (
-            <g key={d.ngay} opacity={last ? 0.5 : 1}>
-              <text x={x + W / 2} y={10} textAnchor="middle" fontSize="8.5" fontWeight="700"><tspan fill={COLOR.oto}>{d.oto}</tspan><tspan fill={COLOR.xemay} dx="3">{d.xemay}</tspan><tspan fill={COLOR.dt} dx="3">{d.dt}</tspan></text>
-              {['oto', 'xemay', 'dt'].map((k, j) => { const h = (d[k] / max) * H; return <rect key={k} x={x + 7 + j * 16} y={16 + H - h} width={14} height={h} rx="2" fill={COLOR[k]} /> })}
-              <line x1={x + 3} x2={x + W - 3} y1={16 + H} y2={16 + H} stroke="#e5e7eb" />
-              <text x={x + W / 2} y={H + 30} textAnchor="middle" fontSize="9" fill="#6b7280">{dm(d.ngay)}{last ? ' ○' : ''}</text>
-            </g>
-          )
-        })}
-      </svg>
-    </div>
-  )
-}
-
-function NvkdInput({ kien, value, onSave, label }) {
-  const [v, setV] = useState(value || '')
-  return <input value={v} onChange={e => setV(e.target.value)} onBlur={() => { if (v !== (value || '')) onSave(kien, v) }} placeholder="điền tay…" aria-label={`NV kinh doanh ${label}`}
-    className="w-full min-w-[110px] text-[12.5px] border border-dashed border-amber-400 bg-amber-50 rounded-md px-1.5 py-0.5" />
-}
-
-function Report({ r, title, weekLabel, nvNhom, nvkd, onNvkd }) {
-  const { all, groups } = r
-  const td = 'px-2 py-2 border-b border-slate-100'
-  const th = 'px-2 py-2 text-[11px] uppercase tracking-wide text-slate-400 font-semibold border-b border-slate-200 whitespace-nowrap'
-  const g = Object.fromEntries(groups.map(x => [x.key, x]))
-  const nvG = g[nvNhom]
-  const nvRows = r.nv[nvNhom] || []
-  return (
-    <div className="flex flex-col gap-3 bg-[#eef1f5] p-3 rounded-2xl text-slate-900" style={{ fontFamily: 'Inter, system-ui, sans-serif' }}>
-      <header className="rounded-2xl bg-[#111827] text-white overflow-hidden">
-        <div className="px-5 pt-4 pb-3">
-          <div className="text-[11px] tracking-[0.15em] uppercase text-slate-400">{title}</div>
-          <div className="text-[28px] font-extrabold tracking-tight leading-tight">BÁO CÁO TUẦN {weekLabel}</div>
-          <div className="text-xs text-slate-400">Tháng {r.to.slice(5, 7)}/{r.to.slice(0, 4)} · Cập nhật: {dmy(r.capNhat)}</div>
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-5 border-t border-white/10">
-          {[['Tổng đơn', fmt(all.tong), 'kiện hàng (không tính văn phòng)', 'text-white'], ['Đã giao', fmt(all.da), `${pct(all.tiLe)} tỉ lệ`, 'text-emerald-400'],
-            ['Đang giao', fmt(all.dang), all.chua ? `+ ${fmt(all.chua)} chưa giao` : 'đơn đang trên đường', 'text-orange-400'], ['Thất bại', fmt(all.tb), `trực tiếp ${fmt(all.tbTT)} · đối tác ${fmt(all.tbDT)}`, 'text-red-400'],
-            ['Thu hộ', ty(all.thuHo), 'giao trực tiếp đã thu', 'text-teal-300']].map(([l, v, s, c]) => (
-            <div key={l} className="px-4 py-3 bg-white/5 border-r border-white/10 last:border-r-0">
-              <div className="text-[11px] uppercase tracking-wider text-slate-400">{l}</div>
-              <div className={`text-2xl font-extrabold tabular-nums ${c}`}>{v}</div>
-              <div className="text-[11px] text-slate-400">{s}</div>
-            </div>
-          ))}
-        </div>
-      </header>
-
-      <section className="rounded-2xl bg-white p-4 flex flex-col gap-3">
-        <SectionHead n={1} title="Đơn theo nhóm giao hàng" />
-        <div className="text-[11px] font-extrabold tracking-widest uppercase text-slate-500">Giao hàng trực tiếp</div>
-        <div className="grid gap-3 sm:grid-cols-3">{['oto', 'xemay', 'chanh'].map(k => <GroupCard key={k} g={g[k]} />)}</div>
-        <div className="text-[11px] font-extrabold tracking-widest uppercase text-slate-500">Giao qua đối tác vận chuyển</div>
-        <div className="grid gap-3 sm:grid-cols-3">{['vtpC', 'vtpD', 'spx'].map(k => <GroupCard key={k} g={g[k]} />)}</div>
-      </section>
-
-      <section className="rounded-2xl bg-white p-4 flex flex-col gap-3">
-        <SectionHead n={2} title="Đơn theo tuyến giao" />
-        <div className="flex flex-col gap-4">
-          <div className="min-w-0 overflow-x-auto">
-            <table className="w-full text-[13px] border-collapse">
-              <thead><tr>{['Tuyến', 'Tổng', 'Ô tô', 'Xe máy', 'Chành', 'VTP C', 'VTP DTP', 'SPX', 'Đã giao', 'Tỉ lệ'].map((h, i) => <th key={h} className={`${th} ${i ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr></thead>
-              <tbody>
-                {r.tuyen.map(t => (
-                  <tr key={t.tuyen}>
-                    <td className={`${td} font-bold whitespace-nowrap`} title={t.khac ? t.khac.join(', ') : undefined}>{t.tuyen}</td><td className={`${td} text-right tabular-nums`}>{fmt(t.tong)}</td>
-                    {GROUPS.map(x => <td key={x.key} className={`${td} text-right tabular-nums`}>{t[x.key] ? fmt(t[x.key]) : '—'}</td>)}
-                    <td className={`${td} text-right tabular-nums`}>{fmt(t.da)}</td>
-                    <td className={`${td} text-right tabular-nums font-bold whitespace-nowrap`}>{pct(t.tiLe)}{t === r.best ? <span className="text-amber-500"> ★</span> : null}</td>
-                  </tr>
-                ))}
-                <tr className="bg-slate-50 font-extrabold"><td className={td}>Tổng cộng</td><td className={`${td} text-right tabular-nums`}>{fmt(all.tong)}</td>
-                  {GROUPS.map(x => <td key={x.key} className={`${td} text-right tabular-nums`}>{fmt(g[x.key].tong)}</td>)}
-                  <td className={`${td} text-right tabular-nums`}>{fmt(all.da)}</td><td className={`${td} text-right tabular-nums`}>{pct(all.tiLe)}</td></tr>
-              </tbody>
-            </table>
-            {r.best && <div className="text-[11px] italic text-slate-400 mt-1.5">★ {r.best.tuyen} tốt nhất: {pct(r.best.tiLe)}{r.worst && r.worst !== r.best ? ` · ${r.worst.tuyen} thấp nhất ${pct(r.worst.tiLe)}` : ''}{r.lastDay ? ` — còn ${fmt(r.dangLast)} đơn đang giao ${dm(r.lastDay)}` : ''}</div>}
-          </div>
-          <div className="w-full max-w-2xl"><DayChart byDay={r.byDay} lastDay={r.lastDay} /></div>
-        </div>
-        <div className="flex flex-col gap-1.5 border-t border-slate-100 pt-3">
-          <div className="text-xs font-extrabold uppercase text-slate-800">Chi tiết nhân viên — giao trực tiếp {nvG.label} ({fmt(nvG.tong)} đơn{nvG.tinh.length ? ` · tuyến ${nvG.tinh.length <= 3 ? nvG.tinh.join(', ') : `${nvG.tinh.slice(0, 3).join(', ')} +${nvG.tinh.length - 3} tỉnh`}` : ''})</div>
-          {nvRows.length ? (
-            <div className="overflow-x-auto"><table className="w-full text-[13px] border-collapse">
-              <thead><tr className="bg-slate-50">{['Nhân viên', 'Tổng', 'Đã giao', 'Đang giao', 'Thất bại', 'Tỉ lệ'].map((h, i) => <th key={h} className={`${th} ${i ? 'text-center' : 'text-left'}`}>{h}</th>)}</tr></thead>
-              <tbody>{nvRows.map(x => (
-                <tr key={x.ten} className={x.kho ? 'text-slate-500' : ''}>
-                  <td className={td}>{x.ten}{x.kho && x.people?.length ? <div className="text-[11px] text-slate-400">{x.people.join(', ')}</div> : null}</td><td className={`${td} text-center tabular-nums`}>{fmt(x.tong)}</td>
-                  <td className={`${td} text-center tabular-nums text-emerald-600 font-bold`}>{fmt(x.da)}</td>
-                  <td className={`${td} text-center tabular-nums text-orange-500 font-bold`}>{fmt(x.dang + x.chua)}</td>
-                  <td className={`${td} text-center tabular-nums text-red-500 font-bold`}>{fmt(x.tb)}</td>
-                  <td className={`${td} text-center`}>{x.tiLe == null ? <span className="text-slate-400">0 đơn</span> : <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-extrabold ${x.best ? 'bg-emerald-100 text-emerald-700' : x.worst ? 'bg-red-100 text-red-600' : 'bg-amber-100 text-amber-700'}`}>{pct(x.tiLe)}{x.best ? ' ★' : x.worst ? ' ↓' : ''}</span>}</td>
-                </tr>
-              ))}</tbody>
-            </table></div>
-          ) : <div className="text-xs text-slate-400">Chưa có đơn giao trực tiếp {nvG.label.toLowerCase()}.</div>}
-        </div>
-      </section>
-
-      <section className="rounded-2xl bg-white p-4 flex flex-col gap-3">
-        <SectionHead n={3} title="Các vấn đề phát sinh" />
-        {!r.vanDe.length && <div className="text-sm text-slate-500">Tuần này không có đơn giao thất bại.</div>}
-        {r.vanDe.map(v => (
-          <div key={v.nhom} className="flex flex-col min-w-0">
-            <div className={`flex items-center justify-between rounded-lg px-3 py-2 ${VD_CLS[v.nhom] || 'bg-slate-100 text-slate-800'}`}>
-              <b className="text-sm">{v.nhom} — {fmt(v.tong)} thất bại</b><span className="text-xs">{v.kh} KH · {v.web.length} website</span>
-            </div>
-            <div className="overflow-x-auto"><table className="w-full text-[13px] border-collapse">
-              <thead><tr>{['Ngày', 'Khách hàng', 'Vấn đề', 'Giao bởi', 'NV kinh doanh', 'Tỉnh', 'Trạng thái'].map(h => <th key={h} className={`${th} text-left`}>{h}</th>)}</tr></thead>
-              <tbody>
-                {v.rows.map(x => (
-                  <tr key={x.kien} className="align-top">
-                    <td className={`${td} text-slate-500 whitespace-nowrap`}>{dm(x.ngay)}</td><td className={`${td} font-bold`}>{x.kh}</td>
-                    <td className={`${td} text-slate-600`}>{x.vanDe}</td>
-                    <td className={td}><span className={`text-[11px] font-bold rounded-md px-1.5 py-px whitespace-nowrap ${SRC[x.src][0]}`}>{SRC[x.src][1]}</span> <span className="text-xs text-slate-500">{x.src === 'tt' || x.src === 'chanh' ? x.by : x.src === 'vtp' ? x.by.replace('ViettelPost · ', '') : ''}</span></td>
-                    <td className={td}><NvkdInput kien={x.kien} value={nvkd[x.kien]} onSave={onNvkd} label={x.kh} /></td>
-                    <td className={`${td} font-bold`}>{x.tinh}</td>
-                    <td className={td}><span className="rounded-full bg-red-100 text-red-600 text-[11px] font-extrabold px-2 py-0.5 whitespace-nowrap">{x.src === 'tt' || x.src === 'chanh' ? 'Thất bại' : x.ttGoc || 'Thất bại'}</span></td>
-                  </tr>
-                ))}
-                {v.web.length > 0 && (
-                  <tr className="align-top">
-                    <td className={`${td} text-slate-400`}>—</td>
-                    <td className={td}><b className="text-[#1d6fd1]">website</b><div className="text-[11px] text-slate-400">{v.web.length} khách — {v.web.slice(0, 6).map(w => w.nn || w.kh).join(', ')}{v.web.length > 6 ? '…' : ''}</div></td>
-                    <td className={`${td} text-slate-600`}>{v.webVanDe}</td>
-                    <td className={td}>{v.webSrc.map(s => <span key={s} className={`text-[11px] font-bold rounded-md px-1.5 py-px mr-1 ${SRC[s][0]}`}>{SRC[s][1]}</span>)}<span className="rounded-full bg-blue-100 text-blue-700 text-[11px] font-extrabold px-2 py-0.5">{v.web.length} đơn</span></td>
-                    <td className={`${td} text-slate-400`}>website</td><td className={`${td} text-slate-400`}>—</td><td className={td} />
-                  </tr>
-                )}
-              </tbody>
-            </table></div>
-          </div>
-        ))}
-      </section>
     </div>
   )
 }
@@ -258,48 +138,120 @@ function StaffModal({ staff, suggest, onClose, onSave }) {
   )
 }
 
+
 export default function BaoCaoTuanDemoTab() {
-  const [files, setFiles] = useState(() => Object.fromEntries(SLOTS.map(s => [s.key, readJson(FILE_KEY(s.key), null)])))
+  const [files, setFiles] = useState(() => Object.fromEntries(SLOT_KEYS.map(k => [k, readJson(FILE_KEY(k), null)])))
+  const [errs, setErrs] = useState({})
   const [rosterText, setRosterText] = useState(() => readJson(ROSTER_KEY, ''))
   const [staff, setStaff] = useState(() => readJson(STAFF_KEY, []))
   const [nvkd, setNvkd] = useState(() => readJson(NVKD_KEY, {}))
+  const [weeks, setWeeks] = useState(() => readJson(WEEKS_KEY, []))
   const [title, setTitle] = useState(() => opsStore.getItem(TITLE_KEY) || 'CPC1HN Logistics — Kho HCM')
   const [range, setRange] = useState(() => readJson(RANGE_KEY, { from: '', to: '' }))
+  const [flow, setFlow] = useState('tt')
+  const [kenh, setKenh] = useState('all')
+  const [view, setView] = useState('live')
+  const [ym, setYm] = useState('')
+  const [rename, setRename] = useState(null)
   const [editTitle, setEditTitle] = useState(false)
   const [panel, setPanel] = useState('')
   const [showMismatch, setShowMismatch] = useState(false)
   const [nvNhom, setNvNhom] = useState('xemay')
   const [msg, setMsg] = useState('')
-  const [busy, setBusy] = useState('')
+  const [busy, setBusy] = useState(false)
   const reportRef = useRef(null)
   const rosterSet = useMemo(() => parseStaffRoster(rosterText), [rosterText])
-  const r = useMemo(() => (files.dsgh?.rows?.length ? buildBaoCaoTuanHcm({ files, rosterSet, staff, range }) : null), [files, rosterSet, staff, range])
-  const weekLabel = r ? `${dm(r.from)}–${dm(r.to)}` : ''
 
-  const pick = async list => {
-    setMsg(''); setBusy('read')
-    const done = []
-    const fail = []
-    const next = { ...files }
-    for (const file of list) {
-      try {
-        const wb = XLSX.read(await file.arrayBuffer())
-        let parsed = null
-        for (const name of wb.SheetNames) {
-          parsed = parseBctSheet(XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '', raw: true }))
-          if (parsed) break
-        }
-        if (!parsed) { fail.push(`${file.name} (không nhận ra loại file)`); continue }
-        const entry = { name: file.name, at: new Date().toISOString(), rows: parsed.rows, info: parsed.info }
-        next[parsed.slot] = entry
-        opsStore.setItem(FILE_KEY(parsed.slot), JSON.stringify(entry))
-        done.push(`${SLOTS.find(s => s.key === parsed.slot).label}: ${file.name} (${fmt(parsed.rows.length)} dòng)`)
-      } catch (err) { fail.push(`${file.name} (${err.message})`) }
-    }
-    setFiles(next)
-    setBusy('')
-    setMsg([done.length ? `Đã đọc ${done.join(' · ')}.` : '', fail.length ? `Không đọc được: ${fail.join(' · ')}.` : ''].filter(Boolean).join(' '))
+  const buildTT = k => buildBaoCaoTuanHcm({ files, rosterSet, staff, range, boWebSpx: true, kenh: k })
+  const rTT = useMemo(() => (files.dsgh?.rows?.length ? buildBaoCaoTuanHcm({ files, rosterSet, staff, range, boWebSpx: true, kenh }) : null), [files, rosterSet, staff, range, kenh])
+  const rSO = useMemo(() => (files.so?.rows?.length ? buildBaoCaoSo({ files, rosterSet, range }) : null), [files, rosterSet, range])
+  const liveFrom = rTT?.from || rSO?.from || ''
+  const liveTo = rTT?.to || rSO?.to || ''
+  const liveId = liveFrom && liveTo ? `${liveFrom}_${liveTo}` : ''
+  const liveEntry = weeks.find(w => w.id === liveId)
+  const lastAt = fl => SLOT_KEYS.filter(k => SLOT[k].flow === fl && files[k]).map(k => files[k].at).sort().pop() || ''
+  const savedTT = Boolean(rTT && liveEntry?.tt && liveEntry.tt.at >= lastAt('tt'))
+  const savedSO = Boolean(rSO && liveEntry?.so && liveEntry.so.at >= lastAt('so'))
+
+  const entry = view === 'live' ? null : weeks.find(w => w.id === view) || null
+  const shownTT = entry ? entry.tt?.r?.[kenh] || null : rTT
+  const shownSO = entry ? entry.so?.r || null : rSO
+  const from = entry ? entry.from : liveFrom
+  const to = entry ? entry.to : liveTo
+  const weekLabel = from && to ? `${dm(from)}–${dm(to)}` : ''
+  const countTT = entry ? (entry.tt ? entry.tt.r.all.all.tong : null) : rTT ? rTT.notes.kenh.c + rTT.notes.kenh.dtp : null
+  const countSO = entry ? (entry.so ? entry.so.r.tong : null) : rSO ? rSO.tong : null
+
+  // ----- File -----
+  const putFile = (slot, parsed, name) => {
+    const e = { name, at: new Date().toISOString(), rows: parsed.rows, info: parsed.info }
+    opsStore.setItem(FILE_KEY(slot), JSON.stringify(e))
+    setFiles(f => ({ ...f, [slot]: e }))
+    setErrs(x => ({ ...x, [slot]: null }))
+    setView('live')
   }
+  const pick = async (slot, file) => {
+    setMsg('')
+    try {
+      const parsed = await readFile(file)
+      if (!parsed) { setErrs(x => ({ ...x, [slot]: { msg: `${file.name}: không nhận ra loại file` } })); return }
+      if (parsed.slot === ACCEPT[slot]) { putFile(slot, parsed, file.name); return }
+      const target = SLOT_KEYS.find(k => ACCEPT[k] === parsed.slot && SLOT[k].flow === SLOT[slot].flow) || SLOT_KEYS.find(k => ACCEPT[k] === parsed.slot) || null
+      setErrs(x => ({ ...x, [slot]: { msg: `File vừa tải là ${KIND_LABEL[parsed.slot]}, không phải ${SLOT[slot].label}`, parsed, name: file.name, target } }))
+    } catch (err) { setErrs(x => ({ ...x, [slot]: { msg: `${file.name}: ${err.message}` } })) }
+  }
+  const clearSlot = (slot, onlyErr) => {
+    setErrs(x => ({ ...x, [slot]: null }))
+    if (onlyErr) return
+    opsStore.removeItem(FILE_KEY(slot))
+    setFiles(f => ({ ...f, [slot]: null }))
+  }
+  const moveErr = slot => {
+    const e = errs[slot]
+    if (!e?.target) return
+    putFile(e.target, e.parsed, e.name)
+    setErrs(x => ({ ...x, [slot]: null }))
+    if (SLOT[e.target].flow !== flow) setFlow(SLOT[e.target].flow)
+  }
+
+  // ----- Tuần -----
+  const persistWeeks = next => { const s = [...next].sort((a, b) => b.to.localeCompare(a.to)); setWeeks(s); opsStore.setItem(WEEKS_KEY, JSON.stringify(s)) }
+  const filesOf = fl => SLOT_KEYS.filter(k => SLOT[k].flow === fl && files[k]).map(k => ({ label: SLOT[k].label, name: files[k].name, n: files[k].rows.length }))
+  const saveWeek = () => {
+    if (!liveId) return
+    if (liveEntry && ((rTT && liveEntry.tt) || (rSO && liveEntry.so)) && !window.confirm(`Tuần ${dm(liveFrom)}–${dm(liveTo)} đã lưu trước đó. Ghi đè bằng số liệu hiện tại?`)) return
+    const at = new Date().toISOString()
+    const next = {
+      id: liveId, from: liveFrom, to: liveTo, label: liveEntry?.label || `Tuần ${dm(liveFrom)}–${dm(liveTo)}`,
+      tt: rTT ? { at, files: filesOf('tt'), r: { all: buildTT('all'), c: buildTT('c'), dtp: buildTT('dtp') } } : liveEntry?.tt || null,
+      so: rSO ? { at, files: filesOf('so'), r: rSO } : liveEntry?.so || null,
+    }
+    persistWeeks([...weeks.filter(w => w.id !== liveId), next])
+    setMsg(`Đã lưu ${next.label}${rTT ? ' · Đơn truyền thống' : ''}${rSO ? ' · Đơn SO' : ''}.`)
+  }
+  const newWeek = () => {
+    const unsaved = (rTT && !savedTT) || (rSO && !savedSO)
+    if (unsaved && !window.confirm('Tuần đang làm chưa lưu (hoặc có file mới sau lần lưu). Bỏ các file hiện tại để tải tuần mới? Không thể hoàn tác.')) return
+    for (const k of SLOT_KEYS) opsStore.removeItem(FILE_KEY(k))
+    opsStore.removeItem(RANGE_KEY)
+    setFiles(Object.fromEntries(SLOT_KEYS.map(k => [k, null])))
+    setErrs({})
+    setRange({ from: '', to: '' })
+    setView('live')
+    setMsg('Đã bắt đầu tuần mới — tải file vào các ô.')
+  }
+  const removeWeek = id => {
+    const w = weeks.find(x => x.id === id)
+    if (!w || !window.confirm(`Xoá ${w.label} đã lưu? Không thể hoàn tác.`)) return
+    persistWeeks(weeks.filter(x => x.id !== id))
+    setView('live')
+  }
+  const years = [...new Set(weeks.map(w => w.to.slice(0, 4)))]
+  const curYm = entry ? entry.to.slice(0, 7) : ym || weeks[0]?.to.slice(0, 7) || ''
+  const months = [...new Set(weeks.filter(w => w.to.startsWith(curYm.slice(0, 4))).map(w => w.to.slice(0, 7)))]
+  const inMonth = weeks.filter(w => w.to.startsWith(curYm))
+  const pickYm = v => { setYm(v); const w = weeks.find(x => x.to.startsWith(v)); if (w) setView(w.id) }
+
   const saveNvkd = (kien, v) => {
     const next = { ...nvkd }
     if (v.trim()) next[kien] = v.trim()
@@ -310,16 +262,19 @@ export default function BaoCaoTuanDemoTab() {
   const saveRange = next => { setRange(next); opsStore.setItem(RANGE_KEY, JSON.stringify(next)) }
   const saveImage = async () => {
     if (!reportRef.current) return
-    setBusy('png')
+    setBusy(true)
     try {
       const url = await toPng(reportRef.current, { backgroundColor: '#eef1f5', pixelRatio: 2 })
       const a = document.createElement('a')
       a.href = url
-      a.download = `BaoCaoTuan_HCM_${r?.from || ''}_${r?.to || ''}.png`
+      a.download = `BaoCaoTuan_HCM_${flow === 'tt' ? 'DonTruyenThong' : 'DonSO'}_${from}_${to}.png`
       a.click()
-    } catch (err) { setMsg(`Không tạo được ảnh: ${err.message}`) } finally { setBusy('') }
+    } catch (err) { setMsg(`Không tạo được ảnh: ${err.message}`) } finally { setBusy(false) }
   }
-  const n = r?.notes
+
+  const n = flow === 'tt' ? rTT?.notes : rSO?.notes
+  const shown = flow === 'tt' ? shownTT : shownSO
+  const flowSaved = flow === 'tt' ? entry?.tt : entry?.so
 
   return (
     <div className="sheet-tab">
@@ -327,75 +282,157 @@ export default function BaoCaoTuanDemoTab() {
         <header className="sheet-tab-context flex-wrap gap-2">
           <span className="font-semibold">Báo cáo tuần (Demo) — kho HCM</span>
           <span className="text-xs text-gray-500">Mẫu giao ban mới — chạy song song, không ảnh hưởng các tab báo cáo cũ.</span>
-          <label className={`sheet-tab-action is-primary cursor-pointer ml-auto ${busy === 'read' ? 'opacity-60 pointer-events-none' : ''}`}><FileUp size={13} /> {busy === 'read' ? 'Đang đọc…' : 'Tải / thay file'}
-            <input type="file" accept=".xlsx,.xls" multiple hidden aria-label="Tải file báo cáo tuần" onChange={e => { const l = [...(e.target.files || [])]; e.target.value = ''; if (l.length) void pick(l) }} /></label>
-          <button type="button" className="sheet-tab-action" aria-expanded={panel === 'roster'} onClick={() => setPanel(panel === 'roster' ? '' : 'roster')}><Users size={13} /> Nhân sự kho HCM ({rosterSet.size})</button>
+          <button type="button" className="sheet-tab-action ml-auto" aria-expanded={panel === 'roster'} onClick={() => setPanel(panel === 'roster' ? '' : 'roster')}><Users size={13} /> Nhân sự kho HCM ({rosterSet.size})</button>
           <button type="button" className="sheet-tab-action" aria-expanded={panel === 'staff'} onClick={() => setPanel(panel === 'staff' ? '' : 'staff')}><Truck size={13} /> Nhân viên giao hàng ({staff.length})</button>
-          {r && <button type="button" onClick={() => void saveImage()} disabled={busy === 'png'} className="sheet-tab-action"><Download size={13} /> {busy === 'png' ? 'Đang tạo ảnh…' : 'Tải ảnh báo cáo'}</button>}
         </header>
+        {panel === 'roster' && <RosterModal onClose={() => setPanel('')} onSaved={t => { setRosterText(t); setPanel(''); setMsg('Đã lưu danh sách Nhân sự kho HCM.') }} />}
+        {panel === 'staff' && <StaffModal staff={staff} suggest={rTT?.suggestStaff || []} onClose={() => setPanel('')}
+          onSave={l => { setStaff(l); opsStore.setItem(STAFF_KEY, JSON.stringify(l)); setPanel(''); setMsg(`Đã lưu ${l.length} nhân viên giao hàng.`) }} />}
 
-        <div className="flex flex-wrap gap-1.5 text-xs" aria-label="File đã tải">
-          {SLOTS.map(s => {
-            const f = files[s.key]
-            return f ? <span key={s.key} className="rounded-lg border border-green-300 bg-white px-2 py-1" title={`${f.name} · tải lúc ${new Date(f.at).toLocaleString('vi-VN')}`}>✓ <b>{s.label}</b> <span className="text-gray-500">{f.name} · {fmt(f.rows.length)} dòng</span></span>
-              : <span key={s.key} className="rounded-lg border border-amber-300 bg-amber-50 text-amber-800 px-2 py-1">Thiếu <b>{s.label}</b></span>
-          })}
-        </div>
-        {n && (
+        {/* Tuần báo cáo — dùng chung 2 luồng */}
+        <div className="rounded-xl border border-blue-200 bg-white p-3 flex flex-col gap-2" aria-label="Tuần báo cáo">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <b className="text-sm mr-1">Tuần báo cáo</b>
+            {weeks.length > 0 && (
+              <>
+                <select value={curYm.slice(0, 4)} onChange={e => pickYm(weeks.find(w => w.to.startsWith(e.target.value))?.to.slice(0, 7) || '')} aria-label="Năm" className={selCls}>
+                  {years.map(y => <option key={y} value={y}>Năm {y}</option>)}
+                </select>
+                <select value={curYm} onChange={e => pickYm(e.target.value)} aria-label="Tháng" className={selCls}>
+                  {months.map(m => <option key={m} value={m}>Tháng {Number(m.slice(5, 7))}</option>)}
+                </select>
+              </>
+            )}
+            {rename ? (
+              <form className="flex items-center gap-1" onSubmit={e => { e.preventDefault(); persistWeeks(weeks.map(w => (w.id === rename.id ? { ...w, label: rename.label.trim() || w.label } : w))); setRename(null) }}>
+                <input value={rename.label} onChange={e => setRename({ ...rename, label: e.target.value })} aria-label="Tên tuần" className={`${selCls} w-56`} />
+                <button type="submit" className="sheet-tab-action">Lưu tên</button><button type="button" className="sheet-tab-action" onClick={() => setRename(null)}>Huỷ</button>
+              </form>
+            ) : (
+              <select value={view} onChange={e => setView(e.target.value)} aria-label="Tuần" className={`${selCls} max-w-full`}>
+                <option value="live">{liveId ? `Tuần ${dm(liveFrom)}–${dm(liveTo)} · ` : ''}đang làm{liveId ? (savedTT || savedSO ? '' : ' (chưa lưu)') : ' (chưa có file)'}</option>
+                {inMonth.map(w => <option key={w.id} value={w.id}>{w.label} · đã lưu</option>)}
+                {entry && !inMonth.includes(entry) && <option value={entry.id}>{entry.label} · đã lưu</option>}
+              </select>
+            )}
+            {entry && !rename && <>
+              <button type="button" className="sheet-tab-action" title="Đổi tên tuần" aria-label="Đổi tên tuần" onClick={() => setRename({ id: entry.id, label: entry.label })}><Pencil size={12} /></button>
+              <button type="button" className="sheet-tab-action" title="Xoá tuần đã lưu" aria-label="Xoá tuần đã lưu" onClick={() => removeWeek(entry.id)}><Trash2 size={12} /></button>
+            </>}
+            <span className="ml-auto" />
+            {view === 'live' && (rTT || rSO) && <button type="button" className="sheet-tab-action is-primary" onClick={saveWeek}><Save size={13} /> Lưu tuần này</button>}
+            <button type="button" className="sheet-tab-action" onClick={newWeek}><Plus size={13} /> Bắt đầu tuần mới</button>
+          </div>
           <div className="flex flex-wrap gap-1.5 text-xs">
-            {n.rosterEmpty && <span className="rounded-lg border border-amber-300 bg-amber-50 text-amber-800 px-2 py-1">⚠ Chưa có danh sách Nhân sự kho HCM — chưa loại được đơn văn phòng / kho khác</span>}
-            {n.other > 0 && <span className="rounded-lg border border-gray-200 bg-white px-2 py-1">Đã loại <b>{fmt(n.other)}</b> kiện không phải kho HCM (văn phòng) — bốc / đóng hàng không thuộc Nhân sự kho HCM</span>}
-            {n.mismatch.length > 0 && <button type="button" onClick={() => setShowMismatch(v => !v)} className="rounded-lg border border-amber-300 bg-amber-50 text-amber-800 px-2 py-1">⚠ {fmt(n.mismatch.length)} kiện bốc và đóng lệch kho — chưa tính, {showMismatch ? 'ẩn' : 'bấm xem'}</button>}
-            {n.notInDtt > 0 && files.dtt && <span className="rounded-lg border border-gray-200 bg-white px-2 py-1">{fmt(n.notInDtt)} kiện không có trong file Đơn truyền thống — vẫn tính</span>}
-            {n.huy > 0 && <span className="rounded-lg border border-gray-200 bg-white px-2 py-1">{fmt(n.huy)} đơn đối tác đã huỷ — không tính</span>}
-            {n.ptGuess > 0 && <span className="rounded-lg border border-gray-200 bg-white px-2 py-1">{fmt(n.ptGuess)} đơn trống phương tiện, người giao chưa có trong danh sách — lấy phương tiện người đó hay dùng</span>}
-            {n.ngoaiTuan > 0 && <span className="rounded-lg border border-gray-200 bg-white px-2 py-1">{fmt(n.ngoaiTuan)} đơn có hạn chuyển ngoài tuần báo cáo — vẫn tính trong tổng, không vẽ trên biểu đồ</span>}
+            {entry ? (
+              <>
+                {FLOWS.map(f => <span key={f.key} className={entry[f.key] ? chip : chipW}>{entry[f.key] ? `✓ ${f.label}: đã lưu ${hm(entry[f.key].at)}` : `${f.label}: chưa lưu`}</span>)}
+                <span className={chip}>Đang xem tuần đã lưu — vẫn sửa được NV kinh doanh và tải ảnh báo cáo</span>
+              </>
+            ) : (
+              <>
+                <span className={rTT ? (savedTT ? chip : chipW) : chip}>Đơn truyền thống: {rTT ? (savedTT ? `đã lưu ${hm(liveEntry.tt.at)}` : 'chưa lưu') : 'chưa có file'}</span>
+                <span className={rSO ? (savedSO ? chip : chipW) : chip}>Đơn SO: {rSO ? (savedSO ? `đã lưu ${hm(liveEntry.so.at)}` : 'chưa lưu') : 'chưa có file'}</span>
+                {liveId && <span className="flex items-center gap-1">Từ
+                  <input type="date" value={range.from || liveFrom} onChange={e => saveRange({ ...range, from: e.target.value })} aria-label="Từ ngày" className={selCls} />đến
+                  <input type="date" value={range.to || liveTo} onChange={e => saveRange({ ...range, to: e.target.value })} aria-label="Đến ngày" className={selCls} />
+                  {(range.from || range.to) && <button type="button" className="text-[#1d6fd1] hover:underline" onClick={() => saveRange({ from: '', to: '' })}>Tự động</button>}
+                </span>}
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Luồng đơn */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex gap-1 rounded-xl border border-gray-200 bg-white p-1" role="group" aria-label="Luồng đơn">
+            {FLOWS.map(f => {
+              const c = f.key === 'tt' ? countTT : countSO
+              return <button key={f.key} type="button" aria-pressed={flow === f.key} onClick={() => setFlow(f.key)}
+                className={`rounded-lg px-3.5 py-1.5 text-sm font-bold ${flow === f.key ? 'bg-[#1e3a5f] text-white' : 'text-gray-500 hover:bg-gray-50'}`}>{f.label}{c != null ? <span className="font-medium opacity-80"> · {fmt(c)}</span> : null}</button>
+            })}
+          </div>
+          {editTitle ? (
+            <form className="flex items-center gap-1 text-xs" onSubmit={e => { e.preventDefault(); opsStore.setItem(TITLE_KEY, title); setEditTitle(false) }}>
+              <input value={title} onChange={e => setTitle(e.target.value)} aria-label="Dòng tiêu đề nhỏ" className={`${selCls} w-64`} />
+              <button type="submit" className="sheet-tab-action">Lưu</button>
+            </form>
+          ) : <button type="button" onClick={() => setEditTitle(true)} className="flex items-center gap-1 text-xs text-[#1d6fd1] hover:underline"><Pencil size={12} /> Sửa dòng tiêu đề nhỏ</button>}
+        </div>
+
+        {!entry && (
+          <div className="rounded-xl border border-gray-200 bg-white p-3 flex flex-col gap-2" aria-label={`Khu tải file ${flow === 'tt' ? 'Đơn truyền thống' : 'Đơn SO'}`}>
+            <div className="flex flex-wrap items-baseline justify-between gap-1"><b className="text-sm">Khu tải file — {flow === 'tt' ? 'Đơn truyền thống (Đơn C + Đơn DTP)' : 'Đơn SO (sàn TMĐT + website)'}</b><span className="text-xs text-gray-500">Mỗi ô 1 file · kéo thả hoặc bấm Tải lên · tải nhầm ô app báo ngay</span></div>
+            <div className="grid gap-2.5 grid-cols-[repeat(auto-fit,minmax(210px,1fr))]">
+              {SLOT_KEYS.filter(k => SLOT[k].flow === flow).map(k => <FileSlot key={k} k={k} file={files[k]} err={errs[k]} onPick={f => void pick(k, f)} onClear={o => clearSlot(k, o)} onMove={() => moveErr(k)} />)}
+            </div>
+            {n && (
+              <div className="flex flex-wrap gap-1.5 text-xs">
+                {n.rosterEmpty && <span className={chipW}>⚠ Chưa có danh sách Nhân sự kho HCM — chưa loại được đơn văn phòng / kho khác</span>}
+                {n.other > 0 && <span className={chip}>Đã loại <b>{fmt(n.other)}</b> kiện không phải kho HCM (văn phòng) — bốc / đóng hàng không thuộc Nhân sự kho HCM</span>}
+                {n.mismatch.length > 0 && <button type="button" onClick={() => setShowMismatch(v => !v)} className={chipW}>⚠ {fmt(n.mismatch.length)} kiện bốc và đóng lệch kho — chưa tính, {showMismatch ? 'ẩn' : 'bấm xem'}</button>}
+                {n.notInDtt > 0 && files.dtt && <span className={chip}>{fmt(n.notInDtt)} kiện không có trong Bảng check kiện hàng — vẫn tính</span>}
+                {n.webSpx > 0 && <span className={chip}>{fmt(n.webSpx)} đơn website giao qua SPX — tính ở luồng Đơn SO</span>}
+                {n.khac > 0 && <span className={chip}>{fmt(n.khac)} kiện không phải Đơn TMĐT / Đơn Website — không tính</span>}
+                {n.huy > 0 && <span className={chip}>{fmt(n.huy)} đơn đối tác đã huỷ — không tính</span>}
+                {n.ptGuess > 0 && <span className={chip}>{fmt(n.ptGuess)} đơn trống phương tiện, người giao chưa có trong danh sách — lấy phương tiện người đó hay dùng</span>}
+                {n.ngoaiTuan > 0 && <span className={chip}>{fmt(n.ngoaiTuan)} đơn ngoài tuần báo cáo — vẫn tính trong tổng, không vẽ trên biểu đồ</span>}
+              </div>
+            )}
+            {showMismatch && n?.mismatch.length > 0 && (
+              <div className="overflow-x-auto rounded-lg border border-amber-200"><table className="w-full text-xs border-collapse">
+                <thead><tr className="text-left text-gray-500 bg-amber-50">{['Mã kiện', 'Khách hàng', 'Bốc hàng', 'Đóng hàng'].map(h => <th key={h} className="px-2 py-1 font-semibold">{h}</th>)}</tr></thead>
+                <tbody>{n.mismatch.map(x => <tr key={x.kien} className="border-t border-gray-100"><td className="px-2 py-1">{x.kien}</td><td className="px-2 py-1">{x.kh}</td><td className="px-2 py-1">{x.boc}</td><td className="px-2 py-1">{x.dong}</td></tr>)}</tbody>
+              </table></div>
+            )}
           </div>
         )}
-        {showMismatch && n?.mismatch.length > 0 && (
-          <div className="overflow-x-auto rounded-lg border border-amber-200 bg-white"><table className="w-full text-xs border-collapse">
-            <thead><tr className="text-left text-gray-500 bg-amber-50">{['Mã kiện', 'Khách hàng', 'Bốc hàng', 'Đóng hàng'].map(h => <th key={h} className="px-2 py-1 font-semibold">{h}</th>)}</tr></thead>
-            <tbody>{n.mismatch.map(x => <tr key={x.kien} className="border-t border-gray-100"><td className="px-2 py-1">{x.kien}</td><td className="px-2 py-1">{x.kh}</td><td className="px-2 py-1">{x.boc}</td><td className="px-2 py-1">{x.dong}</td></tr>)}</tbody>
-          </table></div>
-        )}
-        {panel === 'roster' && <RosterModal onClose={() => setPanel('')} onSaved={t => { setRosterText(t); setPanel(''); setMsg('Đã lưu danh sách Nhân sự kho HCM.') }} />}
-        {panel === 'staff' && <StaffModal staff={staff} suggest={r?.suggestStaff || []} onClose={() => setPanel('')}
-          onSave={l => { setStaff(l); opsStore.setItem(STAFF_KEY, JSON.stringify(l)); setPanel(''); setMsg(`Đã lưu ${l.length} nhân viên giao hàng.`) }} />}
+        {entry && flowSaved && <div className="flex flex-wrap gap-1.5 text-xs"><span className="text-gray-500">File đã dùng:</span>{flowSaved.files.map(f => <span key={f.label} className={chip}><b>{f.label}</b> {f.name} · {fmt(f.n)} dòng</span>)}</div>}
         {msg && <div className="text-xs text-gray-700" role="status">{msg}</div>}
 
-        {!r ? (
+        {!shown ? (
           <div className="rounded-2xl border-2 border-dashed border-gray-300 bg-white p-8 text-center text-sm text-gray-500">
-            Tải các file trong tuần (chọn nhiều file 1 lần, app tự nhận dạng): <b>Danh sách giao hàng</b> (bắt buộc), <b>Đơn truyền thống</b>, danh sách vận đơn đầy đủ <b>VTP Kho C</b> và <b>VTP Kho DTP</b>, <b>cod_SPX</b>.
+            {entry ? `${entry.label} chưa lưu ${flow === 'tt' ? 'Đơn truyền thống' : 'Đơn SO'}.` : `Tải file ① ${flow === 'tt' ? 'Danh sách giao hàng' : 'Báo cáo đóng gói (Đơn SO)'} để dựng báo cáo.`}
           </div>
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
-              {editTitle ? (
-                <form className="flex items-center gap-1" onSubmit={e => { e.preventDefault(); opsStore.setItem(TITLE_KEY, title); setEditTitle(false) }}>
-                  <input value={title} onChange={e => setTitle(e.target.value)} aria-label="Dòng tiêu đề nhỏ" className="border border-gray-200 rounded px-2 py-1 text-xs w-64" />
-                  <button type="submit" className="sheet-tab-action">Lưu</button>
-                </form>
-              ) : <button type="button" onClick={() => setEditTitle(true)} className="flex items-center gap-1 text-[#1d6fd1] hover:underline"><Pencil size={12} /> Sửa dòng tiêu đề nhỏ</button>}
-              <span className="flex items-center gap-1">Tuần báo cáo:
-                <input type="date" value={range.from || r.from} onChange={e => saveRange({ ...range, from: e.target.value })} aria-label="Từ ngày" className="border border-gray-200 rounded px-1.5 py-0.5" />–
-                <input type="date" value={range.to || r.to} onChange={e => saveRange({ ...range, to: e.target.value })} aria-label="Đến ngày" className="border border-gray-200 rounded px-1.5 py-0.5" />
-                {(range.from || range.to) && <button type="button" className="text-[#1d6fd1] hover:underline" onClick={() => saveRange({ from: '', to: '' })}>Tự động</button>}
-              </span>
-              <label className="flex items-center gap-1 ml-auto">Chi tiết nhân viên:
-                <select value={nvNhom} onChange={e => setNvNhom(e.target.value)} aria-label="Nhóm xem chi tiết nhân viên" className="border border-gray-200 rounded px-2 py-1 text-xs">
-                  <option value="xemay">Xe máy</option><option value="oto">Ô tô</option>
-                </select></label>
+              {flow === 'tt' && (
+                <>
+                  <span>Xem báo cáo:</span>
+                  <div className="inline-flex rounded-lg border border-gray-200 overflow-hidden" role="group" aria-label="Lọc kênh">
+                    {KENH.map(k => <button key={k.key} type="button" aria-pressed={kenh === k.key} onClick={() => setKenh(k.key)} className={`px-2.5 py-1 font-semibold ${kenh === k.key ? 'bg-blue-100 text-blue-700' : 'bg-white text-gray-500'}`}>{k.label}</button>)}
+                  </div>
+                  <label className="flex items-center gap-1">Chi tiết nhân viên:
+                    <select value={nvNhom} onChange={e => setNvNhom(e.target.value)} aria-label="Nhóm xem chi tiết nhân viên" className={selCls}>
+                      <option value="xemay">Xe máy</option><option value="oto">Ô tô</option>
+                    </select></label>
+                </>
+              )}
+              <button type="button" onClick={() => void saveImage()} disabled={busy} className="sheet-tab-action ml-auto"><Download size={13} /> {busy ? 'Đang tạo ảnh…' : 'Tải ảnh báo cáo'}</button>
             </div>
-            <div ref={reportRef}><Report r={r} title={title} weekLabel={weekLabel} nvNhom={nvNhom} nvkd={nvkd} onNvkd={saveNvkd} /></div>
+            <div ref={reportRef}>
+              {flow === 'tt'
+                ? <ReportTT r={shown} title={title} weekLabel={weekLabel} kenhLabel={kenh === 'all' ? '' : KENH.find(k => k.key === kenh).label} nvNhom={nvNhom} nvkd={nvkd} onNvkd={saveNvkd} />
+                : <ReportSO r={shown} title={title} weekLabel={weekLabel} nvkd={nvkd} onNvkd={saveNvkd} />}
+            </div>
             <div className="rounded-xl border border-gray-200 bg-white px-3.5 py-3 text-xs text-gray-600">
-              <b className="text-gray-800">Cách tính (theo file kho HCM)</b>
-              <ul className="m-0 mt-1 pl-4 list-disc flex flex-col gap-0.5">
-                <li><b>Chỉ tính đơn kho HCM (giống bản cũ)</b>: ghép mã kiện với file Đơn truyền thống lấy Bốc hàng / Đóng hàng, so với Nhân sự kho HCM — cả 2 là người kho HCM → tính; cả 2 không phải → loại (văn phòng / kho khác); lệch 1 trong 2 → cảnh báo, không tính.</li>
-                <li><b>Mỗi mã kiện = 1 đơn</b> (kiện lặp lấy lần check cuối). Giao trực tiếp: Đã giao = Đã báo cáo + Hoàn thành · Đang giao = Đang thực hiện · Chưa giao = Mới tạo · Thất bại = Không gặp + khách từ chối nhận + không thu được tiền vì không gặp khách.</li>
-                <li><b>Nhóm giao</b>: Ô tô / Xe máy theo cột Phương tiện (trống thì lấy phương tiện mặc định trong danh sách nhân viên giao hàng); Chành xe theo Đối tác vận chuyển; ViettelPost tách Kho C / Kho DTP theo file vận đơn khớp mã; SPX theo file cod_SPX. Đơn đối tác đã huỷ không tính.</li>
-                <li><b>Thu hộ</b> = cộng Thu hộ các đơn giao trực tiếp (ô tô, xe máy) đã giao. <b>Tuyến</b> = cột Tỉnh/Thành phố, dưới {MIN_TUYEN} đơn gộp "Tỉnh khác". <b>Đơn theo ngày</b> = cột Hạn chuyển, ngày cuối tuần làm mờ (○).</li>
-                <li><b>Vấn đề phát sinh</b>: tự gom đơn thất bại của giao trực tiếp + lý do giao không thành công của VTP / SPX, xếp nhóm theo từ khoá; khách website gộp 1 dòng; cột NV kinh doanh điền tay, app tự lưu.</li>
-              </ul>
+              <b className="text-gray-800">Cách tính — {flow === 'tt' ? 'Đơn truyền thống' : 'Đơn SO'}</b>
+              {flow === 'tt' ? (
+                <ul className="m-0 mt-1 pl-4 list-disc flex flex-col gap-0.5">
+                  <li><b>Chỉ tính đơn kho HCM (giống bản cũ)</b>: ghép mã kiện với Bảng check kiện hàng lấy Bốc hàng / Đóng hàng, so với Nhân sự kho HCM — cả 2 là người kho HCM → tính; cả 2 không phải → loại (văn phòng / kho khác); lệch 1 trong 2 → cảnh báo, không tính.</li>
+                  <li><b>Mỗi mã kiện = 1 đơn</b> (kiện lặp lấy lần check cuối). Giao trực tiếp: Đã giao = Đã báo cáo + Hoàn thành · Đang giao = Đang thực hiện · Chưa giao = Mới tạo · Thất bại = Không gặp + khách từ chối nhận + không thu được tiền vì không gặp khách.</li>
+                  <li><b>Nhóm giao</b>: Ô tô / Xe máy theo cột Phương tiện (trống thì lấy phương tiện mặc định trong danh sách nhân viên giao hàng); Chành xe theo Đối tác vận chuyển; ViettelPost tách Kho C / Kho DTP theo file vận đơn khớp mã. Đơn khách website giao qua SPX tính ở luồng Đơn SO. <b>Đơn DTP</b> = Người tạo kiện adminIT (như bản cũ), còn lại là Đơn C.</li>
+                  <li><b>Thu hộ</b> = cộng Thu hộ các đơn giao trực tiếp (ô tô, xe máy) đã giao. <b>Tuyến</b> = cột Tỉnh/Thành phố, dưới {MIN_TUYEN} đơn gộp "Tỉnh khác". <b>Đơn theo ngày</b> = cột Hạn chuyển, ngày cuối tuần làm mờ (○).</li>
+                  <li><b>Vấn đề phát sinh</b>: tự gom đơn thất bại của giao trực tiếp + lý do giao không thành công của VTP, xếp nhóm theo từ khoá; cột NV kinh doanh điền tay, app tự lưu.</li>
+                </ul>
+              ) : (
+                <ul className="m-0 mt-1 pl-4 list-disc flex flex-col gap-0.5">
+                  <li><b>Chỉ tính đơn kho HCM</b>: Bốc hàng / Đóng hàng trong file Báo cáo đóng gói so với Nhân sự kho HCM, như luồng Đơn truyền thống.</li>
+                  <li><b>Sàn TMĐT</b> = Đơn vị vận chuyển "Đơn TMĐT", đếm theo 4 shop (Mã khách hàng, như bản cũ). <b>Website</b> = "Đơn Website CPC1HN Shop".</li>
+                  <li><b>Đơn website</b> ghép Mã vận đơn với file cod_SPX: Đã giao = Đã giao hàng · Thất bại = Chờ giao lại, lấy hàng không thành công, trả hàng · Đơn SPX đã huỷ không tính. Tỉnh lấy theo tỉnh người nhận của SPX; ngày theo ngày tạo đơn.</li>
+                </ul>
+              )}
             </div>
           </>
         )}
