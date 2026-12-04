@@ -117,12 +117,14 @@ describe('baoCaoTuanHcm — dựng báo cáo', () => {
     expect(r.notes.ptStaff).toBe(1)
     expect(g.oto).toMatchObject({ da: 1, tb: 1 })
     expect(g.xemay).toMatchObject({ da: 1, tb: 1 })
-    expect(g.chanh).toMatchObject({ chua: 1 })
+    // chành xe: không theo dõi trạng thái, chỉ đếm đã gửi / chưa gửi chành; không tính vào tỉ lệ
+    expect(g.chanh).toMatchObject({ tong: 1, kct: 1, gui: 0, chua: 0, tiLe: 0 })
     expect(g.vtpC).toMatchObject({ tb: 1, miss: 0 })
     // K6 không có trong file VTP: Người tạo kiện adminIT → Kho DTP, tạm tính đang giao
     expect(g.vtpD).toMatchObject({ dang: 1, miss: 1 })
     expect(g.spx).toMatchObject({ tb: 1, web: 1 })
-    expect(r.all).toMatchObject({ tong: 8, da: 2, tb: 4, chua: 1, tbTT: 2, tbDT: 2, thuHo: 2000000 })
+    expect(r.all).toMatchObject({ tong: 8, da: 2, tb: 4, chua: 0, kct: 1, tbTT: 2, tbDT: 2, thuHo: 2000000 })
+    expect(r.all.tiLe).toBeCloseTo(2 / 7)
   })
 
   it('tuyến, ngày, chi tiết nhân viên (kho hỗ trợ giao, người 0 đơn)', () => {

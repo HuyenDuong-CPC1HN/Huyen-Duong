@@ -263,7 +263,8 @@ export function periodOf(info) {
   const m = String(info || '').match(/(\d{1,2}\/\d{1,2}\/\d{4}).*?(\d{1,2}\/\d{1,2}\/\d{4})/)
   return m ? { from: day(m[1]), to: day(m[2]) } : null
 }
-const blank = () => ({ tong: 0, da: 0, dang: 0, chua: 0, tb: 0 })
+// kct = đơn không theo dõi trạng thái giao (chành xe): có trong tổng đơn, không tính vào tỉ lệ / đang / thất bại
+const blank = () => ({ tong: 0, da: 0, dang: 0, chua: 0, tb: 0, kct: 0 })
 const add = (o, st) => { o.tong++; o[st]++ }
 export const cleanTinh = v => str(v).replace(/^(thành phố|tỉnh|tp\.?)\s+/i, '') || 'Không rõ'
 
@@ -359,6 +360,9 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
         o.src = 'chanh'
         o.chanh = /chanh|nha xe/.test(ng) || !dtRaw ? r.ng : dtRaw
         o.by = o.chanh
+        // Chành xe (như bản cũ): không theo dõi trạng thái giao, chỉ đếm Đã gửi chành (Đã báo cáo / Hoàn thành) + Chưa gửi chành
+        o.gui = o.st === 'da'
+        o.st = 'kct'
       } else {
         const st = findIn(staffList, r)
         const ht = st ? null : findIn(hoTroList, r)
@@ -391,7 +395,8 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
     o.web = fold(r.kh).includes('khach hang website')
     if (boWebSpx && o.web && o.group === 'spx') { notes.webSpx++; continue }
     if (o.st === 'huy') { notes.huy++; continue }
-    o.kenh = fold(d?.tao) === 'adminit' || (!d?.tao && o.group === 'vtpD') ? 'dtp' : 'c'
+    // chành xe luôn tính vào Đơn C (Đơn DTP gần như không gửi chành)
+    o.kenh = o.group === 'chanh' ? 'c' : fold(d?.tao) === 'adminit' || (!d?.tao && o.group === 'vtpD') ? 'dtp' : 'c'
     notes.kenh[o.kenh]++
     if (kenh !== 'all' && o.kenh !== kenh) continue
     orders.push(o)
@@ -399,7 +404,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
 
   // Tổng quan
   const all = { ...blank(), thuHo: 0, tbTT: 0, tbDT: 0 }
-  const groups = Object.fromEntries(GROUPS.map(g => [g.key, { ...g, ...blank(), ten: new Set(), tinh: new Map(), chanh: new Set(), web: 0, miss: 0 }]))
+  const groups = Object.fromEntries(GROUPS.map(g => [g.key, { ...g, ...blank(), ten: new Set(), tinh: new Map(), chanh: new Set(), web: 0, miss: 0, gui: 0 }]))
   const tuyenMap = new Map()
   const dayMap = new Map()
   for (const o of orders) {
@@ -410,6 +415,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
     if (o.miss) g.miss++
     if (o.ten) g.ten.add(fold(o.ten))
     if (o.chanh) g.chanh.add(fold(o.chanh))
+    if (o.gui) g.gui++
     if (o.web) g.web++
     if (o.st === 'tb') (g.kind === 'tt' ? all.tbTT++ : all.tbDT++)
     if (o.st === 'da' && (o.group === 'oto' || o.group === 'xemay')) all.thuHo += o.thuHo
@@ -426,23 +432,24 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
       dayMap.set(o.ngay, dd)
     }
   }
-  all.tiLe = all.tong ? all.da / all.tong : 0
+  all.tiLe = all.tong - all.kct ? all.da / (all.tong - all.kct) : 0
   const groupList = GROUPS.map(x => {
     const g = groups[x.key]
-    return { ...g, tiLe: g.tong ? g.da / g.tong : 0, ten: g.ten.size, tinh: [...g.tinh.entries()].sort((a, b) => b[1] - a[1]).map(([t]) => t), chanh: g.chanh.size }
+    return { ...g, tiLe: g.tong - g.kct ? g.da / (g.tong - g.kct) : 0, ten: g.ten.size, tinh: [...g.tinh.entries()].sort((a, b) => b[1] - a[1]).map(([t]) => t), chanh: g.chanh.size }
   })
 
   // Tuyến: dưới MIN_TUYEN đơn gộp "Tỉnh khác"
   const tAll = [...tuyenMap.values()].sort((a, b) => b.tong - a.tong)
   const big = tAll.filter(t => t.tong >= MIN_TUYEN && t.tuyen !== 'Không rõ')
   const small = tAll.filter(t => !big.includes(t))
-  const tuyen = big.map(t => ({ ...t, tiLe: t.da / t.tong }))
+  const rate = t => (t.tong - (t.chanh || 0) ? t.da / (t.tong - (t.chanh || 0)) : null) // tỉ lệ không tính chành
+  const tuyen = big.map(t => ({ ...t, tiLe: rate(t) }))
   if (small.length) {
     const k = { tuyen: `Tỉnh khác (${small.length} tỉnh)`, khac: small.map(t => t.tuyen), tong: 0, da: 0, ...Object.fromEntries(GROUPS.map(x => [x.key, 0])) }
     for (const t of small) for (const f of ['tong', 'da', ...GROUPS.map(x => x.key)]) k[f] += t[f]
-    tuyen.push({ ...k, tiLe: k.tong ? k.da / k.tong : 0 })
+    tuyen.push({ ...k, tiLe: rate(k) })
   }
-  const ranked = tuyen.filter(t => !t.khac)
+  const ranked = tuyen.filter(t => !t.khac && t.tiLe != null)
   const best = ranked.length ? ranked.reduce((a, b) => (b.tiLe > a.tiLe ? b : a)) : null
   const worst = ranked.length > 1 ? ranked.reduce((a, b) => (b.tiLe < a.tiLe ? b : a)) : null
 

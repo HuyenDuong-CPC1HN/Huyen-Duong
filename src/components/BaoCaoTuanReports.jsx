@@ -59,6 +59,22 @@ function StatusCard({ id, label, sub, g, color, missText }) {
   )
 }
 
+// Chành xe (như bản cũ): không theo dõi trạng thái giao, chỉ tổng đơn = đã gửi chành + chưa gửi chành
+function ChanhCard({ g }) {
+  const gui = g.gui ?? g.da ?? 0
+  return (
+    <div className="rounded-xl border border-slate-200 p-3.5 flex flex-col gap-1.5 min-w-0" data-testid="card-chanh">
+      <div className="flex items-center justify-between gap-2"><b className="text-sm">{g.label}</b><span className="text-[11px] text-slate-400 truncate">{g.tong ? groupSub(g) : ''}</span></div>
+      <div className="text-[32px] font-extrabold leading-none tabular-nums">{fmt(g.tong)}</div>
+      <div className="grid grid-cols-2 gap-2 mt-1">
+        <div className="rounded-lg bg-slate-100 px-2.5 py-1.5"><div className="text-[11px] text-slate-500">Đã gửi chành</div><div className="text-lg font-extrabold tabular-nums text-slate-700">{fmt(gui)}</div></div>
+        <div className="rounded-lg bg-amber-50 px-2.5 py-1.5"><div className="text-[11px] text-amber-700">Chưa gửi chành</div><div className="text-lg font-extrabold tabular-nums text-amber-700">{fmt(g.tong - gui)}</div></div>
+      </div>
+      <div className="text-[11px] text-slate-400">Không theo dõi trạng thái giao · không tính vào tỉ lệ</div>
+    </div>
+  )
+}
+
 function groupSub(g) {
   if (g.key === 'oto' || g.key === 'xemay') return `${g.ten} NV · ${tinhText(g.tinh)}`
   if (g.key === 'chanh') return `${g.chanh} chành · ${tinhText(g.tinh)}`
@@ -185,7 +201,7 @@ export function ReportTT({ r, title, weekLabel, kenhLabel, nvNhom, nvkd, onNvkd,
     <div className={shell} style={font}>
       <Header eyebrow={`${title} · Đơn truyền thống${kenhLabel ? ` · ${kenhLabel}` : ''}`} weekLabel={weekLabel} to={r.to} capNhat={r.capNhat} kpis={[
         ['Tổng đơn', fmt(all.tong), !kenhLabel && kc ? `Đơn C ${fmt(kc.c)} · Đơn DTP ${fmt(kc.dtp)}` : 'kiện hàng (không tính văn phòng)', 'text-white'],
-        ['Đã giao', fmt(all.da), `${pct(all.tiLe)} tỉ lệ`, 'text-emerald-400'],
+        ['Đã giao', fmt(all.da), `${pct(all.tiLe)} tỉ lệ${all.kct ? ' (không tính chành)' : ''}`, 'text-emerald-400'],
         ['Đang giao', fmt(all.dang), all.chua ? `+ ${fmt(all.chua)} chưa giao` : 'đơn đang trên đường', 'text-orange-400'],
         ['Thất bại', fmt(all.tb), `trực tiếp ${fmt(all.tbTT)} · đối tác ${fmt(all.tbDT)}`, 'text-red-400'],
         ['Thu hộ', ty(all.thuHo), 'giao trực tiếp đã thu', 'text-teal-300'],
@@ -194,7 +210,7 @@ export function ReportTT({ r, title, weekLabel, kenhLabel, nvNhom, nvkd, onNvkd,
       <section className={section}>
         <SectionHead n={1} title="Đơn theo nhóm giao hàng" />
         <div className={grpLabel}>Giao hàng trực tiếp</div>
-        <div className="grid gap-3 sm:grid-cols-3">{['oto', 'xemay', 'chanh'].map(k => <StatusCard key={k} id={`card-${k}`} label={g[k].label} sub={groupSub(g[k])} g={g[k]} color={COLOR[k]} />)}</div>
+        <div className="grid gap-3 sm:grid-cols-3">{['oto', 'xemay'].map(k => <StatusCard key={k} id={`card-${k}`} label={g[k].label} sub={groupSub(g[k])} g={g[k]} color={COLOR[k]} />)}<ChanhCard g={g.chanh} /></div>
         <div className={grpLabel}>Giao qua đối tác vận chuyển</div>
         <div className={`grid gap-3 ${doiTac.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>{doiTac.map(k => <StatusCard key={k} id={`card-${k}`} label={g[k].label} sub={groupSub(g[k])} g={g[k]} color={COLOR[k]} missText={`vận đơn chưa có trong file ${k === 'spx' ? 'cod_SPX' : 'VTP'} — tạm tính đang giao`} />)}</div>
       </section>
