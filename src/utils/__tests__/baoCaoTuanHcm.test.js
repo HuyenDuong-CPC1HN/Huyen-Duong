@@ -164,6 +164,10 @@ describe('baoCaoTuanHcm — dựng báo cáo', () => {
     expect(all.notes.kenh).toEqual({ c: 6, dtp: 1 })
     const dtp = buildBaoCaoTuanHcm({ files, rosterSet, staff, hoTro, boWebSpx: true, kenh: 'dtp' })
     expect(dtp.all.tong).toBe(1)
+    // khung so sánh C / DTP tính trên mọi đơn, không theo nút lọc; chành xe không tính tỉ lệ
+    expect(dtp.cmp.dtp).toMatchObject({ tong: 1, dt: 1, dang: 1 })
+    expect(dtp.cmp.c).toMatchObject({ tong: 6, oto: 2, xemay: 2, chanh: 1, kct: 1, da: 2, thuHo: 2000000 })
+    expect(dtp.cmp.c.tiLe).toBeCloseTo(2 / 5)
     expect(dtp.groups.find(g => g.key === 'vtpD').tong).toBe(1)
   })
 

@@ -314,6 +314,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
 
   const notes = { other: 0, mismatch: [], notInDtt: 0, vtpMiss: 0, spxMiss: 0, huy: 0, ptStaff: 0, ptGuess: 0, rosterEmpty: !useRoster, dsghRows: ds.length, webSpx: 0, online: 0, kenh: { c: 0, dtp: 0 } }
   const orders = []
+  const allOrders = [] // mọi đơn trước khi lọc Đơn C / Đơn DTP (cho khung so sánh C / DTP)
   for (const r of byKien.values()) {
     const d = dtt.get(r.kien)
     if (useRoster) {
@@ -398,6 +399,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
     // chành xe luôn tính vào Đơn C (Đơn DTP gần như không gửi chành)
     o.kenh = o.group === 'chanh' ? 'c' : fold(d?.tao) === 'adminit' || (!d?.tao && o.group === 'vtpD') ? 'dtp' : 'c'
     notes.kenh[o.kenh]++
+    allOrders.push(o)
     if (kenh !== 'all' && o.kenh !== kenh) continue
     orders.push(o)
   }
@@ -433,6 +435,22 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
     }
   }
   all.tiLe = all.tong - all.kct ? all.da / (all.tong - all.kct) : 0
+  // Khung "Theo nhóm đơn C / DTP": số liệu từng bên, tính trên mọi đơn (không theo nút lọc)
+  const cmp = {}
+  for (const k of ['c', 'dtp']) {
+    const x = { ...blank(), oto: 0, xemay: 0, chanh: 0, dt: 0, thuHo: 0 }
+    const tinh = new Set()
+    for (const o of allOrders) {
+      if (o.kenh !== k) continue
+      add(x, o.st)
+      if (o.group === 'oto' || o.group === 'xemay' || o.group === 'chanh') x[o.group]++
+      else x.dt++
+      if (o.st === 'da' && (o.group === 'oto' || o.group === 'xemay')) x.thuHo += o.thuHo
+      tinh.add(o.tinh)
+    }
+    cmp[k] = { ...x, tinh: tinh.size, tiLe: x.tong - x.kct ? x.da / (x.tong - x.kct) : null }
+  }
+  cmp.tinhAll = new Set(allOrders.map(o => o.tinh)).size // số tỉnh chung (1 tỉnh có cả C và DTP chỉ đếm 1 lần)
   const groupList = GROUPS.map(x => {
     const g = groups[x.key]
     return { ...g, tiLe: g.tong - g.kct ? g.da / (g.tong - g.kct) : 0, ten: g.ten.size, tinh: [...g.tinh.entries()].sort((a, b) => b[1] - a[1]).map(([t]) => t), chanh: g.chanh.size }
@@ -500,7 +518,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
     const nhom = o.lyDoTrong ? VAN_DE[5] : vanDeNhom(o.reason)
     const g = vdMap.get(nhom) || { nhom, rows: [], web: [] }
     const by = o.src === 'vtp' ? groups[o.group].label : o.src === 'spx' ? 'SPX' : o.by
-    const row = { kien: o.kien, ngay: o.ngay, kh: o.kh, nn: o.nn, vanDe: o.reason, src: o.src, by, tinh: o.tinh, ttGoc: o.ttGoc || '' }
+    const row = { kien: o.kien, ngay: o.ngay, kh: o.kh, nn: o.nn, vanDe: o.reason, src: o.src, by, tinh: o.tinh, ttGoc: o.ttGoc || '', kenh: o.kenh }
     ;(o.web ? g.web : g.rows).push(row)
     vdMap.set(nhom, g)
   }
@@ -528,7 +546,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
   return {
     all, groups: groupList, tuyen, best, worst, byDay, days, from, to, lastDay, capNhat,
     dangLast: byDay.find(d => d.ngay === lastDay)?.dang || 0,
-    nv, vanDe, notes: { ...notes, ngoaiDs: [...ngoaiDs.values()].sort((a, b) => b.n - a.n) },
+    nv, vanDe, cmp, notes: { ...notes, ngoaiDs: [...ngoaiDs.values()].sort((a, b) => b.n - a.n) },
     // gợi ý thêm vào danh sách: có danh sách thì là người bị loại (ngoài danh sách), chưa có thì là người giao trong file
     suggestStaff: useLists ? [...ngoaiDs.values()].map(x => ({ ten: x.ten, sdt: x.sdt, pt: x.oto > x.xemay ? 'oto' : 'xemay' })).sort((a, b) => a.ten.localeCompare(b.ten, 'vi'))
       : [...sug.values()].sort((a, b) => a.ten.localeCompare(b.ten, 'vi')),
