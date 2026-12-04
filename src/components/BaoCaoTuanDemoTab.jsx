@@ -19,6 +19,7 @@ const EDIT_KEY = 'bctuan_vande_edit' // phần anh sửa ở mục Vấn đề p
 const WEEKS_KEY = 'bctuan_hcm_weeks'
 const TITLE_KEY = 'bctuan_hcm_title'
 const RANGE_KEY = 'bctuan_hcm_range'
+const MANUAL_KEY = 'bctuan_hcm_manual' // số nhập tay như bản cũ: chưa giao theo khách hàng (Đơn C, Đơn DTP), chưa gửi chành (Đơn C)
 
 const FLOWS = [{ key: 'tt', label: 'Đơn truyền thống' }, { key: 'so', label: 'Đơn SO' }]
 const SLOT = {
@@ -153,6 +154,7 @@ export default function BaoCaoTuanDemoTab() {
   const [weeks, setWeeks] = useState(() => readJson(WEEKS_KEY, []))
   const [title, setTitle] = useState(() => opsStore.getItem(TITLE_KEY) || 'CPC1HN Logistics — Kho HCM')
   const [range, setRange] = useState(() => readJson(RANGE_KEY, { from: '', to: '' }))
+  const [manual, setManual] = useState(() => readJson(MANUAL_KEY, {}))
   const [flow, setFlow] = useState('tt')
   const [view, setView] = useState('live')
   const [ym, setYm] = useState('')
@@ -165,7 +167,7 @@ export default function BaoCaoTuanDemoTab() {
   const reportRef = useRef(null)
   const rosterSet = useMemo(() => parseStaffRoster(rosterText), [rosterText])
 
-  const rTT = useMemo(() => (files.dsgh?.rows?.length ? buildBaoCaoTuanHcm({ files, rosterSet, staff, hoTro, range, boWebSpx: true }) : null), [files, rosterSet, staff, hoTro, range])
+  const rTT = useMemo(() => (files.dsgh?.rows?.length ? buildBaoCaoTuanHcm({ files, rosterSet, staff, hoTro, range, boWebSpx: true, manual }) : null), [files, rosterSet, staff, hoTro, range, manual])
   const rSO = useMemo(() => (files.so?.rows?.length ? buildBaoCaoSo({ files, rosterSet, range, staff, hoTro }) : null), [files, rosterSet, range, staff, hoTro])
   const liveFrom = rTT?.from || rSO?.from || ''
   const liveTo = rTT?.to || rSO?.to || ''
@@ -181,7 +183,7 @@ export default function BaoCaoTuanDemoTab() {
   const from = entry ? entry.from : liveFrom
   const to = entry ? entry.to : liveTo
   const weekLabel = from && to ? `${dm(from)}–${dm(to)}` : ''
-  const countTT = entry ? (entry.tt ? entry.tt.r.all.all.tong : null) : rTT ? rTT.notes.kenh.c + rTT.notes.kenh.dtp : null
+  const countTT = entry ? (entry.tt ? entry.tt.r.all.dem?.total ?? entry.tt.r.all.all.tong : null) : rTT ? rTT.dem?.total ?? rTT.notes.kenh.c + rTT.notes.kenh.dtp : null
   const countSO = entry ? (entry.so ? entry.so.r.tong : null) : rSO ? rSO.tong : null
 
   // ----- File -----
@@ -236,6 +238,8 @@ export default function BaoCaoTuanDemoTab() {
     if (unsaved && !window.confirm('Tuần đang làm chưa lưu (hoặc có file mới sau lần lưu). Bỏ các file hiện tại để tải tuần mới? Không thể hoàn tác.')) return
     for (const k of SLOT_KEYS) opsStore.removeItem(FILE_KEY(k))
     opsStore.removeItem(RANGE_KEY)
+    opsStore.removeItem(MANUAL_KEY)
+    setManual({})
     setFiles(Object.fromEntries(SLOT_KEYS.map(k => [k, null])))
     setErrs({})
     setRange({ from: '', to: '' })
@@ -269,6 +273,7 @@ export default function BaoCaoTuanDemoTab() {
     opsStore.setItem(EDIT_KEY, JSON.stringify(next))
   }
   const saveRange = next => { setRange(next); opsStore.setItem(RANGE_KEY, JSON.stringify(next)) }
+  const saveManual = (k, v) => { const next = { ...manual, [k]: v === '' ? '' : Math.max(0, Math.floor(Number(v) || 0)) }; setManual(next); opsStore.setItem(MANUAL_KEY, JSON.stringify(next)) }
   const saveImage = async () => {
     if (!reportRef.current) return
     setBusy(true)
@@ -420,6 +425,10 @@ export default function BaoCaoTuanDemoTab() {
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
+              {flow === 'tt' && !entry && rTT?.dem && [['cChuaGiao', 'Đơn C chưa giao theo KH'], ['dChuaGiao', 'Đơn DTP chưa giao theo KH'], ['cChuaGui', 'Đơn C chưa gửi chành']].map(([k, label]) => (
+                <label key={k} className="flex items-center gap-1">{label}:
+                  <input type="number" min="0" value={manual[k] ?? ''} onChange={e => saveManual(k, e.target.value)} aria-label={label} className={`${selCls} w-20 text-right`} /></label>
+              ))}
               <button type="button" onClick={() => void saveImage()} disabled={busy} className="sheet-tab-action ml-auto"><Download size={13} /> {busy ? 'Đang tạo ảnh…' : 'Tải ảnh báo cáo'}</button>
             </div>
             <div ref={reportRef}>
