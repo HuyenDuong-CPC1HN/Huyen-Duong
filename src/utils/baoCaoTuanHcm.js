@@ -83,6 +83,19 @@ const getter = (row, cols) => name => {
 // aoa: mảng các dòng (sheet_to_json header:1) → { slot, rows, info } hoặc null nếu không nhận ra.
 export function parseBctSheet(aoa) {
   if (!Array.isArray(aoa)) return null
+  // Danh sách đơn hàng gộp cùng khách hàng (phiếu CB): Mã phiếu …CB, Mã đơn hàng (các đơn cách nhau ";"), VĐ Viettel/SPX
+  let hc = findRow(aoa, c => c.includes('Mã phiếu') && c.includes('Mã đơn hàng') && c.includes('VĐ Viettel/SPX'))
+  if (hc >= 0) {
+    const cols = colMap(aoa[hc])
+    const rows = []
+    for (const r of aoa.slice(hc + 1)) {
+      const g = getter(r, cols)
+      const phieu = str(g('Mã phiếu'))
+      const dons = str(g('Mã đơn hàng')).split(/[;,]/).map(str).filter(Boolean)
+      if (phieu || dons.length) rows.push({ phieu, mvd: str(g('VĐ Viettel/SPX')), n: Math.max(1, dons.length) })
+    }
+    return { slot: 'cb', rows, info: '' }
+  }
   // Danh sách giao hàng
   let h = findRow(aoa, c => c.includes('Mã kiện hàng') && c.includes('Phương tiện') && c.includes('Hạn chuyển'))
   if (h >= 0) {
@@ -113,7 +126,7 @@ export function parseBctSheet(aoa) {
       if (!kien) continue
       rows.push({
         kien, boc: str(g('Bốc hàng')), dong: str(g('Đóng hàng')), dt: str(g('Đơn vị vận chuyển')) || str(g('Đối tác vận chuyển')), tao: str(g('Người tạo kiện')),
-        mvd: str(g('Mã vận đơn')), maKh: str(g('Mã khách hàng')), kh: str(g('Tên khách hàng')) || str(g('Khách hàng')),
+        mvd: str(g('Mã vận đơn')), hd: str(g('Mã hóa đơn')), maKh: str(g('Mã khách hàng')), kh: str(g('Tên khách hàng')) || str(g('Khách hàng')),
         ngay: day(g('Ngày tạo')) || day(g('Ngày tạo kiện')),
       })
     }
@@ -254,10 +267,21 @@ function rosterIndex(rosterSet) {
 }
 
 // ---------- Dựng báo cáo ----------
-// Số đơn trong 1 vận đơn VTP theo Mã đơn hàng (như bản cũ): mỗi mã cách nhau dấu phẩy là 1 đơn, mã gộp "CB" = 2
-export function vtpWeight(maDon) {
-  const parts = String(maDon || '').split(',').map(x => x.trim()).filter(Boolean)
-  return parts.length ? parts.reduce((n, x) => n + (x.toUpperCase().includes('CB') ? 2 : 1), 0) : 1
+// Số đơn trong 1 vận đơn VTP theo Mã đơn hàng: mỗi mã (cách nhau dấu phẩy / chấm phẩy) là 1 đơn; mã phiếu gộp "…CB"
+// tra file Đơn hàng gộp cùng khách hàng (cbByPhieu: mã phiếu → số đơn thực tế), không có thì tạm tính 2 như bản cũ.
+// Trả về { n, cbMiss } (cbMiss: số mã CB không tra được).
+export function vtpWeight(maDon, cbByPhieu = null) {
+  const parts = String(maDon || '').split(/[;,]/).map(x => x.trim()).filter(Boolean)
+  if (!parts.length) return { n: 1, cbMiss: 0 }
+  let n = 0
+  let cbMiss = 0
+  for (const x of parts) {
+    if (!x.toUpperCase().includes('CB')) { n++; continue }
+    const hit = cbByPhieu?.get(x.toUpperCase())
+    if (hit) n += hit
+    else { n += 2; cbMiss++ }
+  }
+  return { n, cbMiss }
 }
 export function addDays(iso, n) {
   const d = new Date(`${iso}T00:00:00Z`)
@@ -318,7 +342,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
     ptCount.set(k, c)
   }
 
-  const notes = { other: 0, mismatch: [], notInDtt: 0, vtpMiss: 0, spxMiss: 0, huy: 0, ptStaff: 0, ptGuess: 0, rosterEmpty: !useRoster, dsghRows: ds.length, webSpx: 0, online: 0, kenh: { c: 0, dtp: 0 }, noDtt: !(files.dtt?.rows?.length), vtpOther: 0, vtpDsgh: 0 }
+  const notes = { other: 0, mismatch: [], notInDtt: 0, vtpMiss: 0, spxMiss: 0, huy: 0, ptStaff: 0, ptGuess: 0, rosterEmpty: !useRoster, dsghRows: ds.length, webSpx: 0, online: 0, kenh: { c: 0, dtp: 0 }, noDtt: !(files.dtt?.rows?.length), vtpOther: 0, vtpDsgh: 0, cbMiss: 0 }
   // Có file VTP: đơn VTP đếm thẳng từ 2 file (Kho C → Đơn C, Kho DTP → Đơn DTP), không đếm dòng VTP trong Danh sách giao hàng
   const vtpFromFiles = vtpC.size > 0 || vtpD.size > 0
   const orders = []
@@ -420,8 +444,15 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
     for (const r of files.dtt?.rows || []) {
       if (!r.mvd) continue
       const k = r.mvd.toUpperCase()
-      if (!dttMvd.has(k)) dttMvd.set(k, { kien: new Set(), row: r })
-      dttMvd.get(k).kien.add(r.kien)
+      if (!dttMvd.has(k)) dttMvd.set(k, { don: new Set(), row: r })
+      dttMvd.get(k).don.add(r.hd || `${r.kien}#${dttMvd.get(k).don.size}`) // mỗi hoá đơn = 1 đơn (như bản cũ: mỗi dòng nội bộ = 1 đơn)
+    }
+    // File Đơn hàng gộp cùng khách hàng (CB): số đơn thực tế theo mã vận đơn / mã phiếu
+    const cbByMvd = new Map()
+    const cbByPhieu = new Map()
+    for (const c of files.cb?.rows || []) {
+      if (c.mvd) cbByMvd.set(c.mvd.toUpperCase(), c.n)
+      if (c.phieu) cbByPhieu.set(c.phieu.toUpperCase(), c.n)
     }
     for (const [file, group] of [[files.vtpC, 'vtpC'], [files.vtpD, 'vtpD']]) {
       const seen = new Set()
@@ -443,7 +474,13 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
           kien: `VTP-${v.mvd}`, mvd: v.mvd, ngay: v.ngay || '', kh: m?.row.kh || v.nn || '', nn: v.nn || '', tinh: cleanTinh(v.tinh), thuHo: 0, by: '', ten: '', kho: false,
           group, st, ttGoc: v.tt, reason: v.lyDo || `${v.tt} — VTP không ghi lý do`, lyDoTrong: !v.lyDo, src: 'vtp', web: false, kenh: group === 'vtpD' ? 'dtp' : 'c',
         }
-        const w = m ? m.kien.size : vtpWeight(v.maDon)
+        // số đơn: file CB theo mã vận đơn → Bảng check kiện hàng (số hoá đơn cùng mã vận đơn) → Mã đơn hàng của VTP
+        let w = cbByMvd.get(code) || (m ? m.don.size : 0)
+        if (!w) {
+          const vw = vtpWeight(v.maDon, cbByPhieu)
+          w = vw.n
+          notes.cbMiss += vw.cbMiss
+        }
         for (let i = 0; i < w; i++) {
           const x = i ? { ...o, kien: `${o.kien}#${i}`, dup: true } : o
           notes.kenh[x.kenh]++

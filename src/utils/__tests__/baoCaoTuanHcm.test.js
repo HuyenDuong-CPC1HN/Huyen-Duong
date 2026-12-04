@@ -204,13 +204,19 @@ describe('baoCaoTuanHcm — dựng báo cáo', () => {
   })
 
   it('đếm đơn VTP như bản cũ: số kiện khớp Bảng check kiện hàng theo mã vận đơn, không khớp thì theo Mã đơn hàng (CB = 2)', () => {
-    expect(vtpWeight('FB1, FB2')).toBe(2)
-    expect(vtpWeight('CB001,FB3')).toBe(3)
-    expect(vtpWeight('')).toBe(1)
+    expect(vtpWeight('FB1, FB2')).toEqual({ n: 2, cbMiss: 0 })
+    expect(vtpWeight('001CB,FB3')).toEqual({ n: 3, cbMiss: 1 }) // chưa có file CB: mã CB tạm tính 2
+    expect(vtpWeight('001CB,FB3', new Map([['001CB', 4]]))).toEqual({ n: 5, cbMiss: 0 }) // có file CB: số đơn thực tế
+    expect(vtpWeight('')).toEqual({ n: 1, cbMiss: 0 })
+    // file Đơn hàng gộp cùng khách hàng
+    const cbFile = parse([['STT', 'Trạng thái', 'Mã phiếu', 'Mã đơn hàng', 'VĐ Viettel/SPX'], [1, 'Mới tạo', '001CB', 'DU1;DU2;DU3', '111']])
+    expect(cbFile).toMatchObject({ slot: 'cb', rows: [{ phieu: '001CB', mvd: '111', n: 3 }] })
+    const r9 = buildBaoCaoTuanHcm({ files: { ...files, cb: cbFile }, rosterSet, staff, hoTro })
+    expect(r9.groups.find(g => g.key === 'vtpC').tong).toBe(3) // vận đơn 111 gộp 3 đơn
     const H2 = [...DTT_H, 'Mã vận đơn']
     const dtt3 = parse([H2, ...dttAoa.slice(1).map(r => [...r, '']), [...dt('KX1', 'VIETTELPOST', KHO, KHO2, 'adminIT'), '333'], [...dt('KX2', 'VIETTELPOST', KHO, KHO2, 'adminIT'), '333']])
     const r8 = buildBaoCaoTuanHcm({ files: { ...files, dtt: dtt3 }, rosterSet, staff, hoTro })
-    expect(r8.groups.find(g => g.key === 'vtpD').tong).toBe(2) // vận đơn 333 gồm 2 kiện
+    expect(r8.groups.find(g => g.key === 'vtpD').tong).toBe(2) // vận đơn 333 gồm 2 kiện (2 dòng / hoá đơn)
     expect(r8.vanDe.flatMap(v => v.rows).filter(x => x.kien.startsWith('VTP-333')).length).toBe(0) // không thất bại, không trùng dòng
   })
 })
