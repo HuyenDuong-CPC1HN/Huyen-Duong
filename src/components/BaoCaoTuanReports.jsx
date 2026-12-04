@@ -306,7 +306,7 @@ export function ReportSO({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit }) {
         {r.tong > 0 && (
           <div>
             <div className="flex h-11 rounded-xl overflow-hidden" role="img" aria-label="Cơ cấu đơn SO theo kênh" data-testid="so-mix">
-              {parts.map(p => <div key={p.label} title={`${p.label}: ${fmt(p.tong)}`} className="flex items-center justify-center font-extrabold text-[13px] whitespace-nowrap overflow-hidden" style={{ width: `${(p.tong / r.tong) * 100}%`, background: p.color, color: p.color === '#bfdbfe' ? '#1e3a8a' : '#fff' }}>{p.tong / r.tong > 0.07 ? fmt(p.tong) : ''}</div>)}
+              {parts.map(p => <div key={p.label} title={`${p.label}: ${fmt(p.tong)}`} className={`flex items-center justify-center font-extrabold whitespace-nowrap overflow-hidden ${p.tong / r.tong < 0.05 ? 'text-[11px]' : 'text-[13px]'}`} style={{ width: `${(p.tong / r.tong) * 100}%`, background: p.color, color: p.color === '#bfdbfe' ? '#1e3a8a' : '#fff' }}>{p.tong / r.tong >= 0.015 ? fmt(p.tong) : ''}</div>)}
             </div>
             <div className="flex flex-wrap gap-x-4 gap-y-1.5 mt-2 text-[12.5px]">
               {parts.map(p => <span key={p.label} className="inline-flex items-center gap-1.5"><i className="w-[11px] h-[11px] rounded-sm inline-block" style={{ background: p.color }} />{p.label} <b className="tabular-nums">{pct(p.tong / r.tong)}</b></span>)}
