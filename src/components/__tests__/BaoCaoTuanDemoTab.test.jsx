@@ -70,6 +70,14 @@ describe('BaoCaoTuanDemoTab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sửa Nhà thuốc Hai' }))
     fireEvent.click(screen.getByRole('button', { name: '↺ Gốc' }))
     expect(JSON.parse(store.values.get('bctuan_vande_edit'))).toEqual({})
+    // Xoá dòng khỏi mục Vấn đề (có hỏi lại), Hiện lại được
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Xoá Nhà thuốc Hai' }))
+    expect(screen.queryByText('Nhà thuốc Hai')).toBeNull()
+    expect(JSON.parse(store.values.get('bctuan_vande_edit')).K2).toEqual({ an: true })
+    fireEvent.click(screen.getByRole('button', { name: '↺ Hiện lại' }))
+    expect(screen.getByText('Nhà thuốc Hai')).toBeInTheDocument()
+    expect(JSON.parse(store.values.get('bctuan_vande_edit'))).toEqual({})
     expect(screen.getByText('Thời gian nhận hàng — 1 thất bại')).toBeInTheDocument()
   })
 

@@ -262,7 +262,7 @@ export default function BaoCaoTuanDemoTab() {
     opsStore.setItem(NVKD_KEY, JSON.stringify(next))
   }
   const saveEdit = (kien, patch) => {
-    const next = { ...edits }
+    const next = { ...readJson(EDIT_KEY, {}) } // đọc bản mới nhất: "Hiện lại" gọi nhiều lần liên tiếp
     if (patch) next[kien] = patch
     else delete next[kien]
     setEdits(next)

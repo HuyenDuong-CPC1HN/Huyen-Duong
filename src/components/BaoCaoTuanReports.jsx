@@ -150,9 +150,24 @@ function VanDe({ vanDe, nvkd, onNvkd, edits = {}, onEdit }) {
     const base = { ...x, nhom: v.nhom, tt: x.src === 'tt' || x.src === 'chanh' ? 'Thất bại' : x.ttGoc || 'Thất bại' }
     return edits[x.kien] ? { ...base, ...edits[x.kien] } : base
   }))
-  const groups = VAN_DE_SHOW.map(nhom => ({ nhom, list: items.filter(x => x.nhom === nhom).sort((a, b) => (a.ngay || '').localeCompare(b.ngay || '') || a.kh.localeCompare(b.kh, 'vi')) })).filter(g => g.list.length)
-  if (!groups.length) return <div className="text-sm text-slate-500">Tuần này không có đơn giao thất bại.</div>
-  return groups.map(g => (
+  // Dòng anh/chị bấm Xoá: ẩn khỏi báo cáo (lưu theo mã kiện, hiện lại được); số liệu tổng phía trên không đổi
+  const hidden = items.filter(x => x.an)
+  const shown = items.filter(x => !x.an)
+  const groups = VAN_DE_SHOW.map(nhom => ({ nhom, list: shown.filter(x => x.nhom === nhom).sort((a, b) => (a.ngay || '').localeCompare(b.ngay || '') || a.kh.localeCompare(b.kh, 'vi')) })).filter(g => g.list.length)
+  const restore = () => {
+    for (const x of hidden) {
+      const rest = { ...(edits[x.kien] || {}) }
+      delete rest.an
+      onEdit(x.kien, Object.keys(rest).length ? rest : null)
+    }
+  }
+  const removeRow = x => { if (window.confirm(`Xoá dòng ${x.kh} khỏi mục Vấn đề phát sinh? (Hiện lại được ở cuối mục)`)) onEdit(x.kien, { ...(edits[x.kien] || {}), an: true }) }
+  const restoreBar = hidden.length > 0 && onEdit ? (
+    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500" data-noexport="1">Đã xoá {fmt(hidden.length)} dòng khỏi mục này.
+      <button type="button" className="sheet-tab-action" onClick={restore}>↺ Hiện lại</button></div>
+  ) : null
+  if (!groups.length) return <><div className="text-sm text-slate-500">Tuần này không có đơn giao thất bại.</div>{restoreBar}</>
+  return <>{groups.map(g => (
     <div key={g.nhom} className="flex flex-col min-w-0">
       <div className={`flex items-center justify-between rounded-lg px-3 py-2 ${VD_CLS[g.nhom] || 'bg-slate-100 text-slate-800'}`}>
         <b className="text-sm">{g.nhom} — {fmt(g.list.length)} thất bại</b><span className="text-xs">{new Set(g.list.filter(x => !x.web).map(x => x.kh)).size} KH · {g.list.filter(x => x.web).length} website</span>
@@ -174,13 +189,16 @@ function VanDe({ vanDe, nvkd, onNvkd, edits = {}, onEdit }) {
               <td className={td}>{nvkd[x.kien] || <span className="text-slate-300">—</span>}</td>
               <td className={`${td} font-bold`}>{x.tinh}</td>
               <td className={td}><span className="rounded-full bg-red-100 text-red-600 text-[11px] font-extrabold px-2 py-0.5 whitespace-nowrap">{x.tt}</span></td>
-              <td className={td} data-noexport="1">{onEdit && <button type="button" className="sheet-tab-action whitespace-nowrap" aria-label={`Sửa ${x.kh}`} onClick={() => setEditing(x.kien)}>✎ Sửa</button>}</td>
+              <td className={td} data-noexport="1">{onEdit && <div className="flex flex-col gap-1">
+                <button type="button" className="sheet-tab-action whitespace-nowrap" aria-label={`Sửa ${x.kh}`} onClick={() => setEditing(x.kien)}>✎ Sửa</button>
+                <button type="button" className="sheet-tab-action whitespace-nowrap text-red-600" aria-label={`Xoá ${x.kh}`} onClick={() => removeRow(x)}>🗑 Xoá</button>
+              </div>}</td>
             </tr>
           )))}
         </tbody>
       </table></div>
     </div>
-  ))
+  ))}{restoreBar}</>
 }
 
 const shell = 'flex flex-col gap-3 bg-[#eef1f5] p-3 rounded-2xl text-slate-900'
