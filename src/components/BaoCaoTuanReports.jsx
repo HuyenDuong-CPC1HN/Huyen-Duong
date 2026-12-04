@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { GROUPS } from '../utils/baoCaoTuanHcm'
+import { GROUPS, VAN_DE_SHOW } from '../utils/baoCaoTuanHcm'
 
 // Phần báo cáo (đúng mẫu giao ban mới) của tab Báo cáo tuần (Demo): luồng Đơn truyền thống và luồng Đơn SO.
 // Nhận số liệu đã tính sẵn (buildBaoCaoTuanHcm / buildBaoCaoSo hoặc bản đã lưu của tuần cũ).
@@ -17,7 +17,6 @@ const VD_CLS = {
   'Hàng hoá — Thất lạc / Hoàn': 'bg-sky-100 text-sky-900',
 }
 const SRC = { tt: ['bg-blue-100 text-blue-700', 'Trực tiếp'], chanh: ['bg-slate-200 text-slate-700', 'Chành xe'], vtp: ['bg-red-100 text-red-700', 'VTP'], spx: ['bg-orange-100 text-orange-700', 'SPX'] }
-const SHOP_CLS = ['#f97316', '#0ea5e9', '#1d4ed8', '#16a34a', '#64748b']
 const tinhText = list => (list.length === 1 ? list[0] : `${list.length} tỉnh`)
 const td = 'px-2 py-2 border-b border-slate-100'
 const th = 'px-2 py-2 text-[11px] uppercase tracking-wide text-slate-400 font-semibold border-b border-slate-200 whitespace-nowrap'
@@ -77,7 +76,7 @@ function DayChart({ byDay, lastDay, series }) {
       <div className="flex flex-wrap items-center gap-3 text-xs font-extrabold text-slate-800">ĐƠN THEO NGÀY
         {series.map(s => <span key={s.key} className="flex items-center gap-1 text-[11px]" style={{ color: s.color }}><i className="w-2.5 h-2.5 rounded-sm inline-block" style={{ background: s.color }} />{s.label}</span>)}
       </div>
-      <svg viewBox={`0 0 ${Math.max(1, byDay.length) * W} ${H + 34}`} className="w-full" role="img" aria-label="Đơn theo ngày">
+      <svg viewBox={`0 0 ${Math.max(1, byDay.length) * W} ${H + 34}`} className="w-full" style={{ maxHeight: 240 }} role="img" aria-label="Đơn theo ngày">
         {byDay.map((d, i) => {
           const x = i * W
           const last = d.ngay === lastDay
@@ -95,41 +94,73 @@ function DayChart({ byDay, lastDay, series }) {
   )
 }
 
-function NvkdInput({ kien, value, onSave, label }) {
-  const [v, setV] = useState(value || '')
-  return <input value={v} onChange={e => setV(e.target.value)} onBlur={() => { if (v !== (value || '')) onSave(kien, v) }} placeholder="điền tay…" aria-label={`NV kinh doanh ${label}`}
-    className="w-full min-w-[110px] text-[12.5px] border border-dashed border-amber-400 bg-amber-50 rounded-md px-1.5 py-0.5" />
+// Mục "Các vấn đề phát sinh": mỗi đơn thất bại 1 dòng, nút ✎ Sửa để sửa khách hàng, vấn đề, nhóm, NV kinh doanh, tỉnh, trạng thái.
+// Phần sửa lưu theo mã kiện (edits), "↺ Gốc" trả về đúng dữ liệu file. Nút Sửa không đưa vào ảnh báo cáo (data-noexport).
+function EditRow({ x, nvkd, onSave, onCancel, onReset }) {
+  const [f, setF] = useState({ kh: x.kh, vanDe: x.vanDe, nhom: x.nhom, nv: nvkd || '', tinh: x.tinh, tt: x.tt })
+  const set = k => e => setF(v => ({ ...v, [k]: e.target.value }))
+  const inp = 'w-full min-w-[90px] text-[12.5px] border border-blue-300 rounded-md px-1.5 py-0.5 bg-white'
+  return (
+    <tr className="align-top bg-blue-50/60">
+      <td className={`${td} text-slate-500 whitespace-nowrap`}>{dm(x.ngay)}</td>
+      <td className={td}><input value={f.kh} onChange={set('kh')} aria-label="Sửa khách hàng" className={inp} /><div className="text-[11px] text-slate-400">Mã kiện {x.kien}</div></td>
+      <td className={td}><input value={f.vanDe} onChange={set('vanDe')} aria-label="Sửa vấn đề" className={inp} />
+        <select value={f.nhom} onChange={set('nhom')} aria-label="Nhóm vấn đề" className={`${inp} mt-1`}>{VAN_DE_SHOW.map(n => <option key={n} value={n}>{n}</option>)}</select></td>
+      <td className={td}><SrcChip x={x} /></td>
+      <td className={td}><input value={f.nv} onChange={set('nv')} aria-label="Sửa NV kinh doanh" className={`${inp} border-dashed border-amber-400 bg-amber-50`} /></td>
+      <td className={td}><input value={f.tinh} onChange={set('tinh')} aria-label="Sửa tỉnh" className={inp} /></td>
+      <td className={td}><input value={f.tt} onChange={set('tt')} aria-label="Sửa trạng thái" className={inp} /></td>
+      <td className={td} data-noexport="1"><div className="flex flex-col gap-1">
+        <button type="button" className="sheet-tab-action is-primary" onClick={() => onSave(f)}>Lưu</button>
+        <button type="button" className="sheet-tab-action" onClick={onCancel}>Huỷ</button>
+        <button type="button" className="sheet-tab-action" title="Trả về đúng dữ liệu từ file" onClick={onReset}>↺ Gốc</button>
+      </div></td>
+    </tr>
+  )
 }
 
-function VanDe({ vanDe, nvkd, onNvkd }) {
-  if (!vanDe.length) return <div className="text-sm text-slate-500">Tuần này không có đơn giao thất bại.</div>
-  return vanDe.map(v => (
-    <div key={v.nhom} className="flex flex-col min-w-0">
-      <div className={`flex items-center justify-between rounded-lg px-3 py-2 ${VD_CLS[v.nhom] || 'bg-slate-100 text-slate-800'}`}>
-        <b className="text-sm">{v.nhom} — {fmt(v.tong)} thất bại</b><span className="text-xs">{v.kh} KH · {v.web.length} website</span>
+function SrcChip({ x }) {
+  const s = SRC[x.src] || SRC.tt
+  const by = x.src === 'tt' || x.src === 'chanh' ? x.by : x.src === 'vtp' ? x.by.replace('ViettelPost · ', '') : ''
+  return <><span className={`text-[11px] font-bold rounded-md px-1.5 py-px whitespace-nowrap ${s[0]}`}>{s[1]}</span>{by ? <span className="text-xs text-slate-500"> {by}</span> : null}</>
+}
+
+// Độ rộng cột cố định để các nhóm vấn đề thẳng hàng với nhau
+const VD_COLS = ['7%', '17%', '21%', '14%', '12%', '10%', '11%', '8%']
+
+function VanDe({ vanDe, nvkd, onNvkd, edits = {}, onEdit }) {
+  const [editing, setEditing] = useState('')
+  const items = vanDe.flatMap(v => [...v.rows.map(x => ({ ...x, web: false })), ...v.web.map(x => ({ ...x, web: true, kh: x.nn || x.kh }))].map(x => {
+    const base = { ...x, nhom: v.nhom, tt: x.src === 'tt' || x.src === 'chanh' ? 'Thất bại' : x.ttGoc || 'Thất bại' }
+    return edits[x.kien] ? { ...base, ...edits[x.kien] } : base
+  }))
+  const groups = VAN_DE_SHOW.map(nhom => ({ nhom, list: items.filter(x => x.nhom === nhom).sort((a, b) => (a.ngay || '').localeCompare(b.ngay || '') || a.kh.localeCompare(b.kh, 'vi')) })).filter(g => g.list.length)
+  if (!groups.length) return <div className="text-sm text-slate-500">Tuần này không có đơn giao thất bại.</div>
+  return groups.map(g => (
+    <div key={g.nhom} className="flex flex-col min-w-0">
+      <div className={`flex items-center justify-between rounded-lg px-3 py-2 ${VD_CLS[g.nhom] || 'bg-slate-100 text-slate-800'}`}>
+        <b className="text-sm">{g.nhom} — {fmt(g.list.length)} thất bại</b><span className="text-xs">{new Set(g.list.filter(x => !x.web).map(x => x.kh)).size} KH · {g.list.filter(x => x.web).length} website</span>
       </div>
-      <div className="overflow-x-auto"><table className="w-full text-[13px] border-collapse">
-        <thead><tr>{['Ngày', 'Khách hàng', 'Vấn đề', 'Giao bởi', 'NV kinh doanh', 'Tỉnh', 'Trạng thái'].map(h => <th key={h} className={`${th} text-left`}>{h}</th>)}</tr></thead>
+      <div className="overflow-x-auto"><table className="w-full min-w-[860px] table-fixed text-[13px] border-collapse">
+        <colgroup>{VD_COLS.map((w, i) => <col key={i} style={{ width: w }} {...(i === VD_COLS.length - 1 ? { 'data-noexport': '1' } : {})} />)}</colgroup>
+        <thead><tr>{['Ngày', 'Khách hàng', 'Vấn đề', 'Giao bởi', 'NV kinh doanh', 'Tỉnh', 'Trạng thái'].map(h => <th key={h} className={`${th} text-left`}>{h}</th>)}<th className={th} data-noexport="1" /></tr></thead>
         <tbody>
-          {v.rows.map(x => (
+          {g.list.map(x => (editing === x.kien ? (
+            <EditRow key={x.kien} x={x} nvkd={nvkd[x.kien]} onCancel={() => setEditing('')}
+              onReset={() => { onEdit(x.kien, null); setEditing('') }}
+              onSave={f => { const { nv, ...rest } = f; onEdit(x.kien, rest); if (nv !== (nvkd[x.kien] || '')) onNvkd(x.kien, nv); setEditing('') }} />
+          ) : (
             <tr key={x.kien} className="align-top">
-              <td className={`${td} text-slate-500 whitespace-nowrap`}>{dm(x.ngay)}</td><td className={`${td} font-bold`}>{x.kh}</td>
+              <td className={`${td} text-slate-500 whitespace-nowrap`}>{dm(x.ngay)}</td>
+              <td className={td}><b>{x.kh}</b><div className="text-[11px] text-slate-400">Mã kiện {x.kien}</div></td>
               <td className={`${td} text-slate-600`}>{x.vanDe}</td>
-              <td className={td}><span className={`text-[11px] font-bold rounded-md px-1.5 py-px whitespace-nowrap ${SRC[x.src][0]}`}>{SRC[x.src][1]}</span> <span className="text-xs text-slate-500">{x.src === 'tt' || x.src === 'chanh' ? x.by : x.src === 'vtp' ? x.by.replace('ViettelPost · ', '') : ''}</span></td>
-              <td className={td}><NvkdInput kien={x.kien} value={nvkd[x.kien]} onSave={onNvkd} label={x.kh} /></td>
+              <td className={td}><SrcChip x={x} /></td>
+              <td className={td}>{nvkd[x.kien] || <span className="text-slate-300">—</span>}</td>
               <td className={`${td} font-bold`}>{x.tinh}</td>
-              <td className={td}><span className="rounded-full bg-red-100 text-red-600 text-[11px] font-extrabold px-2 py-0.5 whitespace-nowrap">{x.src === 'tt' || x.src === 'chanh' ? 'Thất bại' : x.ttGoc || 'Thất bại'}</span></td>
+              <td className={td}><span className="rounded-full bg-red-100 text-red-600 text-[11px] font-extrabold px-2 py-0.5 whitespace-nowrap">{x.tt}</span></td>
+              <td className={td} data-noexport="1">{onEdit && <button type="button" className="sheet-tab-action whitespace-nowrap" aria-label={`Sửa ${x.kh}`} onClick={() => setEditing(x.kien)}>✎ Sửa</button>}</td>
             </tr>
-          ))}
-          {v.web.length > 0 && (
-            <tr className="align-top">
-              <td className={`${td} text-slate-400`}>—</td>
-              <td className={td}><b className="text-[#1d6fd1]">website</b><div className="text-[11px] text-slate-400">{v.web.length} khách — {v.web.slice(0, 6).map(w => w.nn || w.kh).join(', ')}{v.web.length > 6 ? '…' : ''}</div></td>
-              <td className={`${td} text-slate-600`}>{v.webVanDe}</td>
-              <td className={td}>{v.webSrc.map(s => <span key={s} className={`text-[11px] font-bold rounded-md px-1.5 py-px mr-1 ${SRC[s][0]}`}>{SRC[s][1]}</span>)}<span className="rounded-full bg-blue-100 text-blue-700 text-[11px] font-extrabold px-2 py-0.5">{v.web.length} đơn</span></td>
-              <td className={`${td} text-slate-400`}>website</td><td className={`${td} text-slate-400`}>—</td><td className={td} />
-            </tr>
-          )}
+          )))}
         </tbody>
       </table></div>
     </div>
@@ -142,7 +173,7 @@ const section = 'rounded-2xl bg-white p-4 flex flex-col gap-3'
 const grpLabel = 'text-[11px] font-extrabold tracking-widest uppercase text-slate-500'
 
 // ===== Luồng Đơn truyền thống =====
-export function ReportTT({ r, title, weekLabel, kenhLabel, nvNhom, nvkd, onNvkd }) {
+export function ReportTT({ r, title, weekLabel, kenhLabel, nvNhom, nvkd, onNvkd, edits, onEdit }) {
   const { all, groups } = r
   const g = Object.fromEntries(groups.map(x => [x.key, x]))
   const doiTac = ['vtpC', 'vtpD', ...(g.spx?.tong ? ['spx'] : [])]
@@ -213,69 +244,114 @@ export function ReportTT({ r, title, weekLabel, kenhLabel, nvNhom, nvkd, onNvkd 
 
       <section className={section}>
         <SectionHead n={3} title="Các vấn đề phát sinh" />
-        <VanDe vanDe={r.vanDe} nvkd={nvkd} onNvkd={onNvkd} />
+        <VanDe vanDe={r.vanDe} nvkd={nvkd} onNvkd={onNvkd} edits={edits} onEdit={onEdit} />
       </section>
     </div>
   )
 }
 
 // ===== Luồng Đơn SO =====
-export function ReportSO({ r, title, weekLabel, nvkd, onNvkd }) {
+const SHOP_COLOR = ['#1e3a8a', '#2563eb', '#60a5fa', '#bfdbfe', '#94a3b8']
+const WEB_COLOR = '#9333ea'
+const rateCls = v => (v >= 0.8 ? 'bg-emerald-100 text-emerald-700' : v >= 0.6 ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-600')
+
+function Stack({ n, da, dang, tb, h = 'h-3' }) {
+  return (
+    <div className={`flex ${h} rounded-full overflow-hidden bg-slate-100`}>
+      {[[da, '#059669'], [dang, '#f97316'], [tb, '#ef4444']].map(([v, c], i) => <i key={i} className="block h-full" style={{ width: `${n ? (v / n) * 100 : 0}%`, background: c }} />)}
+    </div>
+  )
+}
+
+export function ReportSO({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit }) {
   const w = r.web
   const tbBy = new Map()
   for (const v of r.vanDe) for (const x of v.web) tbBy.set(x.ttGoc || 'Thất bại', (tbBy.get(x.ttGoc || 'Thất bại') || 0) + 1)
+  const tbText = [...tbBy.entries()].map(([k, n]) => `${k.toLowerCase()} ${n}`).join(' · ')
+  const shops = [...r.shops].filter(s => s.tong || s.code).sort((a, b) => b.tong - a.tong).map((s, i) => ({ ...s, color: s.code ? SHOP_COLOR[i % 4] : SHOP_COLOR[4] }))
+  const parts = [...shops.filter(s => s.tong).map(s => ({ label: s.label, tong: s.tong, color: s.color })), ...(w.tong ? [{ label: 'Website', tong: w.tong, color: WEB_COLOR }] : [])]
+  const maxShop = Math.max(1, ...shops.map(s => s.tong))
+  const dang = w.dang + w.chua
+  const tiLeOf = name => r.tuyen.find(t => t.tuyen === name)?.tiLe
   return (
     <div className={shell} style={font}>
       <Header eyebrow={`${title} · Đơn SO`} weekLabel={weekLabel} to={r.to} kpis={[
         ['Tổng đơn SO', fmt(r.tong), 'kiện hàng', 'text-white'],
         ['Sàn TMĐT', fmt(r.tmdt), `${pct(r.tong ? r.tmdt / r.tong : 0)} · ${r.shops.filter(s => s.tong).length} shop`, 'text-sky-300'],
         ['Website', fmt(w.tong), `${pct(r.tong ? w.tong / r.tong : 0)} · giao qua SPX`, 'text-purple-300'],
-        ['Website đã giao', fmt(w.da), `${pct(w.tiLe)} · đang ${fmt(w.dang + w.chua)}`, 'text-emerald-400'],
-        ['Website thất bại', fmt(w.tb), [...tbBy.entries()].map(([k, n]) => `${k.toLowerCase()} ${n}`).join(' · ') || 'không có', 'text-red-400'],
+        ['Website đã giao', fmt(w.da), `${pct(w.tiLe)} · đang ${fmt(dang)}`, 'text-emerald-400'],
+        ['Website thất bại', fmt(w.tb), tbText || 'không có', 'text-red-400'],
       ]} />
 
       <section className={section}>
         <SectionHead n={1} title="Đơn theo kênh bán" />
-        <div className={grpLabel}>Sàn TMĐT — chi tiết theo shop</div>
-        <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
-          {r.shops.map((s, i) => (
-            <div key={s.label} className="rounded-xl border border-slate-200 p-3.5 flex flex-col gap-1 min-w-0" style={{ borderLeft: `4px solid ${SHOP_CLS[i % SHOP_CLS.length]}` }}>
-              <b className="text-sm truncate" title={s.label}>{s.label}</b>
-              <span className="text-[11px] text-slate-400">{s.code || 'mã khách khác'} · {pct(r.tmdt ? s.tong / r.tmdt : 0)}</span>
-              <div className="text-[28px] font-extrabold leading-none tabular-nums">{fmt(s.tong)}</div>
+        {r.tong > 0 && (
+          <div>
+            <div className="flex h-11 rounded-xl overflow-hidden" role="img" aria-label="Cơ cấu đơn SO theo kênh" data-testid="so-mix">
+              {parts.map(p => <div key={p.label} title={`${p.label}: ${fmt(p.tong)}`} className="flex items-center justify-center font-extrabold text-[13px] whitespace-nowrap overflow-hidden" style={{ width: `${(p.tong / r.tong) * 100}%`, background: p.color, color: p.color === '#bfdbfe' ? '#1e3a8a' : '#fff' }}>{p.tong / r.tong > 0.07 ? fmt(p.tong) : ''}</div>)}
             </div>
-          ))}
+            <div className="flex flex-wrap gap-x-4 gap-y-1.5 mt-2 text-[12.5px]">
+              {parts.map(p => <span key={p.label} className="inline-flex items-center gap-1.5"><i className="w-[11px] h-[11px] rounded-sm inline-block" style={{ background: p.color }} />{p.label} <b className="tabular-nums">{pct(p.tong / r.tong)}</b></span>)}
+            </div>
+          </div>
+        )}
+        <div className="grid gap-3.5 lg:grid-cols-[1.1fr_1fr]">
+          <div className="rounded-2xl border border-slate-200 p-3.5 flex flex-col gap-2.5 min-w-0">
+            <div className="flex items-baseline justify-between gap-2"><b className="text-sm">Sàn TMĐT — theo shop</b><span className="text-[26px] font-extrabold tabular-nums">{fmt(r.tmdt)}</span></div>
+            <div className="grid grid-cols-[minmax(0,150px)_minmax(0,1fr)_auto_auto] gap-x-2.5 gap-y-2 items-center text-[13px]">
+              {shops.map(s => [
+                <div key={`${s.label}-n`} className="font-semibold truncate" title={s.label}>{s.label}<div className="text-[11px] font-normal text-slate-400">{s.code || 'mã khách khác'}</div></div>,
+                <div key={`${s.label}-b`} className="h-3 rounded-full bg-slate-100 overflow-hidden"><i className="block h-full rounded-full" style={{ width: `${(s.tong / maxShop) * 100}%`, background: s.color }} /></div>,
+                <div key={`${s.label}-v`} className="text-right font-extrabold tabular-nums">{fmt(s.tong)}</div>,
+                <div key={`${s.label}-p`} className="text-right text-xs text-slate-500 tabular-nums min-w-[44px]">{pct(r.tmdt ? s.tong / r.tmdt : 0)}</div>,
+              ])}
+            </div>
+          </div>
+          <div className="rounded-2xl border border-slate-200 p-3.5 flex flex-col gap-2.5 min-w-0" data-testid="card-web">
+            <div className="flex items-baseline justify-between gap-2"><b className="text-sm">Website — giao qua SPX</b><span className="text-[26px] font-extrabold tabular-nums">{fmt(w.tong)}</span></div>
+            <div className="flex items-baseline gap-2"><b className="text-[40px] leading-none font-extrabold text-emerald-600 tabular-nums">{pct(w.tiLe)}</b><span className="text-[13px] text-slate-500">đã giao · {r.webTinh} tỉnh</span></div>
+            <Stack n={w.tong} da={w.da} dang={dang} tb={w.tb} h="h-4" />
+            <div className="grid grid-cols-3 gap-2">
+              {[['Đã giao', w.da, 'text-emerald-600', pct(w.tong ? w.da / w.tong : 0)], ['Đang giao', dang, 'text-orange-500', pct(w.tong ? dang / w.tong : 0)], ['Thất bại', w.tb, 'text-red-500', tbText || pct(w.tong ? w.tb / w.tong : 0)]].map(([l, v, c, d]) => (
+                <div key={l} className="rounded-xl bg-slate-100 px-2.5 py-2 min-w-0"><div className="text-[11.5px] text-slate-500">{l}</div><div className={`text-xl font-extrabold tabular-nums ${c}`}>{fmt(v)}</div><div className="text-[11px] text-slate-500">{d}</div></div>
+              ))}
+            </div>
+            {r.notes.spxMiss > 0 && <div className="text-xs text-amber-800 bg-amber-50 rounded-lg px-2 py-1">{fmt(r.notes.spxMiss)} đơn chưa có trong file cod_SPX — tạm tính đang giao</div>}
+          </div>
         </div>
-        <div className={grpLabel}>Ngoại sàn — website (giao qua SPX)</div>
-        <div className="grid gap-3 sm:grid-cols-3"><StatusCard id="card-web" label="Website · SPX" sub={`${r.webTinh} tỉnh`} g={{ ...w, miss: r.notes.spxMiss }} color={COLOR.spx} missText="đơn chưa có trong file cod_SPX — tạm tính đang giao" /></div>
       </section>
 
       <section className={section}>
         <SectionHead n={2} title="Đơn website theo tuyến giao" />
         <div className="min-w-0 overflow-x-auto">
           <table className="w-full text-[13px] border-collapse">
-            <thead><tr>{['Tuyến', 'Đơn website', 'Đã giao', 'Đang giao', 'Thất bại', 'Tỉ lệ'].map((h, i) => <th key={h} className={`${th} ${i ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr></thead>
+            <thead><tr>{['Tuyến', 'Đơn', 'Tiến độ', 'Đã giao', 'Đang', 'Thất bại', 'Tỉ lệ'].map((h, i) => <th key={h} className={`${th} ${i && i !== 2 ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr></thead>
             <tbody>
               {r.tuyen.map(t => (
                 <tr key={t.tuyen}>
                   <td className={`${td} font-bold whitespace-nowrap`} title={t.khac ? t.khac.join(', ') : undefined}>{t.tuyen}</td>
-                  {[t.tong, t.da, t.dang + t.chua, t.tb].map((v, i) => <td key={i} className={`${td} text-right tabular-nums`}>{fmt(v)}</td>)}
-                  <td className={`${td} text-right tabular-nums font-bold whitespace-nowrap`}>{pct(t.tiLe)}{t.tuyen === r.best ? <span className="text-amber-500"> ★</span> : null}</td>
+                  <td className={`${td} text-right tabular-nums`}>{fmt(t.tong)}</td>
+                  <td className={`${td} w-[32%] min-w-[140px]`}><Stack n={t.tong} da={t.da} dang={t.dang + t.chua} tb={t.tb} /></td>
+                  <td className={`${td} text-right tabular-nums font-bold text-emerald-600`}>{fmt(t.da)}</td>
+                  <td className={`${td} text-right tabular-nums font-bold text-orange-500`}>{fmt(t.dang + t.chua)}</td>
+                  <td className={`${td} text-right tabular-nums font-bold text-red-500`}>{fmt(t.tb)}</td>
+                  <td className={`${td} text-right whitespace-nowrap`}><span className={`inline-block rounded-full px-2 py-0.5 text-xs font-extrabold ${rateCls(t.tiLe)}`}>{pct(t.tiLe)}{t.tuyen === r.best ? ' ★' : ''}</span></td>
                 </tr>
               ))}
-              <tr className="bg-slate-50 font-extrabold"><td className={td}>Tổng cộng</td>
-                {[w.tong, w.da, w.dang + w.chua, w.tb].map((v, i) => <td key={i} className={`${td} text-right tabular-nums`}>{fmt(v)}</td>)}
+              <tr className="bg-slate-50 font-extrabold"><td className={td}>Tổng cộng</td><td className={`${td} text-right tabular-nums`}>{fmt(w.tong)}</td>
+                <td className={td}><Stack n={w.tong} da={w.da} dang={dang} tb={w.tb} /></td>
+                {[w.da, dang, w.tb].map((v, i) => <td key={i} className={`${td} text-right tabular-nums`}>{fmt(v)}</td>)}
                 <td className={`${td} text-right tabular-nums`}>{pct(w.tiLe)}</td></tr>
             </tbody>
           </table>
-          {r.best && <div className="text-[11px] italic text-slate-400 mt-1.5">★ {r.best} tốt nhất{r.worst && r.worst !== r.best ? ` · ${r.worst} thấp nhất` : ''}</div>}
+          <div className="text-[11px] italic text-slate-400 mt-1.5">{r.best ? `★ ${r.best} tốt nhất ${pct(tiLeOf(r.best))}${r.worst && r.worst !== r.best ? ` · ${r.worst} thấp nhất ${pct(tiLeOf(r.worst))}` : ''} — ` : ''}màu tỉ lệ: xanh ≥ 80%, vàng 60–80%, đỏ dưới 60%</div>
         </div>
         {r.byDay.length > 0 && <div className="w-full max-w-2xl"><DayChart byDay={r.byDay} lastDay={r.lastDay} series={[{ key: 'web', label: 'WEBSITE', color: COLOR.web }, { key: 'da', label: 'ĐÃ GIAO', color: COLOR.da }]} /></div>}
       </section>
 
       <section className={section}>
         <SectionHead n={3} title="Các vấn đề phát sinh — website" />
-        <VanDe vanDe={r.vanDe} nvkd={nvkd} onNvkd={onNvkd} />
+        <VanDe vanDe={r.vanDe} nvkd={nvkd} onNvkd={onNvkd} edits={edits} onEdit={onEdit} />
       </section>
     </div>
   )

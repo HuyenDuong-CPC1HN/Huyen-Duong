@@ -14,6 +14,7 @@ const FILE_KEY = slot => `bctuan_hcm_f_${slot}`
 const ROSTER_KEY = 'unified_trial_hcm_staff_roster' // dùng chung với tab Chi tiết giao hàng theo kênh (bản cũ)
 const STAFF_KEY = 'bctuan_giaohang_staff'
 const NVKD_KEY = 'bctuan_nvkd'
+const EDIT_KEY = 'bctuan_vande_edit' // phần anh sửa ở mục Vấn đề phát sinh, theo mã kiện
 const WEEKS_KEY = 'bctuan_hcm_weeks'
 const TITLE_KEY = 'bctuan_hcm_title'
 const RANGE_KEY = 'bctuan_hcm_range'
@@ -145,6 +146,7 @@ export default function BaoCaoTuanDemoTab() {
   const [rosterText, setRosterText] = useState(() => readJson(ROSTER_KEY, ''))
   const [staff, setStaff] = useState(() => readJson(STAFF_KEY, []))
   const [nvkd, setNvkd] = useState(() => readJson(NVKD_KEY, {}))
+  const [edits, setEdits] = useState(() => readJson(EDIT_KEY, {}))
   const [weeks, setWeeks] = useState(() => readJson(WEEKS_KEY, []))
   const [title, setTitle] = useState(() => opsStore.getItem(TITLE_KEY) || 'CPC1HN Logistics — Kho HCM')
   const [range, setRange] = useState(() => readJson(RANGE_KEY, { from: '', to: '' }))
@@ -259,12 +261,19 @@ export default function BaoCaoTuanDemoTab() {
     setNvkd(next)
     opsStore.setItem(NVKD_KEY, JSON.stringify(next))
   }
+  const saveEdit = (kien, patch) => {
+    const next = { ...edits }
+    if (patch) next[kien] = patch
+    else delete next[kien]
+    setEdits(next)
+    opsStore.setItem(EDIT_KEY, JSON.stringify(next))
+  }
   const saveRange = next => { setRange(next); opsStore.setItem(RANGE_KEY, JSON.stringify(next)) }
   const saveImage = async () => {
     if (!reportRef.current) return
     setBusy(true)
     try {
-      const url = await toPng(reportRef.current, { backgroundColor: '#eef1f5', pixelRatio: 2 })
+      const url = await toPng(reportRef.current, { backgroundColor: '#eef1f5', pixelRatio: 2, filter: node => !node.dataset?.noexport })
       const a = document.createElement('a')
       a.href = url
       a.download = `BaoCaoTuan_HCM_${flow === 'tt' ? 'DonTruyenThong' : 'DonSO'}_${from}_${to}.png`
@@ -413,8 +422,8 @@ export default function BaoCaoTuanDemoTab() {
             </div>
             <div ref={reportRef}>
               {flow === 'tt'
-                ? <ReportTT r={shown} title={title} weekLabel={weekLabel} kenhLabel={kenh === 'all' ? '' : KENH.find(k => k.key === kenh).label} nvNhom={nvNhom} nvkd={nvkd} onNvkd={saveNvkd} />
-                : <ReportSO r={shown} title={title} weekLabel={weekLabel} nvkd={nvkd} onNvkd={saveNvkd} />}
+                ? <ReportTT r={shown} title={title} weekLabel={weekLabel} kenhLabel={kenh === 'all' ? '' : KENH.find(k => k.key === kenh).label} nvNhom={nvNhom} nvkd={nvkd} onNvkd={saveNvkd} edits={edits} onEdit={saveEdit} />
+                : <ReportSO r={shown} title={title} weekLabel={weekLabel} nvkd={nvkd} onNvkd={saveNvkd} edits={edits} onEdit={saveEdit} />}
             </div>
             <div className="rounded-xl border border-gray-200 bg-white px-3.5 py-3 text-xs text-gray-600">
               <b className="text-gray-800">Cách tính — {flow === 'tt' ? 'Đơn truyền thống' : 'Đơn SO'}</b>
@@ -424,7 +433,7 @@ export default function BaoCaoTuanDemoTab() {
                   <li><b>Mỗi mã kiện = 1 đơn</b> (kiện lặp lấy lần check cuối). Giao trực tiếp: Đã giao = Đã báo cáo + Hoàn thành · Đang giao = Đang thực hiện · Chưa giao = Mới tạo · Thất bại = Không gặp + khách từ chối nhận + không thu được tiền vì không gặp khách.</li>
                   <li><b>Nhóm giao</b>: Ô tô / Xe máy theo cột Phương tiện (trống thì lấy phương tiện mặc định trong danh sách nhân viên giao hàng); Chành xe theo Đối tác vận chuyển; ViettelPost tách Kho C / Kho DTP theo file vận đơn khớp mã. Đơn khách website giao qua SPX tính ở luồng Đơn SO. <b>Đơn DTP</b> = Người tạo kiện adminIT (như bản cũ), còn lại là Đơn C.</li>
                   <li><b>Thu hộ</b> = cộng Thu hộ các đơn giao trực tiếp (ô tô, xe máy) đã giao. <b>Tuyến</b> = cột Tỉnh/Thành phố, dưới {MIN_TUYEN} đơn gộp "Tỉnh khác". <b>Đơn theo ngày</b> = cột Hạn chuyển, ngày cuối tuần làm mờ (○).</li>
-                  <li><b>Vấn đề phát sinh</b>: tự gom đơn thất bại của giao trực tiếp + lý do giao không thành công của VTP, xếp nhóm theo từ khoá; cột NV kinh doanh điền tay, app tự lưu.</li>
+                  <li><b>Vấn đề phát sinh</b>: tự gom đơn thất bại của giao trực tiếp + lý do giao không thành công của VTP, xếp nhóm theo từ khoá; mỗi đơn 1 dòng, nút ✎ Sửa để sửa khách hàng, vấn đề, nhóm, NV kinh doanh, tỉnh, trạng thái (app tự lưu theo mã kiện, ↺ Gốc trả về dữ liệu file; ảnh báo cáo không có nút Sửa).</li>
                 </ul>
               ) : (
                 <ul className="m-0 mt-1 pl-4 list-disc flex flex-col gap-0.5">

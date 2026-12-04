@@ -27,7 +27,7 @@ export const VAN_DE = [
   'Chưa rõ lý do (đối tác để trống)',
 ]
 // Thứ tự hiển thị trên báo cáo (khác thứ tự dò từ khoá ở trên)
-const VAN_DE_SHOW = [3, 2, 0, 4, 1, 5].map(i => VAN_DE[i])
+export const VAN_DE_SHOW = [3, 2, 0, 4, 1, 5].map(i => VAN_DE[i])
 export const MIN_TUYEN = 10
 
 const str = v => String(v ?? '').replace(/\s+/g, ' ').trim()

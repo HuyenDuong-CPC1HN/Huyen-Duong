@@ -53,19 +53,32 @@ describe('BaoCaoTuanDemoTab', () => {
     expect(within(screen.getByTestId('card-oto')).getByText('2')).toBeInTheDocument()
     expect(screen.getByText(/1 đơn website giao qua SPX — tính ở luồng Đơn SO/)).toBeInTheDocument()
     expect(screen.queryByTestId('card-spx')).toBeNull()
-    const input = screen.getByLabelText('NV kinh doanh Nhà thuốc Hai')
-    fireEvent.change(input, { target: { value: 'NVKD 01' } })
-    fireEvent.blur(input)
+    // mục Vấn đề: mỗi đơn 1 dòng, nút Sửa (NV kinh doanh, vấn đề, nhóm…), ↺ Gốc trả về dữ liệu file
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa Nhà thuốc Hai' }))
+    fireEvent.change(screen.getByLabelText('Sửa NV kinh doanh'), { target: { value: 'NVKD 01' } })
+    fireEvent.change(screen.getByLabelText('Sửa vấn đề'), { target: { value: 'Khách đóng cửa' } })
+    fireEvent.change(screen.getByLabelText('Nhóm vấn đề'), { target: { value: 'Liên hệ KH / Định vị' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu' }))
     expect(JSON.parse(store.values.get('bctuan_nvkd'))).toEqual({ K2: 'NVKD 01' })
+    expect(JSON.parse(store.values.get('bctuan_vande_edit')).K2).toMatchObject({ vanDe: 'Khách đóng cửa', nhom: 'Liên hệ KH / Định vị' })
+    expect(screen.getByText('Liên hệ KH / Định vị — 1 thất bại')).toBeInTheDocument()
+    expect(screen.getByText('Khách đóng cửa')).toBeInTheDocument()
+    expect(screen.queryByText(/đã sửa/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa Nhà thuốc Hai' }))
+    fireEvent.click(screen.getByRole('button', { name: '↺ Gốc' }))
+    expect(JSON.parse(store.values.get('bctuan_vande_edit'))).toEqual({})
+    expect(screen.getByText('Thời gian nhận hàng — 1 thất bại')).toBeInTheDocument()
   })
 
   it('luồng Đơn SO: đơn sàn theo shop, đơn website theo trạng thái SPX', () => {
     seed()
     render(<BaoCaoTuanDemoTab />)
     fireEvent.click(screen.getByRole('button', { name: /^Đơn SO/ }))
-    expect(screen.getByText('Zentokid Vietnam Shopee')).toBeInTheDocument()
-    expect(within(screen.getByTestId('card-web')).getByText('1 thất bại')).toBeInTheDocument()
+    expect(screen.getAllByText('Zentokid Vietnam Shopee').length).toBeGreaterThan(0) // chú thích thanh cơ cấu + bảng xếp hạng shop
+    expect(screen.getByTestId('so-mix')).toBeInTheDocument()
+    expect(within(screen.getByTestId('card-web')).getByText('Thất bại')).toBeInTheDocument()
     expect(screen.getByText('Thời gian nhận hàng — 1 thất bại')).toBeInTheDocument()
+    expect(screen.getByText('Khách Web')).toBeInTheDocument() // đơn website liệt kê riêng, không gộp
   })
 
   it('lưu tuần, bắt đầu tuần mới, xem lại tuần đã lưu', () => {
