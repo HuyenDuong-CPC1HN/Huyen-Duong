@@ -56,6 +56,10 @@ describe('BaoCaoTuanDemoTab', () => {
     expect(screen.queryByRole('group', { name: 'Lọc kênh' })).toBeNull()
     expect(screen.getByText(/1 đơn website \(người tạo kiện online\) — tính ở luồng Đơn SO/)).toBeInTheDocument()
     expect(screen.queryByTestId('card-spx')).toBeNull()
+    // Chi tiết nhân viên: không còn ô chọn Xe máy / Ô tô, hiện cả 2 bảng cùng lúc
+    expect(screen.queryByLabelText('Nhóm xem chi tiết nhân viên')).toBeNull()
+    expect(screen.getByText(/Chi tiết nhân viên — giao trực tiếp Xe máy/)).toBeInTheDocument()
+    expect(screen.getByText(/Chi tiết nhân viên — giao trực tiếp Ô tô/)).toBeInTheDocument()
     // mục Vấn đề: mỗi đơn 1 dòng, nút Sửa (NV kinh doanh, vấn đề, nhóm…), ↺ Gốc trả về dữ liệu file
     fireEvent.click(screen.getByRole('button', { name: 'Sửa Nhà thuốc Hai' }))
     fireEvent.change(screen.getByLabelText('Sửa NV kinh doanh'), { target: { value: 'NVKD 01' } })

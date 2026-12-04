@@ -160,7 +160,6 @@ export default function BaoCaoTuanDemoTab() {
   const [editTitle, setEditTitle] = useState(false)
   const [panel, setPanel] = useState('')
   const [showMismatch, setShowMismatch] = useState(false)
-  const [nvNhom, setNvNhom] = useState('xemay')
   const [msg, setMsg] = useState('')
   const [busy, setBusy] = useState(false)
   const reportRef = useRef(null)
@@ -421,19 +420,11 @@ export default function BaoCaoTuanDemoTab() {
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
-              {flow === 'tt' && (
-                <>
-                  <label className="flex items-center gap-1">Chi tiết nhân viên:
-                    <select value={nvNhom} onChange={e => setNvNhom(e.target.value)} aria-label="Nhóm xem chi tiết nhân viên" className={selCls}>
-                      <option value="xemay">Xe máy</option><option value="oto">Ô tô</option>
-                    </select></label>
-                </>
-              )}
               <button type="button" onClick={() => void saveImage()} disabled={busy} className="sheet-tab-action ml-auto"><Download size={13} /> {busy ? 'Đang tạo ảnh…' : 'Tải ảnh báo cáo'}</button>
             </div>
             <div ref={reportRef}>
               {flow === 'tt'
-                ? <ReportTT r={shown} title={title} weekLabel={weekLabel} nvNhom={nvNhom} nvkd={nvkd} onNvkd={saveNvkd} edits={edits} onEdit={saveEdit} />
+                ? <ReportTT r={shown} title={title} weekLabel={weekLabel} nvkd={nvkd} onNvkd={saveNvkd} edits={edits} onEdit={saveEdit} />
                 : <ReportSO r={shown} title={title} weekLabel={weekLabel} nvkd={nvkd} onNvkd={saveNvkd} edits={edits} onEdit={saveEdit} />}
             </div>
             {flow === 'so' && shown.dat && <DonDatTracker dat={shown.dat} fileName={`DonChuaDat_${from}_${to}`} />}

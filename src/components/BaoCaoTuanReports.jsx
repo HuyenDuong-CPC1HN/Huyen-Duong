@@ -213,13 +213,11 @@ const section = 'rounded-2xl bg-white p-4 flex flex-col gap-3'
 const grpLabel = 'text-[11px] font-extrabold tracking-widest uppercase text-slate-500'
 
 // ===== Luồng Đơn truyền thống =====
-export function ReportTT({ r, title, weekLabel, nvNhom, nvkd, onNvkd, edits, onEdit }) {
+export function ReportTT({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit }) {
   const { all, groups } = r
   const g = Object.fromEntries(groups.map(x => [x.key, x]))
   const doiTac = ['vtpC', 'vtpD', ...(g.spx?.tong ? ['spx'] : [])]
   const cols = GROUPS.filter(x => x.key !== 'spx' || g.spx?.tong)
-  const nvG = g[nvNhom]
-  const nvRows = r.nv[nvNhom] || []
   const kc = r.notes?.kenh
   return (
     <div className={shell} style={font}>
@@ -264,6 +262,19 @@ export function ReportTT({ r, title, weekLabel, nvNhom, nvkd, onNvkd, edits, onE
           </div>
           <div className="w-full max-w-2xl"><DayChart byDay={r.byDay} lastDay={r.lastDay} series={[{ key: 'oto', label: 'Ô TÔ', color: COLOR.oto }, { key: 'xemay', label: 'XE MÁY', color: COLOR.xemay }, { key: 'dt', label: 'ĐỐI TÁC', color: COLOR.dt }]} /></div>
         </div>
+        {['xemay', 'oto'].map(k => <NvDetail key={k} nvG={g[k]} nvRows={r.nv[k] || []} />)}
+      </section>
+
+      <section className={section}>
+        <SectionHead n={3} title="Các vấn đề phát sinh" />
+        <VanDe vanDe={r.vanDe} nvkd={nvkd} onNvkd={onNvkd} edits={edits} onEdit={onEdit} />
+      </section>
+    </div>
+  )
+}
+
+function NvDetail({ nvG, nvRows }) {
+  return (
         <div className="flex flex-col gap-1.5 border-t border-slate-100 pt-3">
           <div className="text-xs font-extrabold uppercase text-slate-800">Chi tiết nhân viên — giao trực tiếp {nvG.label} ({fmt(nvG.tong)} đơn{nvG.tinh.length ? ` · tuyến ${nvG.tinh.length <= 3 ? nvG.tinh.join(', ') : `${nvG.tinh.slice(0, 3).join(', ')} +${nvG.tinh.length - 3} tỉnh`}` : ''})</div>
           {nvRows.length ? (
@@ -281,13 +292,6 @@ export function ReportTT({ r, title, weekLabel, nvNhom, nvkd, onNvkd, edits, onE
             </table></div>
           ) : <div className="text-xs text-slate-400">Chưa có đơn giao trực tiếp {nvG.label.toLowerCase()}.</div>}
         </div>
-      </section>
-
-      <section className={section}>
-        <SectionHead n={3} title="Các vấn đề phát sinh" />
-        <VanDe vanDe={r.vanDe} nvkd={nvkd} onNvkd={onNvkd} edits={edits} onEdit={onEdit} />
-      </section>
-    </div>
   )
 }
 
