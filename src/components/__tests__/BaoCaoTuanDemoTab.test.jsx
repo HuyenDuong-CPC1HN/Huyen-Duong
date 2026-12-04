@@ -79,6 +79,7 @@ describe('BaoCaoTuanDemoTab', () => {
     expect(within(screen.getByTestId('card-web')).getByText('Thất bại')).toBeInTheDocument()
     expect(screen.getByText('Thời gian nhận hàng — 1 thất bại')).toBeInTheDocument()
     expect(screen.getByText('Khách Web')).toBeInTheDocument() // đơn website liệt kê riêng, không gộp
+    expect(screen.getByText('Mã vận đơn SPXVN1')).toBeInTheDocument() // Đơn SO ghi mã vận đơn SPX, không ghi mã kiện
   })
 
   it('lưu tuần, bắt đầu tuần mới, xem lại tuần đã lưu', () => {

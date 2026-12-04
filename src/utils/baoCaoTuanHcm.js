@@ -557,7 +557,7 @@ export function buildBaoCaoSo({ files = {}, rosterSet = new Set(), range = null 
     if (st === 'huy') { notes.huy++; continue }
     if (!hit) notes.spxMiss++
     web.push({
-      kien: r.kien, ngay: r.ngay || hit?.ngay || '', st, kh: 'Khách hàng website', nn: hit?.nn || r.kh, tinh: cleanTinh(hit?.tinh),
+      kien: r.kien, mvd: r.mvd, ngay: r.ngay || hit?.ngay || '', st, kh: 'Khách hàng website', nn: hit?.nn || r.kh, tinh: cleanTinh(hit?.tinh),
       reason: hit ? (hit.lyDo || `${hit.tt} — SPX không ghi lý do`) : '', lyDoTrong: hit ? !hit.lyDo : false, ttGoc: hit?.tt || '', miss: !hit,
     })
   }
@@ -606,7 +606,7 @@ export function buildBaoCaoSo({ files = {}, rosterSet = new Set(), range = null 
   for (const o of web.filter(x => x.st === 'tb')) {
     const nhom = o.lyDoTrong ? VAN_DE[5] : vanDeNhom(o.reason)
     const g = vdMap.get(nhom) || { nhom, rows: [], web: [] }
-    g.web.push({ kien: o.kien, ngay: o.ngay, kh: o.kh, nn: o.nn, vanDe: o.reason, src: 'spx', by: 'SPX', tinh: o.tinh, ttGoc: o.ttGoc })
+    g.web.push({ kien: o.kien, mvd: o.mvd, ngay: o.ngay, kh: o.kh, nn: o.nn, vanDe: o.reason, src: 'spx', by: 'SPX', tinh: o.tinh, ttGoc: o.ttGoc })
     vdMap.set(nhom, g)
   }
   const vanDe = VAN_DE_SHOW.filter(n => vdMap.has(n)).map(n => {

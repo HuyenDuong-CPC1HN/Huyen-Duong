@@ -103,7 +103,7 @@ function EditRow({ x, nvkd, onSave, onCancel, onReset }) {
   return (
     <tr className="align-top bg-blue-50/60">
       <td className={`${td} text-slate-500 whitespace-nowrap`}>{dm(x.ngay)}</td>
-      <td className={td}><input value={f.kh} onChange={set('kh')} aria-label="Sửa khách hàng" className={inp} /><div className="text-[11px] text-slate-400">Mã kiện {x.kien}</div></td>
+      <td className={td}><input value={f.kh} onChange={set('kh')} aria-label="Sửa khách hàng" className={inp} /><div className="text-[11px] text-slate-400">{x.mvd ? `Mã vận đơn ${x.mvd}` : `Mã kiện ${x.kien}`}</div></td>
       <td className={td}><input value={f.vanDe} onChange={set('vanDe')} aria-label="Sửa vấn đề" className={inp} />
         <select value={f.nhom} onChange={set('nhom')} aria-label="Nhóm vấn đề" className={`${inp} mt-1`}>{VAN_DE_SHOW.map(n => <option key={n} value={n}>{n}</option>)}</select></td>
       <td className={td}><SrcChip x={x} /></td>
@@ -152,7 +152,7 @@ function VanDe({ vanDe, nvkd, onNvkd, edits = {}, onEdit }) {
           ) : (
             <tr key={x.kien} className="align-top">
               <td className={`${td} text-slate-500 whitespace-nowrap`}>{dm(x.ngay)}</td>
-              <td className={td}><b>{x.kh}</b><div className="text-[11px] text-slate-400">Mã kiện {x.kien}</div></td>
+              <td className={td}><b>{x.kh}</b><div className="text-[11px] text-slate-400">{x.mvd ? `Mã vận đơn ${x.mvd}` : `Mã kiện ${x.kien}`}</div></td>
               <td className={`${td} text-slate-600`}>{x.vanDe}</td>
               <td className={td}><SrcChip x={x} /></td>
               <td className={td}>{nvkd[x.kien] || <span className="text-slate-300">—</span>}</td>
