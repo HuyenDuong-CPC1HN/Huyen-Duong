@@ -83,17 +83,21 @@ function groupSub(g) {
   return tinhText(g.tinh)
 }
 
-function DayChart({ byDay, lastDay, series }) {
+// rate = { num, den, label }: thêm hàng tỉ lệ num/den dưới mỗi ngày. Ngày cuối (chưa chốt, đơn còn đang giao) và
+// ngày không có đơn ghi "—" thay vì 0% để khỏi hiểu nhầm.
+export function DayChart({ byDay, lastDay, series, rate }) {
   const max = Math.max(1, ...byDay.flatMap(d => series.map(s => d[s.key])))
   const bw = 14
   const W = series.length * (bw + 2) + 14
   const H = 115
+  const rateOf = d => (d.ngay === lastDay || !d[rate.den] ? null : d[rate.num] / d[rate.den])
   return (
     <div className="flex flex-col gap-2 min-w-0">
       <div className="flex flex-wrap items-center gap-3 text-xs font-extrabold text-slate-800">ĐƠN THEO NGÀY
         {series.map(s => <span key={s.key} className="flex items-center gap-1 text-[11px]" style={{ color: s.color }}><i className="w-2.5 h-2.5 rounded-sm inline-block" style={{ background: s.color }} />{s.label}</span>)}
+        {rate && <span className="text-[11px] font-bold text-slate-500">{rate.label}</span>}
       </div>
-      <svg viewBox={`0 0 ${Math.max(1, byDay.length) * W} ${H + 34}`} className="w-full" style={{ maxHeight: 240 }} role="img" aria-label="Đơn theo ngày">
+      <svg viewBox={`0 0 ${Math.max(1, byDay.length) * W} ${H + (rate ? 48 : 34)}`} className="w-full" style={{ maxHeight: 240 }} role="img" aria-label="Đơn theo ngày">
         {byDay.map((d, i) => {
           const x = i * W
           const last = d.ngay === lastDay
@@ -103,6 +107,7 @@ function DayChart({ byDay, lastDay, series }) {
               {series.map((s, j) => { const h = (d[s.key] / max) * H; return <rect key={s.key} x={x + 7 + j * (bw + 2)} y={16 + H - h} width={bw} height={h} rx="2" fill={s.color} /> })}
               <line x1={x + 3} x2={x + W - 3} y1={16 + H} y2={16 + H} stroke="#e5e7eb" />
               <text x={x + W / 2} y={H + 30} textAnchor="middle" fontSize="9" fill="#6b7280">{dm(d.ngay)}{last ? ' ○' : ''}</text>
+              {rate && <text x={x + W / 2} y={H + 44} textAnchor="middle" fontSize="9" fontWeight="800" fill="#334155" data-testid="day-rate">{pct(rateOf(d))}</text>}
             </g>
           )
         })}
@@ -493,7 +498,7 @@ export function ReportSO({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit }) {
           </table>
           <div className="text-[11px] italic text-slate-400 mt-1.5">{r.best ? `★ ${r.best} tốt nhất ${pct(tiLeOf(r.best))}${r.worst && r.worst !== r.best ? ` · ${r.worst} thấp nhất ${pct(tiLeOf(r.worst))}` : ''} — ` : ''}màu tỉ lệ: xanh ≥ 80%, vàng 60–80%, đỏ dưới 60%</div>
         </div>
-        {r.byDay.length > 0 && <div className="w-full max-w-2xl"><DayChart byDay={r.byDay} lastDay={r.lastDay} series={[{ key: 'web', label: 'WEBSITE', color: COLOR.web }, { key: 'da', label: 'ĐÃ GIAO', color: COLOR.da }]} /></div>}
+        {r.byDay.length > 0 && <div className="w-full max-w-2xl"><DayChart byDay={r.byDay} lastDay={r.lastDay} series={[{ key: 'web', label: 'WEBSITE', color: COLOR.web }, { key: 'da', label: 'ĐÃ GIAO', color: COLOR.da }]} rate={{ num: 'da', den: 'web', label: 'TỈ LỆ = ĐÃ GIAO / WEBSITE' }} /></div>}
       </section>
 
       <section className={section}>
