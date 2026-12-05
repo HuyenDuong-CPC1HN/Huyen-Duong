@@ -396,7 +396,8 @@ export default function BaoCaoTuanDemoTab() {
                 {n.rosterEmpty && <span className={chipW}>⚠ Chưa có danh sách Nhân sự kho HCM — chưa loại được đơn văn phòng / kho khác</span>}
                 {n.other > 0 && <span className={chip}>Đã loại <b>{fmt(n.other)}</b> kiện không phải kho HCM (văn phòng) — bốc / đóng hàng không thuộc Nhân sự kho HCM</span>}
                 {n.mismatch.length > 0 && <button type="button" onClick={() => setShowMismatch(v => !v)} className={chipW}>⚠ {fmt(n.mismatch.length)} kiện bốc và đóng lệch kho — chưa tính, {showMismatch ? 'ẩn' : 'bấm xem'}</button>}
-                {n.notInDtt > 0 && files.dtt && <span className={chip}>{fmt(n.notInDtt)} kiện không có trong Bảng check kiện hàng — vẫn tính</span>}
+                {n.notInDtt > 0 && files.dtt && <span className={chip}>{fmt(n.notInDtt)} kiện không có trong Bảng check kiện hàng (thường do tạo kiện trước tuần) — tạm tính 1 đơn / kiện; xuất Bảng check từ sớm hơn 1–2 tuần để tra đủ số đơn</span>}
+                {rTT?.dem && flow === 'tt' && rTT.dem.notes.ngoaiTuanTao > 0 && <span className={chip}>{fmt(rTT.dem.notes.ngoaiTuanTao)} dòng Bảng check tạo kiện ngoài tuần — chỉ dùng để tra số đơn, không cộng vào Tổng đơn</span>}
                 {(n.webSpx || 0) + (n.online || 0) > 0 && <span className={chip}>{fmt((n.webSpx || 0) + (n.online || 0))} đơn website (người tạo kiện online) — tính ở luồng Đơn SO</span>}
                 {n.khac > 0 && <span className={chip}>{fmt(n.khac)} kiện không phải Đơn TMĐT / Đơn Website — không tính</span>}
                 {n.vtpOther > 0 && <span className={chip}>Đã loại <b>{fmt(n.vtpOther)}</b> vận đơn VTP của văn phòng khác (người gửi không phải chi nhánh HCM)</span>}
@@ -437,7 +438,7 @@ export default function BaoCaoTuanDemoTab() {
               {flow === 'tt' && !entry && rTT?.dem && (
                 <>
                   {[['c', 'cKh', 'Đơn C'], ['dtp', 'dKh', 'Đơn DTP']].map(([k, mk, label]) => (
-                    <span key={k} className="flex flex-wrap items-center gap-1"><b className="text-gray-700">{label} chưa giao:</b>
+                    <span key={k} className="flex flex-wrap items-center gap-1"><b className="text-gray-700">{label} tồn chưa giao cuối tuần:</b>
                       {KH_CHUA_GIAO[k].map(([t, , short]) => (
                         <label key={t} className="flex items-center gap-0.5">{short}
                           <input type="number" min="0" value={manual[mk]?.[t] ?? ''} onChange={e => saveKh(mk, t, e.target.value)} aria-label={`${label} chưa giao — ${short}`} className={`${selCls} w-14 text-right`} /></label>
@@ -461,7 +462,10 @@ export default function BaoCaoTuanDemoTab() {
               {flow === 'tt' ? (
                 <ul className="m-0 mt-1 pl-4 list-disc flex flex-col gap-0.5">
                   <li><b>Chỉ tính đơn kho HCM (giống bản cũ)</b>: ghép mã kiện với Bảng check kiện hàng lấy Bốc hàng / Đóng hàng, so với Nhân sự kho HCM — cả 2 là người kho HCM → tính; cả 2 không phải → loại (văn phòng / kho khác); lệch 1 trong 2 → cảnh báo, không tính.</li>
-                  <li><b>Mỗi mã kiện = 1 đơn</b> (kiện lặp lấy lần check cuối). Giao trực tiếp: Đã giao = Đã báo cáo + Hoàn thành · Đang giao = Đang thực hiện · Chưa giao = Mới tạo · Thất bại = Không gặp + khách từ chối nhận + không thu được tiền vì không gặp khách.</li>
+                  <li><b>Thống kê theo đơn, không theo kiện</b>: mỗi hoá đơn = 1 đơn; số đơn của 1 kiện = số hoá đơn cùng mã kiện trong Bảng check kiện hàng (kiện không tra được tạm tính 1 đơn). Kiện lặp trong Danh sách giao hàng lấy lần check cuối. Thu hộ vẫn tính theo kiện.</li>
+                  <li><b>Đơn khác ngày</b>: <b>Tổng đơn</b> (bảng Số đơn) tính theo <b>ngày tạo kiện</b> trong tuần báo cáo — mỗi đơn chỉ thuộc 1 tuần. <b>Kết quả giao</b> (Đã giao, Thất bại, Ô tô / Xe máy, nhân viên, tuyến) tính theo Danh sách giao hàng của tuần (ngày giao), nên đơn tạo tuần trước giao tuần này vẫn tính vào công giao tuần này. Nên xuất Bảng check từ sớm hơn 1–2 tuần: phần ngoài tuần chỉ dùng để tra, không cộng vào tổng.</li>
+                  <li><b>Tồn chưa giao cuối tuần</b> (nhập tay theo loại khách hàng) hiện riêng, <b>không cộng vào Tổng đơn</b> để tuần sau không bị đếm trùng. Mỗi tuần nhập số tồn mới (thay số cũ, không cộng dồn).</li>
+                  <li><b>Trạng thái giao trực tiếp</b>: Đã giao = Đã báo cáo + Hoàn thành · Đang giao = Đang thực hiện · Chưa giao = Mới tạo · Thất bại = Không gặp + khách từ chối nhận + không thu được tiền vì không gặp khách.</li>
                   <li><b>Nhóm giao</b>: Ô tô / Xe máy theo cột Phương tiện (trống thì lấy phương tiện mặc định trong danh sách nhân viên giao hàng); Chành xe theo Đối tác vận chuyển; <b>ViettelPost</b> đếm thẳng từ 2 file VTP như bản cũ: file Kho C → Đơn C, file Kho DTP → Đơn DTP; chỉ vận đơn người gửi là chi nhánh HCM; bỏ Shop hủy lấy; số đơn của mỗi vận đơn: theo file Đơn hàng gộp cùng khách hàng (CB, ô 5) nếu có, không thì số hoá đơn cùng mã vận đơn trong Bảng check kiện hàng, không thì đếm Mã đơn hàng của VTP (mã CB tra file ô 5, không có tạm tính 2). Chưa tải file VTP thì đếm theo dòng VTP trong Danh sách giao hàng. Đơn website (Người tạo kiện online, giao qua SPX hay VTP) tính ở luồng Đơn SO. <b>Đơn DTP</b> = Người tạo kiện adminIT, <b>Đơn C</b> = Người tạo kiện 0201… (kiện không có trong Bảng check kiện hàng tạm tính Đơn C).</li>
                   <li><b>Người giao trực tiếp</b>: chỉ tính đơn của người có trong <b>Nhân viên giao hàng</b> (mỗi người 1 dòng) hoặc <b>NV hỗ trợ kho HCM</b> (gộp dòng NV hỗ trợ giao); người ngoài 2 danh sách là văn phòng khác — loại hẳn. Áp dụng cho mọi bảng, kể cả số đơn đếm từ Bảng check kiện hàng (đơn chưa có người giao vẫn tính; đơn Tân Thịnh của Đơn C luôn tính là giao trực tiếp kho HCM, không bị loại). Chưa nhập 2 danh sách thì chưa lọc.</li>
                   <li><b>Vận đơn VTP</b>: chỉ tính vận đơn do chi nhánh HCM gửi; vận đơn của kiện ngoài nhân sự kho HCM cũng loại.</li>

@@ -295,7 +295,7 @@ export function vtpWeight(maDon, cbByPhieu = null) {
 }
 // Đếm SỐ ĐƠN đúng cách bản cũ (tab "Gộp kênh": computeChannelSnapshot) — Danh sách giao hàng chỉ dùng để phân tích
 // chi tiết giao trực tiếp (khu vực, nhân viên, hiệu suất), không quyết định số đơn:
-//   Tổng kênh = giao trực tiếp + chưa giao theo KH (nhập tay) + chành xe + chưa gửi chành (nhập tay) + VTP + SPX
+//   Tổng kênh = giao trực tiếp + chành xe + chưa gửi chành (nhập tay) + VTP + SPX (tồn chưa giao theo KH ghi riêng, không cộng)
 // - Nguồn: từng dòng Bảng check kiện hàng (1 dòng = 1 đơn, KHÔNG gộp theo mã kiện), lọc kho HCM, tách theo Người tạo kiện
 //   (adminIT = Đơn DTP, còn lại = Đơn C; 'online' = đơn website thuộc luồng Đơn SO nên không tính ở đây).
 // - Phân loại bằng partnerType như bản cũ (Tân Thịnh = giao trực tiếp, chỉ Đơn C). Chành xe chỉ tính ở Đơn C, SPX chỉ ở Đơn DTP.
@@ -308,14 +308,19 @@ const toDmy = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2
 // Quy tắc chung: mọi bảng chỉ tính nhân sự kho HCM — Bốc / Đóng hàng thuộc Nhân sự kho HCM; đơn giao trực tiếp thì người giao
 // phải thuộc Nhân viên giao hàng / NV hỗ trợ kho HCM (đã nhập ít nhất 1 danh sách; đơn chưa có người giao vẫn tính; đơn Tân Thịnh
 // của Đơn C luôn là giao trực tiếp kho HCM nên luôn tính, không bị loại vì tên người giao); vận đơn VTP chỉ tính người gửi là chi nhánh HCM, vận đơn của kiện bị loại ở trên cũng loại.
-export function countOldStyle({ files = {}, rosterSet = new Set(), manual = {}, staff = [], hoTro = [] }) {
+// Đơn khác ngày: Tổng đơn của tuần tính theo NGÀY TẠO KIỆN (from–to) để mỗi đơn chỉ thuộc 1 tuần; Bảng check xuất rộng hơn
+// (về trước 1–2 tuần) thì phần ngoài tuần chỉ dùng để tra (số hoá đơn của kiện / vận đơn), không cộng vào tổng.
+// Tồn chưa giao cuối tuần (nhập tay theo loại khách hàng) ghi riêng, KHÔNG cộng vào tổng để tuần sau không bị đếm trùng.
+export function countOldStyle({ files = {}, rosterSet = new Set(), manual = {}, staff = [], hoTro = [], from = '', to = '' }) {
   const rows = files.dtt?.rows || []
   if (!rows.length) return null
   const useRoster = rosterSet && rosterSet.size > 0
-  const notes = { online: 0, other: 0, mismatch: 0, khongNguoiTao: 0, ngoaiDs: 0, vtpOther: 0 }
+  const notes = { online: 0, other: 0, mismatch: 0, khongNguoiTao: 0, ngoaiDs: 0, vtpOther: 0, ngoaiTuanTao: 0 }
+  const inWeek = r => { const d = String(r.tk || '').slice(0, 10); return !d || !from || !to || (d >= from && d <= to) }
   const nvNames = new Set([...staff, ...hoTro].map(x => fold(x.ten)).filter(Boolean))
   const boMvd = new Set() // mã vận đơn của kiện bị loại vì không phải kho HCM
   const ch = { c: [], dtp: [] }
+  const chAll = { c: [], dtp: [] } // kể cả ngoài tuần: chỉ để tra số đơn của vận đơn VTP
   for (const r of rows) {
     if (useRoster) {
       const cls = classifyRowWarehouse({ 'Bốc hàng': r.boc, 'Đóng hàng': r.dong }, rosterSet)
@@ -326,6 +331,8 @@ export function countOldStyle({ files = {}, rosterSet = new Set(), manual = {}, 
     const tao = fold(r.tao)
     if (!tao) { notes.khongNguoiTao++; continue }
     if (tao === 'online') { notes.online++; continue }
+    chAll[tao === 'adminit' ? 'dtp' : 'c'].push(r)
+    if (!inWeek(r)) { notes.ngoaiTuanTao++; continue }
     ch[tao === 'adminit' ? 'dtp' : 'c'].push(r)
   }
   const cbByPhieu = new Map((files.cb?.rows || []).filter(c => c.phieu).map(c => [c.phieu.toUpperCase(), c.n]))
@@ -348,7 +355,7 @@ export function countOldStyle({ files = {}, rosterSet = new Set(), manual = {}, 
     let viettel = vtpRows
     if (vtpFile[k]?.rows?.length) {
       const lookup = new Map()
-      for (const r of ch[k]) { const code = String(r.mvd || '').toUpperCase(); if (code) lookup.set(code, (lookup.get(code) || 0) + 1) }
+      for (const r of chAll[k]) { const code = String(r.mvd || '').toUpperCase(); if (code) lookup.set(code, (lookup.get(code) || 0) + 1) }
       viettel = 0
       for (const v of vtpFile[k].rows) {
         if (VTP_CANCEL.includes(v.tt)) continue
@@ -364,7 +371,7 @@ export function countOldStyle({ files = {}, rosterSet = new Set(), manual = {}, 
     const chuaGui = k === 'c' ? Math.max(0, Number(manual.cChuaGui) || 0) : 0
     const chanh = k === 'c' ? chanhRows : 0
     const spx = k === 'dtp' ? spxRows : 0
-    out[k] = { tructiep, chuaGiao, kh: khObj ? kh : null, chanh, chuaGui, viettel, spx, rows: ch[k].length, total: tructiep + chuaGiao + chanh + chuaGui + viettel + spx }
+    out[k] = { tructiep, chuaGiao, kh: khObj ? kh : null, chanh, chuaGui, viettel, spx, rows: ch[k].length, total: tructiep + chanh + chuaGui + viettel + spx }
   }
   return { ...out, total: out.c.total + out.dtp.total, notes, thieuThongTin: rows.some(r => !('ng' in r)) }
 }
@@ -390,14 +397,20 @@ export const cleanTinh = v => str(v).replace(/^(thành phố|tỉnh|tp\.?)\s+/i,
 // thuộc 1 trong 2 danh sách (hỗ trợ gộp dòng "NV hỗ trợ giao"); người ngoài cả 2 danh sách (văn phòng khác) loại hẳn.
 export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = [], hoTro = [], range = null, boWebSpx = false, kenh = 'all', manual = {} }) {
   const ds = files.dsgh?.rows || []
-  // 1 mã kiện = 1 đơn, lấy dòng có thời gian nhận check muộn nhất
+  // mỗi mã kiện lấy dòng có thời gian nhận check muộn nhất (số đơn của kiện tính theo Bảng check, xem donCua)
   const byKien = new Map()
   for (const r of ds) {
     const cur = byKien.get(r.kien)
     if (!cur || (r.check || '') > (cur.check || '')) byKien.set(r.kien, r)
   }
   const dtt = new Map()
-  for (const r of files.dtt?.rows || []) if (!dtt.has(r.kien)) dtt.set(r.kien, r)
+  // Thống kê theo ĐƠN: mỗi dòng Bảng check = 1 hoá đơn → số đơn của 1 kiện = số hoá đơn khác nhau cùng mã kiện
+  const donCua = new Map()
+  for (const r of files.dtt?.rows || []) {
+    if (!dtt.has(r.kien)) dtt.set(r.kien, r)
+    if (!donCua.has(r.kien)) donCua.set(r.kien, new Set())
+    donCua.get(r.kien).add(r.hd || `#${donCua.get(r.kien).size}`)
+  }
   const vtpC = new Map((files.vtpC?.rows || []).map(r => [r.mvd, r]))
   const vtpD = new Map((files.vtpD?.rows || []).map(r => [r.mvd, r]))
   const spx = new Map((files.spx?.rows || []).map(r => [r.mvd, r]))
@@ -489,8 +502,9 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
           // người giao không thuộc kho HCM (văn phòng khác): loại hẳn đơn
           const k = fold(r.ng)
           const x = ngoaiDs.get(k) || { ten: r.ng, sdt: r.sdt || '', n: 0, oto: 0, xemay: 0 }
-          x.n++
-          if (ptOf(r.pt)) x[ptOf(r.pt)]++
+          const w = donCua.get(r.kien)?.size || 1
+          x.n += w
+          if (ptOf(r.pt)) x[ptOf(r.pt)] += w
           ngoaiDs.set(k, x)
           continue
         }
@@ -516,9 +530,11 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
     if (o.st === 'huy') { notes.huy++; continue }
     // chành xe luôn tính vào Đơn C (Đơn DTP gần như không gửi chành)
     o.kenh = o.group === 'chanh' ? 'c' : fold(d?.tao) === 'adminit' || (!d?.tao && o.group === 'vtpD') ? 'dtp' : 'c'
-    notes.kenh[o.kenh]++
+    // số đơn của kiện = số hoá đơn trong Bảng check; kiện không tra được tạm tính 1 đơn (notInDtt)
+    o.n = d ? donCua.get(r.kien)?.size || 1 : 1
+    notes.kenh[o.kenh] += o.n
     if (kenh !== 'all' && o.kenh !== kenh) continue
-    orders.push(o)
+    for (let i = 0; i < o.n; i++) orders.push(i ? { ...o, kien: `${o.kien}#${i}`, dup: true, thuHo: 0 } : o)
   }
 
   // Đơn ViettelPost từ 2 file VTP (logic đếm như bản cũ): bỏ "Shop hủy lấy"; mỗi vận đơn = số kiện khớp trong Bảng check
@@ -566,6 +582,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
           w = vw.n
           notes.cbMiss += vw.cbMiss
         }
+        o.n = w
         for (let i = 0; i < w; i++) {
           const x = i ? { ...o, kien: `${o.kien}#${i}`, dup: true } : o
           notes.kenh[x.kenh]++
@@ -674,7 +691,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
     const nhom = o.lyDoTrong ? VAN_DE[5] : vanDeNhom(o.reason)
     const g = vdMap.get(nhom) || { nhom, rows: [], web: [] }
     const by = o.src === 'vtp' ? groups[o.group].label : o.src === 'spx' ? 'SPX' : o.by
-    const row = { kien: o.kien, mvd: o.mvd, ngay: o.ngay, kh: o.kh, nn: o.nn, vanDe: o.reason, src: o.src, by, tinh: o.tinh, ttGoc: o.ttGoc || '', kenh: o.kenh }
+    const row = { kien: o.kien, mvd: o.mvd, ngay: o.ngay, kh: o.kh, nn: o.nn, vanDe: o.reason, src: o.src, by, tinh: o.tinh, ttGoc: o.ttGoc || '', kenh: o.kenh, n: o.n || 1 }
     ;(o.web ? g.web : g.rows).push(row)
     vdMap.set(nhom, g)
   }
@@ -685,7 +702,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
     for (const w of g.web) cnt.set(w.vanDe, (cnt.get(w.vanDe) || 0) + 1)
     const webVanDe = [...cnt.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k).slice(0, 2).join(' · ')
     const webSrc = [...new Set(g.web.map(w => w.src))]
-    return { ...g, tong: g.rows.length + g.web.length, kh: new Set(g.rows.map(r => fold(r.kh))).size, webVanDe, webSrc }
+    return { ...g, tong: [...g.rows, ...g.web].reduce((t, x) => t + (x.n || 1), 0), kh: new Set(g.rows.map(r => fold(r.kh))).size, webVanDe, webSrc }
   })
 
   // Người giao trực tiếp có trong file nhưng chưa có trong danh sách nhân viên giao hàng (không tính nhân sự kho)
@@ -701,7 +718,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
 
   return {
     all, groups: groupList, tuyen, best, worst, byDay, days, from, to, lastDay, capNhat,
-    dem: countOldStyle({ files, rosterSet, manual, staff, hoTro }), // số đơn theo cách bản cũ (Tổng đơn, Đơn C / Đơn DTP, theo nhóm giao)
+    dem: countOldStyle({ files, rosterSet, manual, staff, hoTro, from, to }), // số đơn theo cách bản cũ (Tổng đơn, Đơn C / Đơn DTP, theo nhóm giao)
     dangLast: byDay.find(d => d.ngay === lastDay)?.dang || 0,
     nv, vanDe, notes: { ...notes, ngoaiDs: [...ngoaiDs.values()].sort((a, b) => b.n - a.n) },
     // gợi ý thêm vào danh sách: có danh sách thì là người bị loại (ngoài danh sách), chưa có thì là người giao trong file

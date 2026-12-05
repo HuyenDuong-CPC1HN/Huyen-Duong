@@ -138,7 +138,7 @@ function EditRow({ x, nvkd, onSave, onCancel, onReset }) {
   return (
     <tr className="align-top bg-blue-50/60">
       <td className={`${td} text-slate-500 whitespace-nowrap`}>{dm(x.ngay)}</td>
-      <td className={td}><input value={f.kh} onChange={set('kh')} aria-label="Sửa khách hàng" className={inp} /><div className="text-[11px] text-slate-400">{x.mvd ? `Mã vận đơn ${x.mvd}` : `Mã kiện ${x.kien}`}</div></td>
+      <td className={td}><input value={f.kh} onChange={set('kh')} aria-label="Sửa khách hàng" className={inp} /><div className="text-[11px] text-slate-400">{x.mvd ? `Mã vận đơn ${x.mvd}` : `Mã kiện ${x.kien}`}{x.n > 1 ? ` · ${x.n} đơn` : ''}</div></td>
       <td className={td}><input value={f.vanDe} onChange={set('vanDe')} aria-label="Sửa vấn đề" className={inp} />
         <select value={f.nhom} onChange={set('nhom')} aria-label="Nhóm vấn đề" className={`${inp} mt-1`}>{VAN_DE_SHOW.map(n => <option key={n} value={n}>{n}</option>)}</select></td>
       <td className={td}><SrcChip x={x} /></td>
@@ -202,7 +202,7 @@ function VanDe({ vanDe, nvkd, onNvkd, edits = {}, onEdit }) {
           ) : (
             <tr key={x.kien} className="align-top">
               <td className={`${td} text-slate-500 whitespace-nowrap`}>{dm(x.ngay)}</td>
-              <td className={td}><b>{x.kh}</b><div className="text-[11px] text-slate-400">{x.mvd ? `Mã vận đơn ${x.mvd}` : `Mã kiện ${x.kien}`}</div></td>
+              <td className={td}><b>{x.kh}</b><div className="text-[11px] text-slate-400">{x.mvd ? `Mã vận đơn ${x.mvd}` : `Mã kiện ${x.kien}`}{x.n > 1 ? ` · ${x.n} đơn` : ''}</div></td>
               <td className={`${td} text-slate-600`}>{x.vanDe}</td>
               <td className={td}><SrcChip x={x} /></td>
               <td className={td}>{nvkd[x.kien] || <span className="text-slate-300">—</span>}</td>
@@ -243,8 +243,8 @@ export function ReportTT({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit }) {
           : ['Tổng đơn', fmt(all.tong), r.notes?.noDtt ? 'chưa tách Đơn C / DTP (thiếu Bảng check kiện hàng)' : kc ? `Đơn C ${fmt(kc.c)} · Đơn DTP ${fmt(kc.dtp)}` : 'kiện hàng', 'text-white'],
         // Đã giao / Thất bại / Thu hộ: chỉ đơn giao trực tiếp (ô tô + xe máy), không tính đối tác, chành
         ['Đã giao', fmt(tt.da), `${pct(tt.tong ? tt.da / tt.tong : null)} giao trực tiếp · ô tô ${fmt(g.oto.da)} · xe máy ${fmt(g.xemay.da)}`, 'text-emerald-400'],
-        // Chưa giao trực tiếp: số nhập tay theo loại khách hàng (Đơn C + Đơn DTP), không tính đơn đối tác
-        r.dem ? ['Chưa giao trực tiếp', fmt(r.dem.c.chuaGiao + r.dem.dtp.chuaGiao), chuaGiaoText(r.dem) || 'nhập số chưa giao theo loại khách hàng', 'text-orange-400'] : ['Đang giao trực tiếp', fmt(tt.dang + tt.chua), `ô tô ${fmt(g.oto.dang + g.oto.chua)} · xe máy ${fmt(g.xemay.dang + g.xemay.chua)}`, 'text-orange-400'],
+        // Tồn chưa giao trực tiếp cuối tuần: số nhập tay theo loại khách hàng (Đơn C + Đơn DTP), không tính đơn đối tác, KHÔNG cộng vào Tổng đơn
+        r.dem ? ['Tồn chưa giao trực tiếp', fmt(r.dem.c.chuaGiao + r.dem.dtp.chuaGiao), chuaGiaoText(r.dem) || 'nhập tồn chưa giao cuối tuần theo loại khách hàng', 'text-orange-400'] : ['Đang giao trực tiếp', fmt(tt.dang + tt.chua), `ô tô ${fmt(g.oto.dang + g.oto.chua)} · xe máy ${fmt(g.xemay.dang + g.xemay.chua)}`, 'text-orange-400'],
         ['Thất bại', fmt(tt.tb), `giao trực tiếp · ô tô ${fmt(g.oto.tb)} · xe máy ${fmt(g.xemay.tb)}`, 'text-red-400'],
         ['Thu hộ', ty(all.thuHo), 'giao trực tiếp đã thu', 'text-teal-300'],
       ]} />
@@ -293,7 +293,7 @@ export function ReportTT({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit }) {
   )
 }
 
-// Số đơn chính thức theo cách bản cũ: đếm theo dòng Bảng check kiện hàng + VTP + số nhập tay. Các thẻ bên dưới (Ô tô, Xe máy,
+// Số đơn chính thức theo cách bản cũ: đếm theo dòng Bảng check kiện hàng (tạo kiện trong tuần) + VTP + chưa gửi chành nhập tay; tồn chưa giao ghi riêng. Các thẻ bên dưới (Ô tô, Xe máy,
 // đối tác…) lấy từ Danh sách giao hàng / file VTP để phân tích trạng thái, nên có thể lệch với bảng này.
 function DemTable({ dem }) {
   const rows = [['Đơn C', dem.c], ['Đơn DTP', dem.dtp]]
@@ -308,7 +308,7 @@ function DemTable({ dem }) {
           {rows.map(([label, d]) => (
             <tr key={label} className="border-t border-slate-100">
               <td className={`${cell} text-left font-bold`}>{label}</td>
-              <td className={cell}>{fmt(d.tructiep + d.chuaGiao)}{sub(d.chuaGiao)}</td>
+              <td className={cell}>{fmt(d.tructiep)}</td>
               <td className={cell}>{label === 'Đơn C' ? <>{fmt(d.chanh + d.chuaGui)}{sub(d.chuaGui)}</> : '—'}</td>
               <td className={cell}>{fmt(d.viettel)}</td>
               <td className={cell}>{label === 'Đơn DTP' ? fmt(d.spx) : '—'}</td>
@@ -318,6 +318,7 @@ function DemTable({ dem }) {
           <tr className="border-t border-slate-200 bg-slate-50 font-extrabold"><td className={`${cell} text-left`}>Tổng đơn</td><td colSpan={4} /><td className={cell}>{fmt(dem.total)}</td></tr>
         </tbody>
       </table>
+      {dem.c.chuaGiao + dem.dtp.chuaGiao > 0 && <div className="px-2 pt-1.5 text-[11.5px] text-slate-500">Tồn chưa giao trực tiếp cuối tuần (không cộng vào tổng): <b className="text-orange-500">{fmt(dem.c.chuaGiao + dem.dtp.chuaGiao)}</b> — {chuaGiaoText(dem)}</div>}
     </div>
   )
 }

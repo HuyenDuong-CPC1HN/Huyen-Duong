@@ -233,6 +233,22 @@ describe('baoCaoTuanHcm — đối tác Tân Thịnh (như bản cũ)', () => {
   })
 })
 
+describe('baoCaoTuanHcm — thống kê theo đơn (hoá đơn), không theo kiện', () => {
+  it('kiện có nhiều hoá đơn trong Bảng check tính đủ số đơn; kiện không tra được tạm tính 1', () => {
+    const H = [...DTT_H, 'Mã hóa đơn']
+    const dtt3 = parse([H, ['M1', 'Giao hàng Trực Tiếp', KHO, '', KHO2, '0201.kho', 'HD1'], ['M1', 'Giao hàng Trực Tiếp', KHO, '', KHO2, '0201.kho', 'HD2'],
+      ['M1', 'Giao hàng Trực Tiếp', KHO, '', KHO2, '0201.kho', 'HD3'], ['M2', 'Giao hàng Trực Tiếp', KHO, '', KHO2, '0201.kho', 'HD4']])
+    const ds3 = parse([DSGH_H, tt('M1', { 'Trạng thái': 'Không gặp' }), tt('M2'), tt('M3')])
+    const r = buildBaoCaoTuanHcm({ files: { dsgh: ds3, dtt: dtt3 }, rosterSet: parseStaffRoster(`${KHO}\n${KHO2}`) })
+    const g = Object.fromEntries(r.groups.map(x => [x.key, x]))
+    expect(g.oto).toMatchObject({ tong: 5, tb: 3, da: 2 }) // M1 = 3 đơn, M2 = 1, M3 không có trong Bảng check = 1
+    expect(r.all.thuHo).toBe(2000000) // thu hộ theo kiện, không nhân theo số đơn
+    expect(r.notes.notInDtt).toBe(1)
+    expect(r.vanDe.flatMap(v => v.rows)).toHaveLength(1) // vấn đề: mỗi kiện 1 dòng
+    expect(r.vanDe[0].tong).toBe(3) // nhưng đếm 3 đơn
+  })
+})
+
 describe('baoCaoTuanHcm — luồng Đơn SO', () => {
   const SO_H = ['Mã kiện hàng', 'Mã vận đơn', 'Đơn vị vận chuyển', 'Mã khách hàng', 'Tên khách hàng', 'Ngày tạo', 'Bốc hàng', 'Đóng hàng']
   const so = (kien, mvd, dv, maKh, boc = KHO, dong = KHO2) => [kien, mvd, dv, maKh, 'Khách hàng website', '01/12/2026', boc, dong]

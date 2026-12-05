@@ -100,13 +100,23 @@ describe('countOldStyle — số đơn Demo phải khớp đúng bản cũ (comp
     expect(dem.dtp).toMatchObject({ tructiep: 3, viettel: 2, spx: 2 })
   })
 
-  it('có số nhập tay (chưa giao theo KH, chưa gửi chành): cộng vào tổng như bản cũ', () => {
+  it('có số nhập tay: chưa gửi chành cộng vào tổng như bản cũ; tồn chưa giao ghi riêng, KHÔNG cộng (tránh trùng tuần sau)', () => {
     const manual = { cChuaGiao: 5, dChuaGiao: 2, cChuaGui: 3 }
     const dem = countOldStyle({ files, rosterSet, manual })
     const { c, d } = oldTotals(manual)
-    expect(dem.c.total).toBe(c.total - 1) // VT12 không thuộc kho HCM
-    expect(dem.dtp.total).toBe(d.total)
-    expect(dem.c.total).toBe(3 + 5 + 2 + 3 + 8)
+    expect(dem.c.total).toBe(c.total - 1 - 5) // VT12 không thuộc kho HCM; bản cũ cộng 5 chưa giao
+    expect(dem.dtp.total).toBe(d.total - 2)
+    expect(dem.c.total).toBe(3 + 2 + 3 + 8)
+    expect(dem.c.chuaGiao).toBe(5)
+    expect(dem.dtp.chuaGiao).toBe(2)
+  })
+
+  it('tổng đơn tuần theo ngày tạo kiện: dòng Bảng check ngoài tuần chỉ dùng để tra, không cộng', () => {
+    const dtt2 = parseBctSheet(toAoa([...RAW, row('K99', '0201.kho', 'GIAO HÀNG TRỰC TIẾP', { 'Ngày tạo kiện': '01/11/2026' })]))
+    const inWeek = countOldStyle({ files: { dtt: dtt2 }, rosterSet, from: '2026-11-08', to: '2026-11-14' })
+    expect(inWeek.c.tructiep).toBe(3)
+    expect(inWeek.notes.ngoaiTuanTao).toBe(1)
+    expect(countOldStyle({ files: { dtt: dtt2 }, rosterSet }).c.tructiep).toBe(4) // chưa có kỳ báo cáo: chưa lọc
   })
 
   it('không có file VTP: đếm theo số dòng Bảng check có đối tác Viettel, như bản cũ', () => {

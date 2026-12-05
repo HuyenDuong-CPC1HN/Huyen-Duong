@@ -89,7 +89,7 @@ describe('BaoCaoTuanDemoTab', () => {
   })
 
   // Số đơn chính thức đếm theo bản cũ (từng dòng Bảng check kiện hàng + VTP + số nhập tay), không theo Danh sách giao hàng.
-  it('Tổng đơn / Đơn C / Đơn DTP đếm theo Bảng check kiện hàng như bản cũ, cộng số nhập tay', () => {
+  it('Tổng đơn / Đơn C / Đơn DTP đếm theo Bảng check kiện hàng như bản cũ; chưa gửi chành cộng vào tổng, tồn chưa giao ghi riêng', () => {
     seed()
     const r = (kien, tao, dt, o = {}) => ({ kien, boc: '', dong: '', dt, tao, mvd: '', hd: '', maKh: '', kh: '', ngay: '2026-12-01', ng: '', tk: '', ...o })
     put('dtt', [r('K1', '0201.kho', 'GIAO HÀNG TRỰC TIẾP'), r('K2', '0201.kho', 'GIAO HÀNG TRỰC TIẾP'), r('K9', '0201.kho', 'Nhà xe Hùng'), r('D1', 'adminIT', 'GIAO HÀNG TRỰC TIẾP')])
@@ -98,19 +98,20 @@ describe('BaoCaoTuanDemoTab', () => {
     expect(screen.getByText('Đơn C 3 · Đơn DTP 1')).toBeInTheDocument()
     const table = within(screen.getByTestId('dem-table'))
     expect(table.getByText('Tổng đơn').closest('tr')).toHaveTextContent('4')
-    // 3 ô nhập tay như bản cũ, cộng thẳng vào tổng kênh
+    // chưa gửi chành cộng vào tổng kênh; tồn chưa giao không cộng (tránh trùng tuần sau)
     fireEvent.change(screen.getByLabelText('Đơn C chưa giao — BV'), { target: { value: '5' } })
     fireEvent.change(screen.getByLabelText('Đơn DTP chưa giao — NT'), { target: { value: '2' } })
     fireEvent.change(screen.getByLabelText('Đơn C chưa gửi chành'), { target: { value: '3' } })
-    expect(screen.getByText('Đơn C 11 · Đơn DTP 3')).toBeInTheDocument()
+    expect(screen.getByText('Đơn C 6 · Đơn DTP 1')).toBeInTheDocument()
     // thẻ Chành xe khớp bảng Số đơn / bản cũ: 1 dòng chành (Bảng check) + 3 chưa gửi chành nhập tay
     const chanh = within(screen.getByTestId('card-chanh'))
     expect(chanh.getByText('4')).toBeInTheDocument()
     expect(chanh.getByText('Chưa gửi chành (nhập tay)').nextSibling).toHaveTextContent('3')
     expect(JSON.parse(store.values.get('bctuan_hcm_manual'))).toEqual({ cKh: { bv: 5 }, dKh: { nt: 2 }, cChuaGui: 3 })
     // ô Chưa giao trực tiếp trên khung đen: chỉ số chưa giao nhập tay theo loại khách hàng, không tính đối tác
-    expect(screen.getByText('Chưa giao trực tiếp')).toBeInTheDocument()
-    expect(screen.getByText('Đơn C: 5 BV · Đơn DTP: 2 NT')).toBeInTheDocument()
+    expect(screen.getByText('Tồn chưa giao trực tiếp')).toBeInTheDocument()
+    expect(screen.getAllByText('Đơn C: 5 BV · Đơn DTP: 2 NT').length).toBeGreaterThan(0)
+    expect(within(screen.getByTestId('dem-table')).getByText(/không cộng vào tổng/)).toBeInTheDocument()
   })
 
   it('luồng Đơn SO: đơn sàn theo shop, đơn website theo trạng thái SPX', () => {
