@@ -47,33 +47,42 @@ function Header({ eyebrow, weekLabel, to, capNhat, kpis }) {
   )
 }
 
-function StatusCard({ id, label, sub, g, color, missText }) {
+// Thanh trạng thái cùng màu với chữ chú thích: xanh lá đã giao · cam đang · xám chưa giao · đỏ thất bại
+const ST_BAR = [['da', '#059669', 'đã giao'], ['dang', '#f97316', 'đang'], ['chua', '#94a3b8', 'chưa giao'], ['tb', '#ef4444', 'thất bại']]
+function StatusCard({ id, label, sub, g, missText }) {
   return (
     <div className="rounded-xl border border-slate-200 p-3.5 flex flex-col gap-1.5 min-w-0" data-testid={id}>
       <div className="flex items-center justify-between gap-2"><b className="text-sm">{label}</b><span className="text-[11px] text-slate-400 truncate">{g.tong ? sub : ''}</span></div>
       <div className="text-[32px] font-extrabold leading-none tabular-nums">{fmt(g.tong)}</div>
       <div className="text-xs"><span className="text-emerald-600">{fmt(g.da)} đã giao</span> · <span className="text-orange-500">{fmt(g.dang)} đang</span>{g.chua ? <> · <span className="text-slate-500">{fmt(g.chua)} chưa giao</span></> : null} · <span className="text-red-500">{fmt(g.tb)} thất bại</span></div>
-      <div className="h-2 rounded-full bg-slate-100 overflow-hidden"><div className="h-full rounded-full" style={{ width: `${(g.tong ? g.da / g.tong : 0) * 100}%`, background: color }} /></div>
+      <div className="h-2 rounded-full bg-slate-100 overflow-hidden flex" data-testid={`${id}-bar`}>
+        {ST_BAR.map(([k, c, t]) => (g.tong && g[k] ? <div key={k} className="h-full" title={`${fmt(g[k])} ${t}`} style={{ width: `${(g[k] / g.tong) * 100}%`, background: c }} /> : null))}
+      </div>
       <b className="text-sm">Tỉ lệ: {pct(g.tong ? g.da / g.tong : 0)}</b>
       {g.miss > 0 && <div className="text-[11.5px] text-amber-800 bg-amber-50 rounded-md px-2 py-0.5">{fmt(g.miss)} {missText}</div>}
     </div>
   )
 }
 
-// Chành xe (như bản cũ): không theo dõi trạng thái giao, chỉ tổng đơn = đã gửi chành + chưa gửi chành.
-// Có số đếm theo bản cũ (dem: từng dòng Bảng check kiện hàng của Đơn C + ô nhập tay chưa gửi chành) thì dùng số đó
-// cho khớp bảng Số đơn / bản cũ; không có thì đếm theo Danh sách giao hàng (mỗi mã kiện 1 đơn).
+// Chành xe: không theo dõi trạng thái giao. Có số đếm theo Bảng check (dem: dòng chành của Đơn C tạo kiện trong tuần) thì
+// tổng = số đó; tồn chưa gửi chành cuối tuần (nhập tay) ghi riêng, KHÔNG cộng vào tổng để tuần sau không bị đếm trùng.
+// Không có Bảng check thì đếm theo Danh sách giao hàng: đã gửi chành + chưa gửi chành.
 function ChanhCard({ g, dem = null }) {
   const gui = dem ? dem.chanh : g.gui ?? g.da ?? 0
-  const tong = dem ? dem.chanh + dem.chuaGui : g.tong
+  const tong = dem ? dem.chanh : g.tong
+  const chuaGui = dem ? dem.chuaGui : tong - gui
   return (
     <div className="rounded-xl border border-slate-200 p-3.5 flex flex-col gap-1.5 min-w-0" data-testid="card-chanh">
       <div className="flex items-center justify-between gap-2"><b className="text-sm">{g.label}</b><span className="text-[11px] text-slate-400 truncate">{g.tong ? groupSub(g) : ''}</span></div>
       <div className="text-[32px] font-extrabold leading-none tabular-nums">{fmt(tong)}</div>
-      <div className="grid grid-cols-2 gap-2 mt-1">
-        <div className="rounded-lg bg-slate-100 px-2.5 py-1.5"><div className="text-[11px] text-slate-500">Đã gửi chành</div><div className="text-lg font-extrabold tabular-nums text-slate-700">{fmt(gui)}</div></div>
-        <div className="rounded-lg bg-amber-50 px-2.5 py-1.5"><div className="text-[11px] text-amber-700">Chưa gửi chành{dem ? ' (nhập tay)' : ''}</div><div className="text-lg font-extrabold tabular-nums text-amber-700">{fmt(tong - gui)}</div></div>
-      </div>
+      {dem ? (
+        <div className="rounded-lg bg-amber-50 px-2.5 py-1.5 mt-1"><div className="text-[11px] text-amber-700">Tồn chưa gửi chành cuối tuần (nhập tay) · không cộng vào tổng</div><div className="text-lg font-extrabold tabular-nums text-amber-700">{fmt(chuaGui)}</div></div>
+      ) : (
+        <div className="grid grid-cols-2 gap-2 mt-1">
+          <div className="rounded-lg bg-slate-100 px-2.5 py-1.5"><div className="text-[11px] text-slate-500">Đã gửi chành</div><div className="text-lg font-extrabold tabular-nums text-slate-700">{fmt(gui)}</div></div>
+          <div className="rounded-lg bg-amber-50 px-2.5 py-1.5"><div className="text-[11px] text-amber-700">Chưa gửi chành</div><div className="text-lg font-extrabold tabular-nums text-amber-700">{fmt(chuaGui)}</div></div>
+        </div>
+      )}
       <div className="text-[11px] text-slate-400">{dem ? 'Đếm theo Bảng check kiện hàng như bản cũ · ' : ''}Không theo dõi trạng thái giao · không tính vào tỉ lệ</div>
     </div>
   )
@@ -253,9 +262,9 @@ export function ReportTT({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit }) {
         <SectionHead n={1} title="Đơn theo nhóm giao hàng" />
         {r.dem && <DemTable dem={r.dem} />}
         <div className={grpLabel}>Giao hàng trực tiếp</div>
-        <div className="grid gap-3 sm:grid-cols-3">{['oto', 'xemay'].map(k => <StatusCard key={k} id={`card-${k}`} label={g[k].label} sub={groupSub(g[k])} g={g[k]} color={COLOR[k]} />)}<ChanhCard g={g.chanh} dem={r.dem?.c || null} /></div>
+        <div className="grid gap-3 sm:grid-cols-3">{['oto', 'xemay'].map(k => <StatusCard key={k} id={`card-${k}`} label={g[k].label} sub={groupSub(g[k])} g={g[k]} />)}<ChanhCard g={g.chanh} dem={r.dem?.c || null} /></div>
         <div className={grpLabel}>Giao qua đối tác vận chuyển</div>
-        <div className={`grid gap-3 ${doiTac.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>{doiTac.map(k => <StatusCard key={k} id={`card-${k}`} label={g[k].label} sub={groupSub(g[k])} g={g[k]} color={COLOR[k]} missText={`vận đơn chưa có trong file ${k === 'spx' ? 'cod_SPX' : 'VTP'} — tạm tính đang giao`} />)}</div>
+        <div className={`grid gap-3 ${doiTac.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>{doiTac.map(k => <StatusCard key={k} id={`card-${k}`} label={g[k].label} sub={groupSub(g[k])} g={g[k]} missText={`vận đơn chưa có trong file ${k === 'spx' ? 'cod_SPX' : 'VTP'} — tạm tính đang giao`} />)}</div>
       </section>
 
       <section className={section}>
@@ -293,13 +302,12 @@ export function ReportTT({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit }) {
   )
 }
 
-// Số đơn chính thức theo cách bản cũ: đếm theo dòng Bảng check kiện hàng (tạo kiện trong tuần) + VTP + chưa gửi chành nhập tay; tồn chưa giao ghi riêng. Các thẻ bên dưới (Ô tô, Xe máy,
+// Số đơn chính thức theo cách bản cũ: đếm theo dòng Bảng check kiện hàng (tạo kiện trong tuần) + VTP; tồn chưa giao / chưa gửi chành ghi riêng. Các thẻ bên dưới (Ô tô, Xe máy,
 // đối tác…) lấy từ Danh sách giao hàng / file VTP để phân tích trạng thái, nên có thể lệch với bảng này.
 function DemTable({ dem }) {
   const rows = [['Đơn C', dem.c], ['Đơn DTP', dem.dtp]]
   const th2 = 'px-2 py-1.5 text-right text-[11px] font-bold text-slate-500 uppercase'
   const cell = 'px-2 py-1.5 text-right tabular-nums'
-  const sub = b => (b ? <div className="text-[10.5px] font-normal text-slate-400">gồm {fmt(b)} nhập tay</div> : null)
   return (
     <div className="overflow-x-auto" data-testid="dem-table">
       <table className="w-full text-[13px] border-collapse">
@@ -309,7 +317,7 @@ function DemTable({ dem }) {
             <tr key={label} className="border-t border-slate-100">
               <td className={`${cell} text-left font-bold`}>{label}</td>
               <td className={cell}>{fmt(d.tructiep)}</td>
-              <td className={cell}>{label === 'Đơn C' ? <>{fmt(d.chanh + d.chuaGui)}{sub(d.chuaGui)}</> : '—'}</td>
+              <td className={cell}>{label === 'Đơn C' ? fmt(d.chanh) : '—'}</td>
               <td className={cell}>{fmt(d.viettel)}</td>
               <td className={cell}>{label === 'Đơn DTP' ? fmt(d.spx) : '—'}</td>
               <td className={`${cell} font-extrabold`}>{fmt(d.total)}</td>
@@ -319,6 +327,7 @@ function DemTable({ dem }) {
         </tbody>
       </table>
       {dem.c.chuaGiao + dem.dtp.chuaGiao > 0 && <div className="px-2 pt-1.5 text-[11.5px] text-slate-500">Tồn chưa giao trực tiếp cuối tuần (không cộng vào tổng): <b className="text-orange-500">{fmt(dem.c.chuaGiao + dem.dtp.chuaGiao)}</b> — {chuaGiaoText(dem)}</div>}
+      {dem.c.chuaGui > 0 && <div className="px-2 pt-1 text-[11.5px] text-slate-500">Tồn chưa gửi chành cuối tuần (không cộng vào tổng): <b className="text-amber-600">{fmt(dem.c.chuaGui)}</b> đơn C</div>}
     </div>
   )
 }
@@ -326,7 +335,7 @@ function DemTable({ dem }) {
 function NvDetail({ nvG, nvRows }) {
   return (
         <div className="flex flex-col gap-1.5 border-t border-slate-100 pt-3">
-          <div className="text-xs font-extrabold uppercase text-slate-800">Chi tiết nhân viên — giao trực tiếp {nvG.label} ({fmt(nvG.tong)} đơn{nvG.tinh.length ? ` · tuyến ${nvG.tinh.length <= 3 ? nvG.tinh.join(', ') : `${nvG.tinh.slice(0, 3).join(', ')} +${nvG.tinh.length - 3} tỉnh`}` : ''})</div>
+          <div className="text-xs font-extrabold uppercase text-slate-800">Chi tiết nhân viên — giao trực tiếp {nvG.label} ({fmt(nvG.tong)} đơn)</div>
           {nvRows.length ? (
             <div className="overflow-x-auto"><table className="w-full text-[13px] border-collapse">
               <thead><tr className="bg-slate-50">{['Nhân viên', 'Tổng', 'Đã giao', 'Đang giao', 'Thất bại', 'Tỉ lệ'].map((h, i) => <th key={h} className={`${th} ${i ? 'text-center' : 'text-left'}`}>{h}</th>)}</tr></thead>

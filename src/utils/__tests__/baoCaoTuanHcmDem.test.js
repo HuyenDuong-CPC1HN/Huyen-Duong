@@ -100,14 +100,15 @@ describe('countOldStyle — số đơn Demo phải khớp đúng bản cũ (comp
     expect(dem.dtp).toMatchObject({ tructiep: 3, viettel: 2, spx: 2 })
   })
 
-  it('có số nhập tay: chưa gửi chành cộng vào tổng như bản cũ; tồn chưa giao ghi riêng, KHÔNG cộng (tránh trùng tuần sau)', () => {
+  it('có số nhập tay: tồn chưa giao và tồn chưa gửi chành ghi riêng, KHÔNG cộng vào tổng (tránh trùng tuần sau)', () => {
     const manual = { cChuaGiao: 5, dChuaGiao: 2, cChuaGui: 3 }
     const dem = countOldStyle({ files, rosterSet, manual })
     const { c, d } = oldTotals(manual)
-    expect(dem.c.total).toBe(c.total - 1 - 5) // VT12 không thuộc kho HCM; bản cũ cộng 5 chưa giao
+    expect(dem.c.total).toBe(c.total - 1 - 5 - 3) // VT12 không thuộc kho HCM; bản cũ cộng 5 chưa giao + 3 chưa gửi chành
     expect(dem.dtp.total).toBe(d.total - 2)
-    expect(dem.c.total).toBe(3 + 2 + 3 + 8)
+    expect(dem.c.total).toBe(3 + 2 + 8)
     expect(dem.c.chuaGiao).toBe(5)
+    expect(dem.c.chuaGui).toBe(3)
     expect(dem.dtp.chuaGiao).toBe(2)
   })
 

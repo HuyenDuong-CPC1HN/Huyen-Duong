@@ -89,7 +89,7 @@ describe('BaoCaoTuanDemoTab', () => {
   })
 
   // Số đơn chính thức đếm theo bản cũ (từng dòng Bảng check kiện hàng + VTP + số nhập tay), không theo Danh sách giao hàng.
-  it('Tổng đơn / Đơn C / Đơn DTP đếm theo Bảng check kiện hàng như bản cũ; chưa gửi chành cộng vào tổng, tồn chưa giao ghi riêng', () => {
+  it('Tổng đơn / Đơn C / Đơn DTP đếm theo Bảng check kiện hàng như bản cũ; tồn chưa giao và tồn chưa gửi chành ghi riêng', () => {
     seed()
     const r = (kien, tao, dt, o = {}) => ({ kien, boc: '', dong: '', dt, tao, mvd: '', hd: '', maKh: '', kh: '', ngay: '2026-12-01', ng: '', tk: '', ...o })
     put('dtt', [r('K1', '0201.kho', 'GIAO HÀNG TRỰC TIẾP'), r('K2', '0201.kho', 'GIAO HÀNG TRỰC TIẾP'), r('K9', '0201.kho', 'Nhà xe Hùng'), r('D1', 'adminIT', 'GIAO HÀNG TRỰC TIẾP')])
@@ -98,20 +98,25 @@ describe('BaoCaoTuanDemoTab', () => {
     expect(screen.getByText('Đơn C 3 · Đơn DTP 1')).toBeInTheDocument()
     const table = within(screen.getByTestId('dem-table'))
     expect(table.getByText('Tổng đơn').closest('tr')).toHaveTextContent('4')
-    // chưa gửi chành cộng vào tổng kênh; tồn chưa giao không cộng (tránh trùng tuần sau)
+    // tồn chưa giao / chưa gửi chành không cộng vào tổng (tránh trùng tuần sau)
     fireEvent.change(screen.getByLabelText('Đơn C chưa giao — BV'), { target: { value: '5' } })
     fireEvent.change(screen.getByLabelText('Đơn DTP chưa giao — NT'), { target: { value: '2' } })
     fireEvent.change(screen.getByLabelText('Đơn C chưa gửi chành'), { target: { value: '3' } })
-    expect(screen.getByText('Đơn C 6 · Đơn DTP 1')).toBeInTheDocument()
-    // thẻ Chành xe khớp bảng Số đơn / bản cũ: 1 dòng chành (Bảng check) + 3 chưa gửi chành nhập tay
+    expect(screen.getByText('Đơn C 3 · Đơn DTP 1')).toBeInTheDocument()
+    // thẻ Chành xe khớp bảng Số đơn: 1 dòng chành (Bảng check); tồn chưa gửi chành 3 ghi riêng
     const chanh = within(screen.getByTestId('card-chanh'))
-    expect(chanh.getByText('4')).toBeInTheDocument()
-    expect(chanh.getByText('Chưa gửi chành (nhập tay)').nextSibling).toHaveTextContent('3')
+    expect(chanh.getByText('1')).toBeInTheDocument()
+    expect(chanh.getByText('Tồn chưa gửi chành cuối tuần (nhập tay) · không cộng vào tổng').nextSibling).toHaveTextContent('3')
     expect(JSON.parse(store.values.get('bctuan_hcm_manual'))).toEqual({ cKh: { bv: 5 }, dKh: { nt: 2 }, cChuaGui: 3 })
     // ô Chưa giao trực tiếp trên khung đen: chỉ số chưa giao nhập tay theo loại khách hàng, không tính đối tác
     expect(screen.getByText('Tồn chưa giao trực tiếp')).toBeInTheDocument()
     expect(screen.getAllByText('Đơn C: 5 BV · Đơn DTP: 2 NT').length).toBeGreaterThan(0)
-    expect(within(screen.getByTestId('dem-table')).getByText(/không cộng vào tổng/)).toBeInTheDocument()
+    expect(within(screen.getByTestId('dem-table')).getByText(/Tồn chưa giao trực tiếp cuối tuần/)).toBeInTheDocument()
+    expect(within(screen.getByTestId('dem-table')).getByText(/Tồn chưa gửi chành cuối tuần/)).toBeInTheDocument()
+    // thanh trạng thái cùng màu chữ chú thích: phần đã giao luôn xanh lá
+    const seg = ['card-oto-bar', 'card-xemay-bar'].flatMap(id => [...screen.getByTestId(id).children])
+    expect(seg.length).toBeGreaterThan(0)
+    expect(seg.every(x => ['rgb(5, 150, 105)', 'rgb(249, 115, 22)', 'rgb(148, 163, 184)', 'rgb(239, 68, 68)'].includes(x.style.background))).toBe(true)
   })
 
   it('luồng Đơn SO: đơn sàn theo shop, đơn website theo trạng thái SPX', () => {

@@ -295,7 +295,7 @@ export function vtpWeight(maDon, cbByPhieu = null) {
 }
 // Đếm SỐ ĐƠN đúng cách bản cũ (tab "Gộp kênh": computeChannelSnapshot) — Danh sách giao hàng chỉ dùng để phân tích
 // chi tiết giao trực tiếp (khu vực, nhân viên, hiệu suất), không quyết định số đơn:
-//   Tổng kênh = giao trực tiếp + chành xe + chưa gửi chành (nhập tay) + VTP + SPX (tồn chưa giao theo KH ghi riêng, không cộng)
+//   Tổng kênh = giao trực tiếp + chành xe + VTP + SPX (tồn chưa giao theo KH, tồn chưa gửi chành nhập tay ghi riêng, không cộng)
 // - Nguồn: từng dòng Bảng check kiện hàng (1 dòng = 1 đơn, KHÔNG gộp theo mã kiện), lọc kho HCM, tách theo Người tạo kiện
 //   (adminIT = Đơn DTP, còn lại = Đơn C; 'online' = đơn website thuộc luồng Đơn SO nên không tính ở đây).
 // - Phân loại bằng partnerType như bản cũ (Tân Thịnh = giao trực tiếp, chỉ Đơn C). Chành xe chỉ tính ở Đơn C, SPX chỉ ở Đơn DTP.
@@ -310,7 +310,7 @@ const toDmy = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2
 // của Đơn C luôn là giao trực tiếp kho HCM nên luôn tính, không bị loại vì tên người giao); vận đơn VTP chỉ tính người gửi là chi nhánh HCM, vận đơn của kiện bị loại ở trên cũng loại.
 // Đơn khác ngày: Tổng đơn của tuần tính theo NGÀY TẠO KIỆN (from–to) để mỗi đơn chỉ thuộc 1 tuần; Bảng check xuất rộng hơn
 // (về trước 1–2 tuần) thì phần ngoài tuần chỉ dùng để tra (số hoá đơn của kiện / vận đơn), không cộng vào tổng.
-// Tồn chưa giao cuối tuần (nhập tay theo loại khách hàng) ghi riêng, KHÔNG cộng vào tổng để tuần sau không bị đếm trùng.
+// Tồn chưa giao cuối tuần (nhập tay theo loại khách hàng) và tồn chưa gửi chành ghi riêng, KHÔNG cộng vào tổng để tuần sau không bị đếm trùng.
 export function countOldStyle({ files = {}, rosterSet = new Set(), manual = {}, staff = [], hoTro = [], from = '', to = '' }) {
   const rows = files.dtt?.rows || []
   if (!rows.length) return null
@@ -371,7 +371,7 @@ export function countOldStyle({ files = {}, rosterSet = new Set(), manual = {}, 
     const chuaGui = k === 'c' ? Math.max(0, Number(manual.cChuaGui) || 0) : 0
     const chanh = k === 'c' ? chanhRows : 0
     const spx = k === 'dtp' ? spxRows : 0
-    out[k] = { tructiep, chuaGiao, kh: khObj ? kh : null, chanh, chuaGui, viettel, spx, rows: ch[k].length, total: tructiep + chanh + chuaGui + viettel + spx }
+    out[k] = { tructiep, chuaGiao, kh: khObj ? kh : null, chanh, chuaGui, viettel, spx, rows: ch[k].length, total: tructiep + chanh + viettel + spx }
   }
   return { ...out, total: out.c.total + out.dtp.total, notes, thieuThongTin: rows.some(r => !('ng' in r)) }
 }
