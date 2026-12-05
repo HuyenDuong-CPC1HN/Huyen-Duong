@@ -146,7 +146,7 @@ export function DayChart({ byDay, lastDay, series, rate, fadeKeys }) {
 function EditRow({ x, nvkd, onSave, onCancel, onReset }) {
   const [f, setF] = useState({ kh: x.kh, vanDe: x.vanDe, nhom: x.nhom, nv: nvkd || '', tinh: x.tinh, tt: x.tt })
   const set = k => e => setF(v => ({ ...v, [k]: e.target.value }))
-  const inp = 'w-full min-w-[90px] text-[12.5px] border border-blue-300 rounded-md px-1.5 py-0.5 bg-white'
+  const inp = 'w-full min-w-[90px] text-[13.5px] border border-blue-300 rounded-md px-1.5 py-0.5 bg-white'
   return (
     <tr className="align-top bg-blue-50/60">
       <td className={`${td} text-slate-500 whitespace-nowrap`}>{dm(x.ngay)}</td>
@@ -157,10 +157,10 @@ function EditRow({ x, nvkd, onSave, onCancel, onReset }) {
       <td className={td}><input value={f.nv} onChange={set('nv')} aria-label="Sửa NV kinh doanh" className={`${inp} border-dashed border-amber-400 bg-amber-50`} /></td>
       <td className={td}><input value={f.tinh} onChange={set('tinh')} aria-label="Sửa tỉnh" className={inp} /></td>
       <td className={td}><input value={f.tt} onChange={set('tt')} aria-label="Sửa trạng thái" className={inp} /></td>
-      <td className={td} data-noexport="1"><div className="flex flex-col gap-1">
-        <button type="button" className="sheet-tab-action is-primary" onClick={() => onSave(f)}>Lưu</button>
-        <button type="button" className="sheet-tab-action" onClick={onCancel}>Huỷ</button>
-        <button type="button" className="sheet-tab-action" title="Trả về đúng dữ liệu từ file" onClick={onReset}>↺ Gốc</button>
+      <td className={td} data-noexport="1"><div className="flex flex-wrap gap-1">
+        <button type="button" className={`${btnV} border-blue-600 bg-blue-600 text-white hover:bg-blue-700`} onClick={() => onSave(f)}>Lưu</button>
+        <button type="button" className={btnV} onClick={onCancel}>Huỷ</button>
+        <button type="button" className={btnV} title="Trả về đúng dữ liệu từ file" onClick={onReset}>↺ Gốc</button>
       </div></td>
     </tr>
   )
@@ -169,11 +169,14 @@ function EditRow({ x, nvkd, onSave, onCancel, onReset }) {
 function SrcChip({ x }) {
   const s = SRC[x.src] || SRC.tt
   const by = x.src === 'tt' || x.src === 'chanh' ? x.by : x.src === 'vtp' ? x.by.replace('ViettelPost · ', '') : ''
-  return <><span className={`text-[11px] font-bold rounded-md px-1.5 py-px whitespace-nowrap ${s[0]}`}>{s[1]}</span>{by ? <span className="text-xs text-slate-500"> {by}</span> : null}</>
+  return <><span className={`text-[12px] font-bold rounded-md px-1.5 py-px whitespace-nowrap ${s[0]}`}>{s[1]}</span>{by ? <span className="text-[13px] text-slate-500"> {by}</span> : null}</>
 }
 
 // Độ rộng cột cố định để các nhóm vấn đề thẳng hàng với nhau
-const VD_COLS = ['7%', '17%', '21%', '14%', '12%', '10%', '11%', '8%']
+const VD_COLS = ['6%', '21%', '18%', '13%', '11%', '9%', '9%', '13%']
+// Dòng thấp, chữ to: đệm dọc nhỏ, nút Sửa / Xoá nằm ngang cùng 1 dòng
+const tdV = 'px-2 py-1.5 border-b border-slate-100'
+const btnV = 'inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[12px] font-semibold whitespace-nowrap hover:bg-slate-50'
 
 function VanDe({ vanDe, nvkd, onNvkd, edits = {}, onEdit }) {
   const [editing, setEditing] = useState('')
@@ -203,9 +206,9 @@ function VanDe({ vanDe, nvkd, onNvkd, edits = {}, onEdit }) {
       <div className={`flex items-center justify-between rounded-lg px-3 py-2 ${VD_CLS[g.nhom] || 'bg-slate-100 text-slate-800'}`}>
         <b className="text-sm">{g.nhom} — {fmt(g.list.length)} thất bại</b><span className="text-xs">{new Set(g.list.filter(x => !x.web).map(x => x.kh)).size} KH · {g.list.filter(x => x.web).length} website</span>
       </div>
-      <div className="overflow-x-auto"><table className="w-full min-w-[860px] table-fixed text-[13px] border-collapse">
+      <div className="overflow-x-auto"><table className="w-full min-w-[900px] table-fixed text-[14px] leading-snug border-collapse">
         <colgroup>{VD_COLS.map((w, i) => <col key={i} style={{ width: w }} {...(i === VD_COLS.length - 1 ? { 'data-noexport': '1' } : {})} />)}</colgroup>
-        <thead><tr>{['Ngày', 'Khách hàng', 'Vấn đề', 'Giao bởi', 'NV kinh doanh', 'Tỉnh', 'Trạng thái'].map(h => <th key={h} className={`${th} text-left`}>{h}</th>)}<th className={th} data-noexport="1" /></tr></thead>
+        <thead><tr>{['Ngày', 'Khách hàng', 'Vấn đề', 'Giao bởi', 'NV kinh doanh', 'Tỉnh', 'Trạng thái'].map(h => <th key={h} className={`${th} text-left py-1.5`}>{h}</th>)}<th className={th} data-noexport="1" /></tr></thead>
         <tbody>
           {g.list.map(x => (editing === x.kien ? (
             <EditRow key={x.kien} x={x} nvkd={nvkd[x.kien]} onCancel={() => setEditing('')}
@@ -213,16 +216,16 @@ function VanDe({ vanDe, nvkd, onNvkd, edits = {}, onEdit }) {
               onSave={f => { const { nv, ...rest } = f; onEdit(x.kien, rest); if (nv !== (nvkd[x.kien] || '')) onNvkd(x.kien, nv); setEditing('') }} />
           ) : (
             <tr key={x.kien} className="align-top">
-              <td className={`${td} text-slate-500 whitespace-nowrap`}>{dm(x.ngay)}</td>
-              <td className={td}><b>{x.kh}</b><div className="text-[11px] text-slate-400">{x.mvd ? `Mã vận đơn ${x.mvd}` : `Mã kiện ${x.kien}`}{x.n > 1 ? ` · ${x.n} đơn` : ''}</div></td>
-              <td className={`${td} text-slate-600`}>{x.vanDe}</td>
-              <td className={td}><SrcChip x={x} /></td>
-              <td className={td}>{nvkd[x.kien] || <span className="text-slate-300">—</span>}</td>
-              <td className={`${td} font-bold`}>{x.tinh}</td>
-              <td className={td}><span className="rounded-full bg-red-100 text-red-600 text-[11px] font-extrabold px-2 py-0.5 whitespace-nowrap">{x.tt}</span></td>
-              <td className={td} data-noexport="1">{onEdit && <div className="flex flex-col gap-1">
-                <button type="button" className="sheet-tab-action whitespace-nowrap" aria-label={`Sửa ${x.kh}`} onClick={() => setEditing(x.kien)}>✎ Sửa</button>
-                <button type="button" className="sheet-tab-action whitespace-nowrap text-red-600" aria-label={`Xoá ${x.kh}`} onClick={() => removeRow(x)}>🗑 Xoá</button>
+              <td className={`${tdV} text-slate-500 whitespace-nowrap`}>{dm(x.ngay)}</td>
+              <td className={tdV}><b>{x.kh}</b><div className="text-[12px] text-slate-400">{x.mvd ? `Mã vận đơn ${x.mvd}` : `Mã kiện ${x.kien}`}{x.n > 1 ? ` · ${x.n} đơn` : ''}</div></td>
+              <td className={`${tdV} text-slate-600`}>{x.vanDe}</td>
+              <td className={tdV}><SrcChip x={x} /></td>
+              <td className={tdV}>{nvkd[x.kien] || <span className="text-slate-300">—</span>}</td>
+              <td className={`${tdV} font-bold`}>{x.tinh}</td>
+              <td className={tdV}><span className="rounded-full bg-red-100 text-red-600 text-[12px] font-extrabold px-2 py-0.5 whitespace-nowrap">{x.tt}</span></td>
+              <td className={tdV} data-noexport="1">{onEdit && <div className="flex gap-1">
+                <button type="button" className={btnV} aria-label={`Sửa ${x.kh}`} onClick={() => setEditing(x.kien)}>✎ Sửa</button>
+                <button type="button" className={`${btnV} text-red-600`} aria-label={`Xoá ${x.kh}`} onClick={() => removeRow(x)}>🗑 Xoá</button>
               </div>}</td>
             </tr>
           )))}
