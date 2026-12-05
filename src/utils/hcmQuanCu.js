@@ -75,9 +75,9 @@ export function quanCuHcm({ px = '', dc = '', tinh = '' } = {}) {
 export const KHU_VUC_HCM = [
   { ten: 'Quận 1, 3, Phú Nhuận', quan: ['Quận 1', 'Quận 3', 'Quận Phú Nhuận'] },
   { ten: 'Bình Thạnh, Thủ Đức, Quận 2, 9', quan: ['Quận Bình Thạnh', 'TP Thủ Đức'] },
-  { ten: 'Tân Phú, Bình Tân', quan: ['Quận Tân Phú', 'Quận Bình Tân'] },
+  { ten: 'Tân Phú, Bình Tân, Quận 6', quan: ['Quận Tân Phú', 'Quận Bình Tân', 'Quận 6'] },
   { ten: 'Bình Chánh, Quận 4, 7, 8, Nhà Bè', quan: ['Huyện Bình Chánh', 'Quận 4', 'Quận 7', 'Quận 8', 'Huyện Nhà Bè'] },
-  { ten: 'Quận 6, 11, 5, 10', quan: ['Quận 6', 'Quận 11', 'Quận 5', 'Quận 10'] },
+  { ten: 'Quận 11, 5, 10', quan: ['Quận 11', 'Quận 5', 'Quận 10'] },
   { ten: 'Gò Vấp, Tân Bình, Quận 12, Hóc Môn, Củ Chi', quan: ['Quận Gò Vấp', 'Quận Tân Bình', 'Quận 12', 'Huyện Hóc Môn', 'Huyện Củ Chi'] },
 ]
 const KHU_VUC_THEO_QUAN = new Map(KHU_VUC_HCM.flatMap(k => k.quan.map(q => [q, k.ten])))
