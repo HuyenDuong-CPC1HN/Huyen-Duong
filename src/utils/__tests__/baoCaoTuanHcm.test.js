@@ -249,6 +249,18 @@ describe('baoCaoTuanHcm — thống kê theo đơn (hoá đơn), không theo ki�
   })
 })
 
+describe('baoCaoTuanHcm — nhiều người giao cùng 1 kiện', () => {
+  it('Người giao hàng ghi nhiều tên: tính cho người đầu tiên có trong danh sách, không loại nhầm', () => {
+    const dtt4 = parse([DTT_H, dt('N1', 'Giao hàng Trực Tiếp'), dt('N2', 'Giao hàng Trực Tiếp')])
+    const ds4 = parse([DSGH_H,
+      tt('N1', { 'Người giao hàng': 'Lái Xe Chính, Phụ Xe Hỗ Trợ', 'ID giao hàng': '', 'SĐT người giao': '' }),
+      tt('N2', { 'Người giao hàng': 'Người Lạ, Phụ Xe Hỗ Trợ', 'ID giao hàng': '', 'SĐT người giao': '' })])
+    const r = buildBaoCaoTuanHcm({ files: { dsgh: ds4, dtt: dtt4 }, staff: [{ ten: 'Lái Xe Chính', sdt: '', pt: 'oto' }], hoTro: [{ ten: 'Phụ Xe Hỗ Trợ', sdt: '', pt: 'oto' }] })
+    expect(r.notes.ngoaiDs).toEqual([])
+    expect(r.nv.oto.map(x => x.ten)).toEqual(['Lái Xe Chính', 'NV hỗ trợ giao (1 người)'])
+  })
+})
+
 describe('baoCaoTuanHcm — luồng Đơn SO', () => {
   const SO_H = ['Mã kiện hàng', 'Mã vận đơn', 'Đơn vị vận chuyển', 'Mã khách hàng', 'Tên khách hàng', 'Ngày tạo', 'Bốc hàng', 'Đóng hàng']
   const so = (kien, mvd, dv, maKh, boc = KHO, dong = KHO2) => [kien, mvd, dv, maKh, 'Khách hàng website', '01/12/2026', boc, dong]

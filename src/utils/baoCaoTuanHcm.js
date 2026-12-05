@@ -36,6 +36,8 @@ const str = v => String(v ?? '').replace(/\s+/g, ' ').trim()
 export const fold = v => str(v).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase()
 const digits = v => String(v ?? '').replace(/\D/g, '')
 const phoneKey = v => { const d = digits(v); return d.length >= 9 ? d.slice(-9) : '' }
+// Người giao hàng có thể ghi nhiều người ("Nguyễn Văn A, Trần B"): tách từng tên, giữ thứ tự (người đầu tiên là người chính)
+const ngParts = v => String(v || '').split(/\s*[,;&]\s*/).map(fold).filter(Boolean)
 const num = v => {
   if (typeof v === 'number') return Number.isFinite(v) ? v : 0
   const n = Number(String(v ?? '').replace(/[^\d.-]/g, ''))
@@ -346,7 +348,7 @@ export function countOldStyle({ files = {}, rosterSet = new Set(), manual = {}, 
     for (const r of ch[k]) {
       const t = partnerType({ 'Đối tác vận chuyển': r.dt, 'Người giao hàng': r.ng || '', 'Ngày tạo kiện': toDmy(r.tk) }, { tanThinh: k === 'c' })
       if (t === 'tructiep') {
-        if (nvNames.size && r.ng && !nvNames.has(fold(r.ng)) && !isTanThinhDoiTac({ 'Đối tác vận chuyển': r.dt, 'Ngày tạo kiện': toDmy(r.tk) })) { notes.ngoaiDs++; continue }
+        if (nvNames.size && r.ng && !ngParts(r.ng).some(n => nvNames.has(n)) && !isTanThinhDoiTac({ 'Đối tác vận chuyển': r.dt, 'Ngày tạo kiện': toDmy(r.tk) })) { notes.ngoaiDs++; continue }
         tructiep++
       } else if (t === 'viettel') vtpRows++
       else if (t === 'spx') spxRows++
@@ -420,9 +422,13 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
   const staffList = staff.map(s => ({ ...s, key: phoneKey(s.sdt), name: fold(s.ten) }))
   const hoTroList = hoTro.map(s => ({ ...s, key: phoneKey(s.sdt), name: fold(s.ten) }))
   const useLists = staffList.length > 0 || hoTroList.length > 0
+  // khớp SĐT / ID trước, rồi đến tên; nhiều người giao thì lấy người đầu tiên có trong danh sách
   const findIn = (list, r) => {
     const keys = [phoneKey(r.sdt), phoneKey(String(r.id).replace(/_.*$/, ''))].filter(Boolean)
-    return list.find(s => (s.key && keys.includes(s.key)) || (s.name && s.name === fold(r.ng))) || null
+    const byKey = list.find(s => s.key && keys.includes(s.key))
+    if (byKey) return byKey
+    for (const n of ngParts(r.ng)) { const s = list.find(x => x.name && x.name === n); if (s) return s }
+    return null
   }
   const ngoaiDs = new Map()
   const isKho = (r, st) => {
@@ -793,7 +799,10 @@ export function buildBaoCaoSo({ files = {}, rosterSet = new Set(), range = null,
   const lists = [...staff.map(x => ({ ...x, ht: false })), ...hoTro.map(x => ({ ...x, ht: true }))].map(x => ({ ...x, key: phoneKey(x.sdt), name: fold(x.ten) }))
   const findNv = r => {
     const keys = [phoneKey(r.sdt), phoneKey(String(r.id).replace(/_.*$/, ''))].filter(Boolean)
-    return lists.find(x => (x.key && keys.includes(x.key)) || (x.name && x.name === fold(r.ng))) || null
+    const byKey = lists.find(x => x.key && keys.includes(x.key))
+    if (byKey) return byKey
+    for (const n of ngParts(r.ng)) { const x = lists.find(y => y.name && y.name === n); if (x) return x }
+    return null
   }
   const ngoaiDs = new Map()
   const byKien = new Map()

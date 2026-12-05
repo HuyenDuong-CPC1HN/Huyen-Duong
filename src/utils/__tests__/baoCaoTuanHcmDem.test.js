@@ -152,6 +152,7 @@ describe('countOldStyle — lọc người giao theo danh sách nhân viên kho 
     row('G4', '0201.kho', 'GIAO HÀNG TRỰC TIẾP'), // chưa có người giao: vẫn tính
     row('G5', '0201.kho', 'Tân Thịnh', { 'Người giao hàng': 'Tài xế Tân Thịnh' }), // đối tác Tân Thịnh: không xét danh sách
     row('G6', 'adminIT', 'GIAO HÀNG TRỰC TIẾP', { 'Người giao hàng': 'Người Văn Phòng Khác' }),
+    row('G7', 'adminIT', 'GIAO HÀNG TRỰC TIẾP', { 'Người giao hàng': 'Người Văn Phòng Khác, Trần Hỗ Trợ' }), // nhiều người giao: có 1 người trong danh sách là tính
   ]))
   const staff = [{ ten: 'Nguyễn Giao Một', xe: 'xemay' }]
   const hoTro = [{ ten: 'Trần Hỗ Trợ' }]
@@ -159,14 +160,14 @@ describe('countOldStyle — lọc người giao theo danh sách nhân viên kho 
   it('đã nhập danh sách: loại đơn giao trực tiếp của người ngoài danh sách (cả Đơn C và DTP)', () => {
     const dem = countOldStyle({ files: { dtt }, rosterSet, staff, hoTro })
     expect(dem.c.tructiep).toBe(4) // G1, G2, G4, G5
-    expect(dem.dtp.tructiep).toBe(0)
+    expect(dem.dtp.tructiep).toBe(1) // G7
     expect(dem.notes.ngoaiDs).toBe(2)
   })
 
   it('chưa nhập danh sách nào: chưa lọc người giao', () => {
     const dem = countOldStyle({ files: { dtt }, rosterSet })
     expect(dem.c.tructiep).toBe(5)
-    expect(dem.dtp.tructiep).toBe(1)
+    expect(dem.dtp.tructiep).toBe(2)
     expect(dem.notes.ngoaiDs).toBe(0)
   })
 })
