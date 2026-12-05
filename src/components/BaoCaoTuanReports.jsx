@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import * as XLSX from 'xlsx'
-import { GROUPS, VAN_DE_SHOW } from '../utils/baoCaoTuanHcm'
+import { GROUPS, KH_CHUA_GIAO, VAN_DE_SHOW } from '../utils/baoCaoTuanHcm'
 
 // Phần báo cáo (đúng mẫu giao ban mới) của tab Báo cáo tuần (Demo): luồng Đơn truyền thống và luồng Đơn SO.
 // Nhận số liệu đã tính sẵn (buildBaoCaoTuanHcm / buildBaoCaoSo hoặc bản đã lưu của tuần cũ).
@@ -77,6 +77,16 @@ function ChanhCard({ g, dem = null }) {
       <div className="text-[11px] text-slate-400">{dem ? 'Đếm theo Bảng check kiện hàng như bản cũ · ' : ''}Không theo dõi trạng thái giao · không tính vào tỉ lệ</div>
     </div>
   )
+}
+
+function chuaGiaoText(dem) {
+  const part = (k, label) => {
+    const d = dem[k]
+    if (!d.chuaGiao) return ''
+    const items = d.kh ? KH_CHUA_GIAO[k].filter(([t]) => d.kh[t]).map(([t, , short]) => `${fmt(d.kh[t])} ${short}`) : [fmt(d.chuaGiao)]
+    return `${label}: ${items.join(' + ')}`
+  }
+  return [part('c', 'Đơn C'), part('dtp', 'Đơn DTP')].filter(Boolean).join(' · ')
 }
 
 function groupSub(g) {
@@ -219,6 +229,7 @@ const grpLabel = 'text-[11px] font-extrabold tracking-widest uppercase text-slat
 export function ReportTT({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit }) {
   const { all, groups } = r
   const g = Object.fromEntries(groups.map(x => [x.key, x]))
+  const tt = ['tong', 'da', 'dang', 'chua', 'tb'].reduce((o, f) => ({ ...o, [f]: (g.oto?.[f] || 0) + (g.xemay?.[f] || 0) }), {}) // giao trực tiếp = ô tô + xe máy
   const doiTac = ['vtpC', 'vtpD', ...(g.spx?.tong ? ['spx'] : [])]
   const cols = GROUPS.filter(x => x.key !== 'spx' || g.spx?.tong)
   const kc = r.notes?.kenh
@@ -230,9 +241,11 @@ export function ReportTT({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit }) {
         r.dem
           ? ['Tổng đơn', fmt(r.dem.total), `Đơn C ${fmt(r.dem.c.total)} · Đơn DTP ${fmt(r.dem.dtp.total)}`, 'text-white']
           : ['Tổng đơn', fmt(all.tong), r.notes?.noDtt ? 'chưa tách Đơn C / DTP (thiếu Bảng check kiện hàng)' : kc ? `Đơn C ${fmt(kc.c)} · Đơn DTP ${fmt(kc.dtp)}` : 'kiện hàng', 'text-white'],
-        ['Đã giao', fmt(all.da), `${pct(all.tiLe)} tỉ lệ${all.kct ? ' (không tính chành)' : ''}`, 'text-emerald-400'],
-        ['Đang giao', fmt(all.dang), all.dangTT != null ? `trực tiếp ${fmt(all.dangTT)} · đối tác ${fmt(all.dangDT)}${all.chua ? ` · + ${fmt(all.chua)} chưa giao` : ''}` : all.chua ? `+ ${fmt(all.chua)} chưa giao` : 'đơn đang trên đường', 'text-orange-400'],
-        ['Thất bại', fmt(all.tb), `trực tiếp ${fmt(all.tbTT)} · đối tác ${fmt(all.tbDT)}`, 'text-red-400'],
+        // Đã giao / Thất bại / Thu hộ: chỉ đơn giao trực tiếp (ô tô + xe máy), không tính đối tác, chành
+        ['Đã giao', fmt(tt.da), `${pct(tt.tong ? tt.da / tt.tong : null)} giao trực tiếp · ô tô ${fmt(g.oto.da)} · xe máy ${fmt(g.xemay.da)}`, 'text-emerald-400'],
+        // Chưa giao trực tiếp: số nhập tay theo loại khách hàng (Đơn C + Đơn DTP), không tính đơn đối tác
+        r.dem ? ['Chưa giao trực tiếp', fmt(r.dem.c.chuaGiao + r.dem.dtp.chuaGiao), chuaGiaoText(r.dem) || 'nhập số chưa giao theo loại khách hàng', 'text-orange-400'] : ['Đang giao trực tiếp', fmt(tt.dang + tt.chua), `ô tô ${fmt(g.oto.dang + g.oto.chua)} · xe máy ${fmt(g.xemay.dang + g.xemay.chua)}`, 'text-orange-400'],
+        ['Thất bại', fmt(tt.tb), `giao trực tiếp · ô tô ${fmt(g.oto.tb)} · xe máy ${fmt(g.xemay.tb)}`, 'text-red-400'],
         ['Thu hộ', ty(all.thuHo), 'giao trực tiếp đã thu', 'text-teal-300'],
       ]} />
 

@@ -301,6 +301,8 @@ export function vtpWeight(maDon, cbByPhieu = null) {
 // - VTP: có file VTP của kho thì cộng mọi vận đơn trừ "Shop hủy lấy" (không lọc chi nhánh gửi, không bỏ trùng), mỗi vận đơn =
 //   số dòng cùng mã vận đơn trong Bảng check của kênh, không khớp thì đếm theo Mã đơn hàng (CB = 2); không có file thì đếm dòng.
 const VTP_CANCEL = ['Shop hủy lấy', 'Shop huỷ lấy']
+// Loại khách hàng của ô nhập tay "chưa giao" (như bản cũ: UnifiedTrialChannelDetail KH_TYPES)
+export const KH_CHUA_GIAO = { c: [['bv', 'Bệnh viện', 'BV'], ['nt', 'Nhà thuốc', 'NT'], ['onl', 'KH ONL / Khách lẻ', 'KH ONL']], dtp: [['nt', 'Nhà thuốc', 'NT'], ['pk', 'Phòng khám', 'PK'], ['onl', 'KH ONL / Khách lẻ', 'KH ONL']] }
 const toDmy = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]}` : '' }
 export function countOldStyle({ files = {}, rosterSet = new Set(), manual = {} }) {
   const rows = files.dtt?.rows || []
@@ -344,11 +346,15 @@ export function countOldStyle({ files = {}, rosterSet = new Set(), manual = {} }
         viettel += lookup.get(String(v.mvd || '').toUpperCase()) || vtpWeight(v.maDon, cbByPhieu).n
       }
     }
-    const chuaGiao = Math.max(0, Number(manual[k === 'c' ? 'cChuaGiao' : 'dChuaGiao']) || 0)
+    // chưa giao theo loại khách hàng (nhập tay như bản cũ): Đơn C BV / NT / KH ONL, Đơn DTP NT / PK / KH ONL; số cũ 1 ô vẫn đọc được
+    const khObj = manual[k === 'c' ? 'cKh' : 'dKh']
+    const kh = Object.fromEntries((KH_CHUA_GIAO[k] || []).map(([t]) => [t, Math.max(0, Number(khObj?.[t]) || 0)]))
+    const khSum = Object.values(kh).reduce((a, b) => a + b, 0)
+    const chuaGiao = khObj ? khSum : Math.max(0, Number(manual[k === 'c' ? 'cChuaGiao' : 'dChuaGiao']) || 0)
     const chuaGui = k === 'c' ? Math.max(0, Number(manual.cChuaGui) || 0) : 0
     const chanh = k === 'c' ? chanhRows : 0
     const spx = k === 'dtp' ? spxRows : 0
-    out[k] = { tructiep, chuaGiao, chanh, chuaGui, viettel, spx, rows: ch[k].length, total: tructiep + chuaGiao + chanh + chuaGui + viettel + spx }
+    out[k] = { tructiep, chuaGiao, kh: khObj ? kh : null, chanh, chuaGui, viettel, spx, rows: ch[k].length, total: tructiep + chuaGiao + chanh + chuaGui + viettel + spx }
   }
   return { ...out, total: out.c.total + out.dtp.total, notes, thieuThongTin: rows.some(r => !('ng' in r)) }
 }

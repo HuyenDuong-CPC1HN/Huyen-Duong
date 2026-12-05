@@ -51,6 +51,9 @@ describe('BaoCaoTuanDemoTab', () => {
     render(<BaoCaoTuanDemoTab />)
     expect(screen.getByText(/BÁO CÁO TUẦN/)).toBeInTheDocument()
     expect(within(screen.getByTestId('card-oto')).getByText('2')).toBeInTheDocument()
+    // khung đen: Đã giao / Thất bại chỉ tính giao trực tiếp (ô tô + xe máy)
+    expect(screen.getByText('50,0% giao trực tiếp · ô tô 1 · xe máy 0')).toBeInTheDocument()
+    expect(screen.getByText('giao trực tiếp · ô tô 1 · xe máy 0')).toBeInTheDocument()
     // chỉ ghi tổng số Đơn C / Đơn DTP; thiếu Bảng check kiện hàng thì báo chưa tách được
     expect(screen.getByText('chưa tách Đơn C / DTP (thiếu Bảng check kiện hàng)')).toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Lọc kênh' })).toBeNull()
@@ -96,15 +99,18 @@ describe('BaoCaoTuanDemoTab', () => {
     const table = within(screen.getByTestId('dem-table'))
     expect(table.getByText('Tổng đơn').closest('tr')).toHaveTextContent('4')
     // 3 ô nhập tay như bản cũ, cộng thẳng vào tổng kênh
-    fireEvent.change(screen.getByLabelText('Đơn C chưa giao theo KH'), { target: { value: '5' } })
-    fireEvent.change(screen.getByLabelText('Đơn DTP chưa giao theo KH'), { target: { value: '2' } })
+    fireEvent.change(screen.getByLabelText('Đơn C chưa giao — BV'), { target: { value: '5' } })
+    fireEvent.change(screen.getByLabelText('Đơn DTP chưa giao — NT'), { target: { value: '2' } })
     fireEvent.change(screen.getByLabelText('Đơn C chưa gửi chành'), { target: { value: '3' } })
     expect(screen.getByText('Đơn C 11 · Đơn DTP 3')).toBeInTheDocument()
     // thẻ Chành xe khớp bảng Số đơn / bản cũ: 1 dòng chành (Bảng check) + 3 chưa gửi chành nhập tay
     const chanh = within(screen.getByTestId('card-chanh'))
     expect(chanh.getByText('4')).toBeInTheDocument()
     expect(chanh.getByText('Chưa gửi chành (nhập tay)').nextSibling).toHaveTextContent('3')
-    expect(JSON.parse(store.values.get('bctuan_hcm_manual'))).toEqual({ cChuaGiao: 5, dChuaGiao: 2, cChuaGui: 3 })
+    expect(JSON.parse(store.values.get('bctuan_hcm_manual'))).toEqual({ cKh: { bv: 5 }, dKh: { nt: 2 }, cChuaGui: 3 })
+    // ô Chưa giao trực tiếp trên khung đen: chỉ số chưa giao nhập tay theo loại khách hàng, không tính đối tác
+    expect(screen.getByText('Chưa giao trực tiếp')).toBeInTheDocument()
+    expect(screen.getByText('Đơn C: 5 BV · Đơn DTP: 2 NT')).toBeInTheDocument()
   })
 
   it('luồng Đơn SO: đơn sàn theo shop, đơn website theo trạng thái SPX', () => {

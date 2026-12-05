@@ -4,7 +4,7 @@ import { toPng } from 'html-to-image'
 import { Download, Pencil, Save, Plus, Trash2, Truck, Upload, UserPlus, Users, X } from 'lucide-react'
 import { opsStore } from '../data/workspace'
 import { parseStaffRoster } from '../utils/warehouseStaffFilter'
-import { MIN_TUYEN, buildBaoCaoSo, buildBaoCaoTuanHcm, parseBctSheet, parseStaffPaste } from '../utils/baoCaoTuanHcm'
+import { KH_CHUA_GIAO, MIN_TUYEN, buildBaoCaoSo, buildBaoCaoTuanHcm, parseBctSheet, parseStaffPaste } from '../utils/baoCaoTuanHcm'
 import { DonDatTracker, ReportSO, ReportTT } from './BaoCaoTuanReports'
 
 // Báo cáo giao ban tuần — mẫu mới (Demo), kho HCM. Chạy song song, không đụng các tab báo cáo cũ.
@@ -273,6 +273,13 @@ export default function BaoCaoTuanDemoTab() {
     opsStore.setItem(EDIT_KEY, JSON.stringify(next))
   }
   const saveRange = next => { setRange(next); opsStore.setItem(RANGE_KEY, JSON.stringify(next)) }
+  // chưa giao theo loại khách hàng: ghi vào cKh / dKh (bỏ số cũ 1 ô của kênh đó)
+  const saveKh = (mk, t, v) => {
+    const next = { ...manual, [mk]: { ...(manual[mk] || {}), [t]: v === '' ? '' : Math.max(0, Math.floor(Number(v) || 0)) } }
+    delete next[mk === 'cKh' ? 'cChuaGiao' : 'dChuaGiao']
+    setManual(next)
+    opsStore.setItem(MANUAL_KEY, JSON.stringify(next))
+  }
   const saveManual = (k, v) => { const next = { ...manual, [k]: v === '' ? '' : Math.max(0, Math.floor(Number(v) || 0)) }; setManual(next); opsStore.setItem(MANUAL_KEY, JSON.stringify(next)) }
   const saveImage = async () => {
     if (!reportRef.current) return
@@ -425,10 +432,20 @@ export default function BaoCaoTuanDemoTab() {
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
-              {flow === 'tt' && !entry && rTT?.dem && [['cChuaGiao', 'Đơn C chưa giao theo KH'], ['dChuaGiao', 'Đơn DTP chưa giao theo KH'], ['cChuaGui', 'Đơn C chưa gửi chành']].map(([k, label]) => (
-                <label key={k} className="flex items-center gap-1">{label}:
-                  <input type="number" min="0" value={manual[k] ?? ''} onChange={e => saveManual(k, e.target.value)} aria-label={label} className={`${selCls} w-20 text-right`} /></label>
-              ))}
+              {flow === 'tt' && !entry && rTT?.dem && (
+                <>
+                  {[['c', 'cKh', 'Đơn C'], ['dtp', 'dKh', 'Đơn DTP']].map(([k, mk, label]) => (
+                    <span key={k} className="flex flex-wrap items-center gap-1"><b className="text-gray-700">{label} chưa giao:</b>
+                      {KH_CHUA_GIAO[k].map(([t, , short]) => (
+                        <label key={t} className="flex items-center gap-0.5">{short}
+                          <input type="number" min="0" value={manual[mk]?.[t] ?? ''} onChange={e => saveKh(mk, t, e.target.value)} aria-label={`${label} chưa giao — ${short}`} className={`${selCls} w-14 text-right`} /></label>
+                      ))}
+                    </span>
+                  ))}
+                  <label className="flex items-center gap-1"><b className="text-gray-700">Đơn C chưa gửi chành:</b>
+                    <input type="number" min="0" value={manual.cChuaGui ?? ''} onChange={e => saveManual('cChuaGui', e.target.value)} aria-label="Đơn C chưa gửi chành" className={`${selCls} w-16 text-right`} /></label>
+                </>
+              )}
               <button type="button" onClick={() => void saveImage()} disabled={busy} className="sheet-tab-action ml-auto"><Download size={13} /> {busy ? 'Đang tạo ảnh…' : 'Tải ảnh báo cáo'}</button>
             </div>
             <div ref={reportRef}>
