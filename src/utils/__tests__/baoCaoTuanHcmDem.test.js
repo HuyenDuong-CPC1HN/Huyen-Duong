@@ -61,7 +61,7 @@ const VTP_C = [
   vrow('VT9', 'Giao thành công', 'ORD5,ORD6,ORD7'), // không khớp → theo Mã đơn hàng = 3
   vrow('VT10', 'Giao thành công', 'CB01'), // không khớp, mã CB = 2
   vrow('VT11', 'Shop hủy lấy'), // loại
-  vrow('VT12', 'Đang vận chuyển', 'ORD8', 'CPC1 - CN Hà Nội'), // người gửi khác chi nhánh HCM: bản cũ vẫn đếm
+  vrow('VT12', 'Đang vận chuyển', 'ORD8', 'CPC1 - CN Hà Nội'), // người gửi khác chi nhánh HCM: bản cũ vẫn đếm, Demo loại (quy tắc chỉ tính kho HCM)
 ]
 const VTP_D = [vrow('VT3', 'Giao thành công', 'ORD1', 'Upharma - HCM'), vrow('VT20', 'Shop huỷ lấy', 'ORD1', 'Upharma - HCM'), vrow('VT21', 'Đang vận chuyển', 'ORD1', 'Upharma - HCM')]
 
@@ -87,14 +87,16 @@ describe('countOldStyle — số đơn Demo phải khớp đúng bản cũ (comp
   it('không số nhập tay: Đơn C, Đơn DTP và Tổng đúng bằng bản cũ', () => {
     const dem = countOldStyle({ files, rosterSet })
     const { c, d } = oldTotals({})
-    expect(dem.c.total).toBe(c.total)
+    // khác bản cũ đúng 1 đơn: VT12 do chi nhánh Hà Nội gửi không thuộc kho HCM
+    expect(dem.notes.vtpOther).toBe(1)
+    expect(dem.c.total).toBe(c.total - 1)
     expect(dem.dtp.total).toBe(d.total)
-    expect(dem.total).toBe(c.total + d.total)
+    expect(dem.total).toBe(c.total - 1 + d.total)
     // đối chiếu từng phần với bản cũ
-    expect(dem.c).toMatchObject({ tructiep: c.trucTiepBadge, chanh: c.chanhXeBadge, viettel: c.viettelCount })
+    expect(dem.c).toMatchObject({ tructiep: c.trucTiepBadge, chanh: c.chanhXeBadge, viettel: c.viettelCount - 1 })
     expect(dem.dtp).toMatchObject({ tructiep: d.trucTiepBadge, viettel: d.viettelCount, spx: d.spxCount })
-    // tự kiểm tra tay: C = 3 trực tiếp (K1, K2, K3 Tân Thịnh) + 2 chành + VTP (2+1+3+2+1) · DTP = 3 trực tiếp + VTP (1 + 1) + SPX 2
-    expect(dem.c).toMatchObject({ tructiep: 3, chanh: 2, viettel: 9 })
+    // tự kiểm tra tay: C = 3 trực tiếp (K1, K2, K3 Tân Thịnh) + 2 chành + VTP (2+1+3+2) · DTP = 3 trực tiếp + VTP (1 + 1) + SPX 2
+    expect(dem.c).toMatchObject({ tructiep: 3, chanh: 2, viettel: 8 })
     expect(dem.dtp).toMatchObject({ tructiep: 3, viettel: 2, spx: 2 })
   })
 
@@ -102,9 +104,9 @@ describe('countOldStyle — số đơn Demo phải khớp đúng bản cũ (comp
     const manual = { cChuaGiao: 5, dChuaGiao: 2, cChuaGui: 3 }
     const dem = countOldStyle({ files, rosterSet, manual })
     const { c, d } = oldTotals(manual)
-    expect(dem.c.total).toBe(c.total)
+    expect(dem.c.total).toBe(c.total - 1) // VT12 không thuộc kho HCM
     expect(dem.dtp.total).toBe(d.total)
-    expect(dem.c.total).toBe(3 + 5 + 2 + 3 + 9)
+    expect(dem.c.total).toBe(3 + 5 + 2 + 3 + 8)
   })
 
   it('không có file VTP: đếm theo số dòng Bảng check có đối tác Viettel, như bản cũ', () => {
@@ -127,5 +129,33 @@ describe('countOldStyle — số đơn Demo phải khớp đúng bản cũ (comp
     const { hcmRows } = splitByWarehouseStaff(RAW, rosterSet)
     const { donC } = splitDonTruyenThong(hcmRows)
     expect(computeCarrierStats(rawVtp(VTP_C), 'viettel', buildInternalOrderLookup(donC)).total).toBe(9)
+  })
+})
+
+describe('countOldStyle — lọc người giao theo danh sách nhân viên kho HCM', () => {
+  const rosterSet = parseStaffRoster(ROSTER)
+  const dtt = parseBctSheet(toAoa([
+    row('G1', '0201.kho', 'GIAO HÀNG TRỰC TIẾP', { 'Người giao hàng': 'Nguyễn Giao Một' }),
+    row('G2', '0201.kho', 'GIAO HÀNG TRỰC TIẾP', { 'Người giao hàng': 'Trần Hỗ Trợ' }),
+    row('G3', '0201.kho', 'GIAO HÀNG TRỰC TIẾP', { 'Người giao hàng': 'Người Văn Phòng Khác' }),
+    row('G4', '0201.kho', 'GIAO HÀNG TRỰC TIẾP'), // chưa có người giao: vẫn tính
+    row('G5', '0201.kho', 'Tân Thịnh', { 'Người giao hàng': 'Tài xế Tân Thịnh' }), // đối tác Tân Thịnh: không xét danh sách
+    row('G6', 'adminIT', 'GIAO HÀNG TRỰC TIẾP', { 'Người giao hàng': 'Người Văn Phòng Khác' }),
+  ]))
+  const staff = [{ ten: 'Nguyễn Giao Một', xe: 'xemay' }]
+  const hoTro = [{ ten: 'Trần Hỗ Trợ' }]
+
+  it('đã nhập danh sách: loại đơn giao trực tiếp của người ngoài danh sách (cả Đơn C và DTP)', () => {
+    const dem = countOldStyle({ files: { dtt }, rosterSet, staff, hoTro })
+    expect(dem.c.tructiep).toBe(4) // G1, G2, G4, G5
+    expect(dem.dtp.tructiep).toBe(0)
+    expect(dem.notes.ngoaiDs).toBe(2)
+  })
+
+  it('chưa nhập danh sách nào: chưa lọc người giao', () => {
+    const dem = countOldStyle({ files: { dtt }, rosterSet })
+    expect(dem.c.tructiep).toBe(5)
+    expect(dem.dtp.tructiep).toBe(1)
+    expect(dem.notes.ngoaiDs).toBe(0)
   })
 })

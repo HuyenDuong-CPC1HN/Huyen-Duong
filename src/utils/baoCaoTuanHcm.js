@@ -8,6 +8,7 @@
 // cả 2 không thuộc → loại hẳn (văn phòng / kho khác); lệch 1 trong 2 → cảnh báo, không tính.
 import { classifyRowWarehouse } from './warehouseStaffFilter'
 import { partnerType } from './partnerType'
+import { isTanThinhDoiTac } from './deliveryDays'
 import { TMDT_SHOPS } from './unifiedTrialSplit'
 import { ZONES, deliveryZone } from './lateDeliveryAnalysis'
 
@@ -304,15 +305,21 @@ const VTP_CANCEL = ['Shop hủy lấy', 'Shop huỷ lấy']
 // Loại khách hàng của ô nhập tay "chưa giao" (như bản cũ: UnifiedTrialChannelDetail KH_TYPES)
 export const KH_CHUA_GIAO = { c: [['bv', 'Bệnh viện', 'BV'], ['nt', 'Nhà thuốc', 'NT'], ['onl', 'KH ONL / Khách lẻ', 'KH ONL']], dtp: [['nt', 'Nhà thuốc', 'NT'], ['pk', 'Phòng khám', 'PK'], ['onl', 'KH ONL / Khách lẻ', 'KH ONL']] }
 const toDmy = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]}` : '' }
-export function countOldStyle({ files = {}, rosterSet = new Set(), manual = {} }) {
+// Quy tắc chung: mọi bảng chỉ tính nhân sự kho HCM — Bốc / Đóng hàng thuộc Nhân sự kho HCM; đơn giao trực tiếp thì người giao
+// phải thuộc Nhân viên giao hàng / NV hỗ trợ kho HCM (đã nhập ít nhất 1 danh sách; đơn chưa có người giao vẫn tính; Tân Thịnh
+// là đối tác nên không xét); vận đơn VTP chỉ tính người gửi là chi nhánh HCM, vận đơn của kiện bị loại ở trên cũng loại.
+export function countOldStyle({ files = {}, rosterSet = new Set(), manual = {}, staff = [], hoTro = [] }) {
   const rows = files.dtt?.rows || []
   if (!rows.length) return null
   const useRoster = rosterSet && rosterSet.size > 0
-  const notes = { online: 0, other: 0, mismatch: 0, khongNguoiTao: 0 }
+  const notes = { online: 0, other: 0, mismatch: 0, khongNguoiTao: 0, ngoaiDs: 0, vtpOther: 0 }
+  const nvNames = new Set([...staff, ...hoTro].map(x => fold(x.ten)).filter(Boolean))
+  const boMvd = new Set() // mã vận đơn của kiện bị loại vì không phải kho HCM
   const ch = { c: [], dtp: [] }
   for (const r of rows) {
     if (useRoster) {
       const cls = classifyRowWarehouse({ 'Bốc hàng': r.boc, 'Đóng hàng': r.dong }, rosterSet)
+      if (cls !== 'hcm' && r.mvd) boMvd.add(r.mvd.toUpperCase())
       if (cls === 'other') { notes.other++; continue }
       if (cls === 'mismatch') { notes.mismatch++; continue }
     }
@@ -331,8 +338,10 @@ export function countOldStyle({ files = {}, rosterSet = new Set(), manual = {} }
     let spxRows = 0
     for (const r of ch[k]) {
       const t = partnerType({ 'Đối tác vận chuyển': r.dt, 'Người giao hàng': r.ng || '', 'Ngày tạo kiện': toDmy(r.tk) }, { tanThinh: k === 'c' })
-      if (t === 'tructiep') tructiep++
-      else if (t === 'viettel') vtpRows++
+      if (t === 'tructiep') {
+        if (nvNames.size && r.ng && !nvNames.has(fold(r.ng)) && !isTanThinhDoiTac({ 'Đối tác vận chuyển': r.dt, 'Ngày tạo kiện': toDmy(r.tk) })) { notes.ngoaiDs++; continue }
+        tructiep++
+      } else if (t === 'viettel') vtpRows++
       else if (t === 'spx') spxRows++
       else chanhRows++
     }
@@ -343,6 +352,7 @@ export function countOldStyle({ files = {}, rosterSet = new Set(), manual = {} }
       viettel = 0
       for (const v of vtpFile[k].rows) {
         if (VTP_CANCEL.includes(v.tt)) continue
+        if ((v.gui && !/hcm|ho chi minh/.test(fold(v.gui))) || boMvd.has(String(v.mvd || '').toUpperCase())) { notes.vtpOther++; continue }
         viettel += lookup.get(String(v.mvd || '').toUpperCase()) || vtpWeight(v.maDon, cbByPhieu).n
       }
     }
@@ -691,7 +701,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
 
   return {
     all, groups: groupList, tuyen, best, worst, byDay, days, from, to, lastDay, capNhat,
-    dem: countOldStyle({ files, rosterSet, manual }), // số đơn theo cách bản cũ (Tổng đơn, Đơn C / Đơn DTP, theo nhóm giao)
+    dem: countOldStyle({ files, rosterSet, manual, staff, hoTro }), // số đơn theo cách bản cũ (Tổng đơn, Đơn C / Đơn DTP, theo nhóm giao)
     dangLast: byDay.find(d => d.ngay === lastDay)?.dang || 0,
     nv, vanDe, notes: { ...notes, ngoaiDs: [...ngoaiDs.values()].sort((a, b) => b.n - a.n) },
     // gợi ý thêm vào danh sách: có danh sách thì là người bị loại (ngoài danh sách), chưa có thì là người giao trong file
