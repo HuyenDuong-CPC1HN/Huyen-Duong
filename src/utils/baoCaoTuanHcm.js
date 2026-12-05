@@ -11,6 +11,7 @@ import { partnerType } from './partnerType'
 import { isTanThinhDoiTac } from './deliveryDays'
 import { TMDT_SHOPS } from './unifiedTrialSplit'
 import { ZONES, deliveryZone } from './lateDeliveryAnalysis'
+import { quanCuHcm } from './hcmQuanCu'
 
 export const GROUPS = [
   { key: 'oto', label: 'Ô tô', kind: 'tt' },
@@ -113,6 +114,7 @@ export function parseBctSheet(aoa) {
         kien, tt: str(g('Trạng thái')), mvd: str(g('Mã vận đơn')), maDon: str(g('Mã đơn hàng Logistics')), id: str(g('ID giao hàng')), ng: str(g('Người giao hàng')),
         pt: str(g('Phương tiện')), sdt: str(g('SĐT người giao')), check: stamp(g('Thời gian nhận check')), han: day(g('Hạn chuyển')),
         kh: str(g('Khách hàng')), nn: str(g('Người nhận hàng')), tinh: str(g('Tỉnh/Thành phố')), thuHo: num(g('Thu hộ')),
+        px: str(g('Xã/Phường')), dc: str(g('Địa điểm nhận hàng')), // tuyến giao trực tiếp theo quận TP.HCM cũ
         ht: str(g('Hình thức thanh toán')), ttt: str(g('Trạng thái thanh toán')), gc: str(g('Ghi chú giao hàng')), fb: str(g('Feedback')),
       })
     }
@@ -465,7 +467,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
     if (boWebSpx && (fold(d?.tao) === 'online' || (!d && /^ORD/i.test(r.maDon || '')))) { notes.online++; continue }
     const ng = fold(r.ng)
     if (vtpFromFiles && ng.includes('viettel')) { notes.vtpDsgh++; continue }
-    const o = { kien: r.kien, ngay: r.han, kh: r.kh, nn: r.nn, tinh: cleanTinh(r.tinh), thuHo: r.thuHo, by: '', ten: '', kho: false }
+    const o = { kien: r.kien, ngay: r.han, kh: r.kh, nn: r.nn, tinh: cleanTinh(r.tinh), thuHo: r.thuHo, by: '', ten: '', kho: false, quan: quanCuHcm(r) }
     if (ng.includes('viettel')) {
       const hitC = vtpC.get(r.mvd)
       const hitD = hitC ? null : vtpD.get(r.mvd)
@@ -601,7 +603,6 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
   // Tổng quan
   const all = { ...blank(), thuHo: 0, tbTT: 0, tbDT: 0, dangTT: 0, dangDT: 0 }
   const groups = Object.fromEntries(GROUPS.map(g => [g.key, { ...g, ...blank(), ten: new Set(), tinh: new Map(), chanh: new Set(), web: 0, miss: 0, gui: 0 }]))
-  const tuyenMap = new Map()
   const dayMap = new Map()
   for (const o of orders) {
     add(all, o.st)
@@ -616,11 +617,6 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
     if (o.st === 'tb') (g.kind === 'tt' ? all.tbTT++ : all.tbDT++)
     if (o.st === 'dang') (g.kind === 'tt' ? all.dangTT++ : all.dangDT++)
     if (o.st === 'da' && (o.group === 'oto' || o.group === 'xemay')) all.thuHo += o.thuHo
-    const t = tuyenMap.get(o.tinh) || { tuyen: o.tinh, tong: 0, da: 0, ...Object.fromEntries(GROUPS.map(x => [x.key, 0])) }
-    t.tong++
-    t[o.group]++
-    if (o.st === 'da') t.da++
-    tuyenMap.set(o.tinh, t)
     if (o.ngay) {
       const dd = dayMap.get(o.ngay) || { ngay: o.ngay, oto: 0, xemay: 0, dt: 0, dang: 0 }
       if (o.group === 'oto' || o.group === 'xemay') dd[o.group]++
@@ -635,20 +631,37 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
     return { ...g, tiLe: g.tong - g.kct ? g.da / (g.tong - g.kct) : 0, ten: g.ten.size, tinh: [...g.tinh.entries()].sort((a, b) => b[1] - a[1]).map(([t]) => t), chanh: g.chanh.size }
   })
 
-  // Tuyến: dưới MIN_TUYEN đơn gộp "Tỉnh khác"
-  const tAll = [...tuyenMap.values()].sort((a, b) => b.tong - a.tong)
-  const big = tAll.filter(t => t.tong >= MIN_TUYEN && t.tuyen !== 'Không rõ')
-  const small = tAll.filter(t => !big.includes(t))
-  const rate = t => (t.tong - (t.chanh || 0) ? t.da / (t.tong - (t.chanh || 0)) : null) // tỉ lệ không tính chành
-  const tuyen = big.map(t => ({ ...t, tiLe: rate(t) }))
-  if (small.length) {
-    const k = { tuyen: `Tỉnh khác (${small.length} tỉnh)`, khac: small.map(t => t.tuyen), tong: 0, da: 0, ...Object.fromEntries(GROUPS.map(x => [x.key, 0])) }
-    for (const t of small) for (const f of ['tong', 'da', ...GROUPS.map(x => x.key)]) k[f] += t[f]
-    tuyen.push({ ...k, tiLe: rate(k) })
+  // Tuyến giao trực tiếp (Ô tô / Xe máy): quận / huyện TP.HCM trước sáp nhập (TP Thủ Đức 1 tuyến, Bình Dương cũ 1 tuyến);
+  // không thống kê chành, đối tác, tỉnh. Tuyến dưới MIN_TUYEN đơn gộp 1 dòng; Tỉnh khác / Chưa rõ quận ghi riêng cuối bảng, không xếp hạng.
+  const qMap = new Map()
+  for (const o of orders) {
+    if (o.group !== 'oto' && o.group !== 'xemay') continue
+    const q = o.quan || { tuyen: 'Chưa rõ quận', loai: 'chuaRo' }
+    const t = qMap.get(q.tuyen) || { tuyen: q.tuyen, loai: q.loai, tong: 0, oto: 0, xemay: 0, da: 0, dang: 0, tb: 0 }
+    t.tong++
+    t[o.group]++
+    if (o.st === 'da') t.da++
+    else if (o.st === 'tb') t.tb++
+    else t.dang++
+    qMap.set(q.tuyen, t)
   }
-  const ranked = tuyen.filter(t => !t.khac && t.tiLe != null)
-  const best = ranked.length ? ranked.reduce((a, b) => (b.tiLe > a.tiLe ? b : a)) : null
-  const worst = ranked.length > 1 ? ranked.reduce((a, b) => (b.tiLe < a.tiLe ? b : a)) : null
+  const QF = ['tong', 'oto', 'xemay', 'da', 'dang', 'tb']
+  const withRate = t => ({ ...t, tiLe: t.tong ? t.da / t.tong : null })
+  const qAll = [...qMap.values()].sort((a, b) => b.tong - a.tong)
+  const inTuyen = qAll.filter(t => t.loai === 'hcm' || t.loai === 'bd')
+  const big = inTuyen.filter(t => t.tong >= MIN_TUYEN)
+  const small = inTuyen.filter(t => t.tong < MIN_TUYEN)
+  const tuyen = big.map(withRate)
+  if (small.length) {
+    const k = { tuyen: `Tuyến khác (${small.length} tuyến)`, khac: small.map(t => t.tuyen), loai: 'gop', ...Object.fromEntries(QF.map(f => [f, 0])) }
+    for (const t of small) for (const f of QF) k[f] += t[f]
+    tuyen.push(withRate(k))
+  }
+  for (const t of qAll.filter(x => x.loai === 'khac' || x.loai === 'chuaRo')) tuyen.push({ ...withRate(t), ngoai: true })
+  const ranked = tuyen.filter(t => !t.khac && !t.ngoai && t.tiLe != null)
+  const best = ranked.length > 1 ? ranked.reduce((a, b) => (b.tiLe > a.tiLe || (b.tiLe === a.tiLe && b.tong > a.tong) ? b : a)) : null
+  const worst = ranked.length > 1 ? ranked.reduce((a, b) => (b.tiLe < a.tiLe || (b.tiLe === a.tiLe && b.tong > a.tong) ? b : a)) : null
+  notes.taiLaiDsgh = ds.length > 0 && !('px' in ds[0]) // file lưu trước khi có cột Xã/Phường → chưa chia được tuyến theo quận
 
   // Tuần báo cáo: anh chọn tay, không chọn thì lấy theo kỳ của file VTP ("Từ ngày … đến ngày …"), không có thì 7 ngày tới hạn chuyển cuối
   const allDays = [...dayMap.values()].sort((a, b) => a.ngay.localeCompare(b.ngay))

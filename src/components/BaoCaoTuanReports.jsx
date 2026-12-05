@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import * as XLSX from 'xlsx'
-import { GROUPS, KH_CHUA_GIAO, VAN_DE_SHOW } from '../utils/baoCaoTuanHcm'
+import { KH_CHUA_GIAO, VAN_DE_SHOW } from '../utils/baoCaoTuanHcm'
 
 // Phần báo cáo (đúng mẫu giao ban mới) của tab Báo cáo tuần (Demo): luồng Đơn truyền thống và luồng Đơn SO.
 // Nhận số liệu đã tính sẵn (buildBaoCaoTuanHcm / buildBaoCaoSo hoặc bản đã lưu của tuần cũ).
@@ -236,12 +236,64 @@ const section = 'rounded-2xl bg-white p-4 flex flex-col gap-3'
 const grpLabel = 'text-[11px] font-extrabold tracking-widest uppercase text-slate-500'
 
 // ===== Luồng Đơn truyền thống =====
+// Tuyến giao trực tiếp: quận / huyện TP.HCM trước sáp nhập (TP Thủ Đức 1 tuyến, Bình Dương cũ 1 tuyến), chỉ đơn Ô tô / Xe máy.
+// Thanh xếp chồng ô tô (xanh dương) / xe máy (xanh lá) so với tuyến nhiều đơn nhất; Tỉnh khác / Chưa rõ quận để xám cuối bảng.
+function TuyenTT({ r, g }) {
+  const rows = r.tuyen || []
+  const max = Math.max(1, ...rows.map(t => t.tong))
+  const tong = ['tong', 'oto', 'xemay', 'da', 'dang', 'tb'].reduce((o, f) => ({ ...o, [f]: rows.reduce((n, t) => n + (t[f] || 0), 0) }), {})
+  const tdN = `${td} text-right tabular-nums whitespace-nowrap`
+  const nz = v => (v ? fmt(v) : <span className="text-slate-300">—</span>)
+  return (
+    <div className="min-w-0 flex flex-col gap-1.5" data-testid="tuyen-tt">
+      <div className="flex flex-wrap gap-3 text-[11.5px] text-slate-500">
+        <span className="inline-flex items-center gap-1.5"><i className="w-2.5 h-2.5 rounded-sm inline-block" style={{ background: COLOR.oto }} />Ô tô</span>
+        <span className="inline-flex items-center gap-1.5"><i className="w-2.5 h-2.5 rounded-sm inline-block" style={{ background: COLOR.xemay }} />Xe máy</span>
+        <span>Quận / huyện TP.HCM trước sáp nhập · không tính chành xe, đối tác</span>
+      </div>
+      {r.notes?.taiLaiDsgh && <div className="text-[11.5px] text-amber-800 bg-amber-50 rounded-md px-2 py-1" data-noexport="1">Danh sách giao hàng đang lưu chưa có cột Xã/Phường — tải lại file để chia tuyến theo quận.</div>}
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[640px] text-[13px] border-collapse">
+          <thead><tr>{['Tuyến', 'Số đơn', '', 'Ô tô', 'Xe máy', 'Đã giao', 'Đang', 'Thất bại', 'Tỉ lệ'].map((h, i) => <th key={i} className={`${th} ${i ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr></thead>
+          <tbody>
+            {rows.map(t => {
+              const best = r.best && t.tuyen === r.best.tuyen
+              const worst = r.worst && t.tuyen === r.worst.tuyen
+              return (
+                <tr key={t.tuyen} className={t.ngoai ? 'bg-slate-50 text-slate-500' : ''}>
+                  <td className={`${td} font-bold whitespace-nowrap`} title={t.khac ? t.khac.join(', ') : undefined}>{t.tuyen}{t.khac ? <div className="text-[11px] font-normal text-slate-400 whitespace-normal">{t.khac.join(', ')}</div> : null}</td>
+                  <td className={`${tdN} font-extrabold`}>{fmt(t.tong)}</td>
+                  <td className={`${td} w-[26%]`}><div className="flex h-2.5 rounded-full overflow-hidden bg-slate-100">
+                    <i className="block h-full" style={{ width: `${(t.oto / max) * 100}%`, background: COLOR.oto, opacity: t.ngoai ? 0.45 : 1 }} />
+                    <i className="block h-full" style={{ width: `${(t.xemay / max) * 100}%`, background: COLOR.xemay, opacity: t.ngoai ? 0.45 : 1 }} />
+                  </div></td>
+                  <td className={tdN}>{nz(t.oto)}</td>
+                  <td className={tdN}>{nz(t.xemay)}</td>
+                  <td className={`${tdN} font-bold text-emerald-600`}>{fmt(t.da)}</td>
+                  <td className={`${tdN} font-bold text-orange-500`}>{fmt(t.dang)}</td>
+                  <td className={`${tdN} font-bold text-red-500`}>{fmt(t.tb)}</td>
+                  <td className={tdN}><span className={`inline-block rounded-full px-2 py-0.5 text-xs font-extrabold ${best ? 'bg-emerald-100 text-emerald-700' : worst ? 'bg-red-100 text-red-600' : 'bg-amber-100 text-amber-700'}`}>{pct(t.tiLe)}{best ? ' ★' : worst ? ' ↓' : ''}</span></td>
+                </tr>
+              )
+            })}
+            <tr className="bg-slate-900 text-white font-extrabold">
+              <td className={`${td} border-0`}>Tổng giao trực tiếp</td><td className={`${tdN} border-0`}>{fmt(tong.tong)}</td><td className={`${td} border-0`} />
+              <td className={`${tdN} border-0`}>{fmt(tong.oto)}</td><td className={`${tdN} border-0`}>{fmt(tong.xemay)}</td><td className={`${tdN} border-0`}>{fmt(tong.da)}</td>
+              <td className={`${tdN} border-0`}>{fmt(tong.dang)}</td><td className={`${tdN} border-0`}>{fmt(tong.tb)}</td><td className={`${tdN} border-0`}>{pct(tong.tong ? tong.da / tong.tong : 0)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      {r.best && <div className="text-[11px] italic text-slate-400">★ {r.best.tuyen} tốt nhất {pct(r.best.tiLe)}{r.worst && r.worst.tuyen !== r.best.tuyen ? ` · ↓ ${r.worst.tuyen} thấp nhất ${pct(r.worst.tiLe)}` : ''}{r.lastDay ? ` — còn ${fmt((g.oto?.dang || 0) + (g.xemay?.dang || 0))} đơn đang giao trực tiếp` : ''}</div>}
+    </div>
+  )
+}
+
 export function ReportTT({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit }) {
   const { all, groups } = r
   const g = Object.fromEntries(groups.map(x => [x.key, x]))
   const tt = ['tong', 'da', 'dang', 'chua', 'tb'].reduce((o, f) => ({ ...o, [f]: (g.oto?.[f] || 0) + (g.xemay?.[f] || 0) }), {}) // giao trực tiếp = ô tô + xe máy
   const doiTac = ['vtpC', 'vtpD', ...(g.spx?.tong ? ['spx'] : [])]
-  const cols = GROUPS.filter(x => x.key !== 'spx' || g.spx?.tong)
   const kc = r.notes?.kenh
   return (
     <div className={shell} style={font}>
@@ -269,27 +321,9 @@ export function ReportTT({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit }) {
       </section>
 
       <section className={section}>
-        <SectionHead n={2} title="Đơn theo tuyến giao" />
+        <SectionHead n={2} title="Đơn theo tuyến giao — giao trực tiếp" />
         <div className="flex flex-col gap-4">
-          <div className="min-w-0 overflow-x-auto">
-            <table className="w-full text-[13px] border-collapse">
-              <thead><tr>{['Tuyến', 'Tổng', ...cols.map(x => ({ oto: 'Ô tô', xemay: 'Xe máy', chanh: 'Chành', vtpC: 'VTP C', vtpD: 'VTP DTP', spx: 'SPX' })[x.key]), 'Đã giao', 'Tỉ lệ'].map((h, i) => <th key={h} className={`${th} ${i ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr></thead>
-              <tbody>
-                {r.tuyen.map(t => (
-                  <tr key={t.tuyen}>
-                    <td className={`${td} font-bold whitespace-nowrap`} title={t.khac ? t.khac.join(', ') : undefined}>{t.tuyen}</td><td className={`${td} text-right tabular-nums`}>{fmt(t.tong)}</td>
-                    {cols.map(x => <td key={x.key} className={`${td} text-right tabular-nums`}>{t[x.key] ? fmt(t[x.key]) : '—'}</td>)}
-                    <td className={`${td} text-right tabular-nums`}>{fmt(t.da)}</td>
-                    <td className={`${td} text-right tabular-nums font-bold whitespace-nowrap`}>{pct(t.tiLe)}{r.best && t.tuyen === r.best.tuyen ? <span className="text-amber-500"> ★</span> : null}</td>
-                  </tr>
-                ))}
-                <tr className="bg-slate-50 font-extrabold"><td className={td}>Tổng cộng</td><td className={`${td} text-right tabular-nums`}>{fmt(all.tong)}</td>
-                  {cols.map(x => <td key={x.key} className={`${td} text-right tabular-nums`}>{fmt(g[x.key].tong)}</td>)}
-                  <td className={`${td} text-right tabular-nums`}>{fmt(all.da)}</td><td className={`${td} text-right tabular-nums`}>{pct(all.tiLe)}</td></tr>
-              </tbody>
-            </table>
-            {r.best && <div className="text-[11px] italic text-slate-400 mt-1.5">★ {r.best.tuyen} tốt nhất: {pct(r.best.tiLe)}{r.worst && r.worst.tuyen !== r.best.tuyen ? ` · ${r.worst.tuyen} thấp nhất ${pct(r.worst.tiLe)}` : ''}{r.lastDay ? ` — còn ${fmt(r.dangLast)} đơn đang giao ${dm(r.lastDay)}` : ''}</div>}
-          </div>
+          <TuyenTT r={r} g={g} />
           <div className="w-full max-w-2xl"><DayChart byDay={r.byDay} lastDay={r.lastDay} series={[{ key: 'oto', label: 'Ô TÔ', color: COLOR.oto }, { key: 'xemay', label: 'XE MÁY', color: COLOR.xemay }, { key: 'dt', label: 'ĐỐI TÁC', color: COLOR.dt }]} /></div>
         </div>
         {['xemay', 'oto'].map(k => <NvDetail key={k} nvG={g[k]} nvRows={r.nv[k] || []} />)}

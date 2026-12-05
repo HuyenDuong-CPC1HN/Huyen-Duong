@@ -136,7 +136,9 @@ describe('baoCaoTuanHcm — dựng báo cáo', () => {
     expect(r.to).toBe('2026-12-04')
     expect(r.byDay).toHaveLength(7)
     expect(r.byDay.find(d => d.ngay === '2026-12-01')).toMatchObject({ oto: 2, xemay: 2, dt: 4 })
-    expect(r.tuyen.map(t => t.tuyen)).toEqual(['Tỉnh khác (4 tỉnh)'])
+    // tuyến chỉ gồm đơn giao trực tiếp; file không có cột Xã/Phường, địa chỉ: chưa rõ quận; Tây Ninh: tỉnh khác
+    expect(r.tuyen.map(t => [t.tuyen, t.tong])).toEqual([['Chưa rõ quận', 3], ['Tỉnh khác', 1]])
+    expect(r.tuyen.every(t => t.ngoai)).toBe(true)
     // người trong danh sách Nhân viên hỗ trợ kho HCM (Tài Xế A, Kho Một) gộp dòng NV hỗ trợ giao
     expect(r.nv.xemay.map(x => x.ten)).toEqual(['Shipper B', 'Shipper Nghỉ', 'NV hỗ trợ giao (1 người)'])
     expect(r.nv.xemay[1]).toMatchObject({ tong: 0, tiLe: null })
@@ -258,6 +260,29 @@ describe('baoCaoTuanHcm — nhiều người giao cùng 1 kiện', () => {
     const r = buildBaoCaoTuanHcm({ files: { dsgh: ds4, dtt: dtt4 }, staff: [{ ten: 'Lái Xe Chính', sdt: '', pt: 'oto' }], hoTro: [{ ten: 'Phụ Xe Hỗ Trợ', sdt: '', pt: 'oto' }] })
     expect(r.notes.ngoaiDs).toEqual([])
     expect(r.nv.oto.map(x => x.ten)).toEqual(['Lái Xe Chính', 'NV hỗ trợ giao (1 người)'])
+  })
+})
+
+describe('baoCaoTuanHcm — tuyến giao trực tiếp theo quận TP.HCM cũ', () => {
+  it('đổi phường mới → quận cũ, Thủ Đức 1 tuyến, Bình Dương cũ 1 tuyến; chành / đối tác không vào bảng tuyến', () => {
+    const H = [...DSGH_H, 'Xã/Phường', 'Địa điểm nhận hàng']
+    const rowX = (kien, px, dc = '', o = {}) => [...tt(kien, o), px, dc]
+    const kiens = []
+    const rows = []
+    const add = (n, px, dc, o) => { for (let i = 0; i < n; i++) { const k = `${px || dc}-${i}`.replace(/\s/g, ''); kiens.push(k); rows.push(rowX(k, px, dc, o)) } }
+    add(10, 'Phường Hòa Hưng') // Quận 10
+    add(6, 'Quận 2') // Thủ Đức
+    add(5, 'Phường Linh Xuân', '', { 'Trạng thái': 'Không gặp' }) // Thủ Đức
+    add(2, 'Phường Dĩ An') // Bình Dương cũ
+    add(1, '', '12 Nguyễn Trãi, Quận 5, TP HCM') // địa chỉ ghi quận cũ
+    add(3, 'Phường Long Bình', '', { 'Tỉnh/Thành phố': 'Tỉnh Đồng Nai' }) // trùng tên phường Thủ Đức nhưng tỉnh khác
+    add(4, 'Phường Bến Thành', '', { 'Người giao hàng': 'CHÀNH XE: Nhà Xe X', 'Phương tiện': '' }) // chành: không vào tuyến
+    const r = buildBaoCaoTuanHcm({ files: { dsgh: parse([H, ...rows]) } })
+    expect(r.tuyen.map(t => [t.tuyen, t.tong])).toEqual([['TP Thủ Đức', 11], ['Quận 10', 10], ['Tuyến khác (2 tuyến)', 3], ['Tỉnh khác', 3]])
+    expect(r.tuyen.find(t => t.khac).khac).toEqual(['Bình Dương (cũ)', 'Quận 5'])
+    expect(r.tuyen[0]).toMatchObject({ oto: 11, da: 6, tb: 5 })
+    expect(r.best.tuyen).toBe('Quận 10')
+    expect(r.worst.tuyen).toBe('TP Thủ Đức')
   })
 })
 
