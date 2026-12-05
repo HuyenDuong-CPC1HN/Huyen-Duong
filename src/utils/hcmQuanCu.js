@@ -67,3 +67,17 @@ export function quanCuHcm({ px = '', dc = '', tinh = '' } = {}) {
   if (q) return { tuyen: q, loai: q === 'Bình Dương (cũ)' ? 'bd' : 'hcm' }
   return { tuyen: 'Chưa rõ quận', loai: 'chuaRo' }
 }
+
+// Khu vực để hàng ở kho (theo biển dán trong kho) — gộp các quận cũ thành 1 tuyến cho gọn bảng "Đơn theo tuyến giao".
+// Quận / huyện chưa có trên biển nào (Gò Vấp, Tân Bình, Quận 12, Hóc Môn, Củ Chi, Cần Giờ, Bình Dương cũ) giữ từng dòng riêng.
+// Tên quận phải đúng giá trị `tuyen` quanCuHcm trả về; Quận 2, 9 và Thủ Đức đã gộp sẵn thành "TP Thủ Đức".
+export const KHU_VUC_HCM = [
+  { ten: 'Quận 1, 3, Phú Nhuận', quan: ['Quận 1', 'Quận 3', 'Quận Phú Nhuận'] },
+  { ten: 'Bình Thạnh, Thủ Đức, Quận 2, 9', quan: ['Quận Bình Thạnh', 'TP Thủ Đức'] },
+  { ten: 'Tân Phú, Bình Tân', quan: ['Quận Tân Phú', 'Quận Bình Tân'] },
+  { ten: 'Bình Chánh, Quận 4, 7, 8, Nhà Bè', quan: ['Huyện Bình Chánh', 'Quận 4', 'Quận 7', 'Quận 8', 'Huyện Nhà Bè'] },
+  { ten: 'Quận 6, 11, 5, 10', quan: ['Quận 6', 'Quận 11', 'Quận 5', 'Quận 10'] },
+]
+const KHU_VUC_THEO_QUAN = new Map(KHU_VUC_HCM.flatMap(k => k.quan.map(q => [q, k.ten])))
+// Tên khu vực chứa quận / huyện này, '' nếu quận chưa nằm trong khu vực nào
+export const khuVucCuaQuan = tuyen => KHU_VUC_THEO_QUAN.get(tuyen) || ''

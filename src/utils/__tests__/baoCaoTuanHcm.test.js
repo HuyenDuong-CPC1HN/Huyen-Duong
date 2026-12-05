@@ -278,11 +278,12 @@ describe('baoCaoTuanHcm — tuyến giao trực tiếp theo quận TP.HCM cũ', 
     add(3, 'Phường Long Bình', '', { 'Tỉnh/Thành phố': 'Tỉnh Đồng Nai' }) // trùng tên phường Thủ Đức nhưng tỉnh khác
     add(4, 'Phường Bến Thành', '', { 'Người giao hàng': 'CHÀNH XE: Nhà Xe X', 'Phương tiện': '' }) // chành: không vào tuyến
     const r = buildBaoCaoTuanHcm({ files: { dsgh: parse([H, ...rows]) } })
-    expect(r.tuyen.map(t => [t.tuyen, t.tong])).toEqual([['TP Thủ Đức', 11], ['Quận 10', 10], ['Tuyến khác (2 tuyến)', 3], ['Tỉnh khác', 3]])
-    expect(r.tuyen.find(t => t.khac).khac).toEqual(['Bình Dương (cũ)', 'Quận 5'])
-    expect(r.tuyen[0]).toMatchObject({ oto: 11, da: 6, tb: 5 })
-    expect(r.best.tuyen).toBe('Quận 10')
-    expect(r.worst.tuyen).toBe('TP Thủ Đức')
+    // Quận gộp theo khu vực để hàng của kho: Quận 10 + Quận 5 → "Quận 6, 11, 5, 10"; Thủ Đức → "Bình Thạnh, Thủ Đức, Quận 2, 9"
+    expect(r.tuyen.map(t => [t.tuyen, t.tong])).toEqual([['Quận 6, 11, 5, 10', 11], ['Bình Thạnh, Thủ Đức, Quận 2, 9', 11], ['Tuyến khác (1 tuyến)', 2], ['Tỉnh khác', 3]])
+    expect(r.tuyen.find(t => t.khac).khac).toEqual(['Bình Dương (cũ)'])
+    expect(r.tuyen[1]).toMatchObject({ oto: 11, da: 6, tb: 5 })
+    expect(r.best.tuyen).toBe('Quận 6, 11, 5, 10')
+    expect(r.worst.tuyen).toBe('Bình Thạnh, Thủ Đức, Quận 2, 9')
   })
 })
 
@@ -371,5 +372,27 @@ describe('baoCaoTuanHcm — Đơn đạt (đơn website SPX, như bản cũ)', (
     const r = buildBaoCaoSo({ files: { so, spx: spxF }, rosterSet: parseStaffRoster(`${KHO}\n${KHO2}`) })
     expect(r.dat).toMatchObject({ tiLe: 1, C: { dat: 1 } })
     expect(r.dat.zones.noiTinh).toEqual({ dat: 1, tre: 0, quaHan: 0 })
+  })
+})
+
+describe('baoCaoTuanHcm — gộp tuyến theo khu vực để hàng của kho', () => {
+  const H = [...DSGH_H, 'Xã/Phường', 'Địa điểm nhận hàng']
+  const build = items => {
+    const rows = []
+    items.forEach(([n, px], g) => { for (let i = 0; i < n; i++) rows.push([...tt(`G${g}-${i}`), px, '']) })
+    return buildBaoCaoTuanHcm({ files: { dsgh: parse([H, ...rows]) } })
+  }
+
+  it('các quận cùng 1 biển gộp thành 1 dòng; Quận 6 thuộc khu vực "Quận 6, 11, 5, 10", không phải khu vực Tân Phú, Bình Tân', () => {
+    const r = build([[6, 'Phường Bến Thành'], [5, 'Quận 3'], [6, 'Phường Bình Tây'], [5, 'Phường Hòa Hưng'], [5, 'Phường Tân Phú'], [6, 'Phường Bình Tân'], [5, 'Quận 7'], [6, 'Huyện Nhà Bè']])
+    // mỗi khu vực 11 đơn: Quận 1 + 3 | Quận 6 + 10 | Tân Phú + Bình Tân | Quận 7 + Nhà Bè
+    expect(r.tuyen.map(t => [t.tuyen, t.tong]).sort((a, b) => a[0].localeCompare(b[0], 'vi'))).toEqual([
+      ['Bình Chánh, Quận 4, 7, 8, Nhà Bè', 11], ['Quận 1, 3, Phú Nhuận', 11], ['Quận 6, 11, 5, 10', 11], ['Tân Phú, Bình Tân', 11],
+    ])
+  })
+
+  it('quận chưa có trên biển nào (Gò Vấp, Quận 12…) giữ dòng riêng, không bị nhét vào khu vực nào', () => {
+    const r = build([[12, 'Phường Hạnh Thông'], [11, 'Phường Đông Hưng Thuận'], [10, 'Phường Hòa Hưng']])
+    expect(r.tuyen.map(t => t.tuyen).sort()).toEqual(['Quận 12', 'Quận 6, 11, 5, 10', 'Quận Gò Vấp'])
   })
 })

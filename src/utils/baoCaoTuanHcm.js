@@ -11,7 +11,7 @@ import { partnerType } from './partnerType'
 import { isTanThinhDoiTac } from './deliveryDays'
 import { TMDT_SHOPS } from './unifiedTrialSplit'
 import { ZONES, deliveryZone } from './lateDeliveryAnalysis'
-import { quanCuHcm } from './hcmQuanCu'
+import { khuVucCuaQuan, quanCuHcm } from './hcmQuanCu'
 
 export const GROUPS = [
   { key: 'oto', label: 'Ô tô', kind: 'tt' },
@@ -631,19 +631,20 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
     return { ...g, tiLe: g.tong - g.kct ? g.da / (g.tong - g.kct) : 0, ten: g.ten.size, tinh: [...g.tinh.entries()].sort((a, b) => b[1] - a[1]).map(([t]) => t), chanh: g.chanh.size }
   })
 
-  // Tuyến giao trực tiếp (Ô tô / Xe máy): quận / huyện TP.HCM trước sáp nhập (TP Thủ Đức 1 tuyến, Bình Dương cũ 1 tuyến);
+  // Tuyến giao trực tiếp (Ô tô / Xe máy): khu vực để hàng của kho (gộp nhiều quận) hoặc quận / huyện TP.HCM cũ chưa có khu vực (TP Thủ Đức 1 tuyến, Bình Dương cũ 1 tuyến);
   // không thống kê chành, đối tác, tỉnh. Tuyến dưới MIN_TUYEN đơn gộp 1 dòng; Tỉnh khác / Chưa rõ quận ghi riêng cuối bảng, không xếp hạng.
   const qMap = new Map()
   for (const o of orders) {
     if (o.group !== 'oto' && o.group !== 'xemay') continue
     const q = o.quan || { tuyen: 'Chưa rõ quận', loai: 'chuaRo' }
-    const t = qMap.get(q.tuyen) || { tuyen: q.tuyen, loai: q.loai, tong: 0, oto: 0, xemay: 0, da: 0, dang: 0, tb: 0 }
+    const ten = khuVucCuaQuan(q.tuyen) || q.tuyen // quận nằm trong khu vực để hàng thì gộp theo khu vực
+    const t = qMap.get(ten) || { tuyen: ten, loai: q.loai, tong: 0, oto: 0, xemay: 0, da: 0, dang: 0, tb: 0 }
     t.tong++
     t[o.group]++
     if (o.st === 'da') t.da++
     else if (o.st === 'tb') t.tb++
     else t.dang++
-    qMap.set(q.tuyen, t)
+    qMap.set(ten, t)
   }
   const QF = ['tong', 'oto', 'xemay', 'da', 'dang', 'tb']
   const withRate = t => ({ ...t, tiLe: t.tong ? t.da / t.tong : null })
