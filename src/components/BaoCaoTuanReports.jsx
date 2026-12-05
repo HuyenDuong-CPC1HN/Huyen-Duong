@@ -392,15 +392,15 @@ function NvDetail({ nvG, nvRows }) {
         <div className="flex flex-col gap-1.5 border-t border-slate-100 pt-3">
           <div className="text-xs font-extrabold uppercase text-slate-800">Chi tiết nhân viên — giao trực tiếp {nvG.label} ({fmt(nvG.tong)} đơn)</div>
           {nvRows.length ? (
-            <div className="overflow-x-auto"><table className="w-full text-[13px] border-collapse">
+            <div className="overflow-x-auto"><table className="w-full max-w-2xl text-[13px] border-collapse">
               <thead><tr className="bg-slate-50">{['Nhân viên', 'Tổng', 'Đã giao', 'Đang giao', 'Thất bại', 'Tỉ lệ'].map((h, i) => <th key={h} className={`${th} ${i ? 'text-center' : 'text-left'}`}>{h}</th>)}</tr></thead>
               <tbody>{nvRows.map(x => (
                 <tr key={x.ten} className={x.kho ? 'text-slate-500' : ''}>
-                  <td className={td}>{x.ten}{x.kho && x.people?.length ? <div className="text-[11px] text-slate-400">{x.people.join(', ')}</div> : null}</td><td className={`${td} text-center tabular-nums`}>{fmt(x.tong)}</td>
+                  <td className={`${td} whitespace-nowrap`}>{x.ten}</td><td className={`${td} text-center tabular-nums`}>{fmt(x.tong)}</td>
                   <td className={`${td} text-center tabular-nums text-emerald-600 font-bold`}>{fmt(x.da)}</td>
                   <td className={`${td} text-center tabular-nums text-orange-500 font-bold`}>{fmt(x.dang + x.chua)}</td>
                   <td className={`${td} text-center tabular-nums text-red-500 font-bold`}>{fmt(x.tb)}</td>
-                  <td className={`${td} text-center`}>{x.tiLe == null ? <span className="text-slate-400">0 đơn</span> : <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-extrabold ${x.best ? 'bg-emerald-100 text-emerald-700' : x.worst ? 'bg-red-100 text-red-600' : 'bg-amber-100 text-amber-700'}`}>{pct(x.tiLe)}{x.best ? ' ★' : x.worst ? ' ↓' : ''}</span>}</td>
+                  <td className={`${td} text-center`}>{x.tiLe == null ? <span className="text-slate-400">0 đơn</span> : <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-extrabold ${x.best ? 'bg-emerald-100 text-emerald-700' : x.worst ? 'bg-red-100 text-red-600' : 'bg-amber-100 text-amber-700'}`}>{pct(x.tiLe)}{x.best ? ' ★' : x.worst ? ' ↓' : ''}</span>}</td>
                 </tr>
               ))}</tbody>
             </table></div>
