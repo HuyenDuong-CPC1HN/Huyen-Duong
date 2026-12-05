@@ -306,29 +306,47 @@ export function ReportTT({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit }) {
 // Số đơn chính thức theo cách bản cũ: đếm theo dòng Bảng check kiện hàng (tạo kiện trong tuần) + VTP; tồn chưa giao / chưa gửi chành ghi riêng. Các thẻ bên dưới (Ô tô, Xe máy,
 // đối tác…) lấy từ Danh sách giao hàng / file VTP để phân tích trạng thái, nên có thể lệch với bảng này.
 function DemTable({ dem }) {
-  const rows = [['Đơn C', dem.c], ['Đơn DTP', dem.dtp]]
-  const th2 = 'px-2 py-1.5 text-right text-[11px] font-bold text-slate-500 uppercase'
-  const cell = 'px-2 py-1.5 text-right tabular-nums'
+  // Hàng Đơn C nền đỏ, Đơn DTP nền xanh (cùng màu VTP Kho C / Kho DTP); hàng Tổng đơn cộng từng cột
+  const rows = [
+    { label: 'Đơn C', d: dem.c, row: 'bg-red-100', bar: 'bg-red-600', text: 'text-red-800', chanh: true, spx: false },
+    { label: 'Đơn DTP', d: dem.dtp, row: 'bg-blue-100', bar: 'bg-blue-600', text: 'text-blue-800', chanh: false, spx: true },
+  ]
+  const sum = { tructiep: dem.c.tructiep + dem.dtp.tructiep, chanh: dem.c.chanh, viettel: dem.c.viettel + dem.dtp.viettel, spx: dem.dtp.spx }
+  const thB = 'px-3 py-2 text-[11px] font-bold tracking-wide text-slate-500 uppercase'
+  const th2 = `${thB} text-right`
+  const cellB = 'px-3 py-2.5 tabular-nums text-[14px]'
+  const cell = `${cellB} text-right`
+  const dash = <span className="text-slate-300">—</span>
   return (
-    <div className="overflow-x-auto" data-testid="dem-table">
-      <table className="w-full text-[13px] border-collapse">
-        <thead><tr><th className={`${th2} text-left`}>Số đơn</th><th className={th2}>Giao trực tiếp</th><th className={th2}>Chành xe</th><th className={th2}>ViettelPost</th><th className={th2}>SPX</th><th className={th2}>Tổng</th></tr></thead>
-        <tbody>
-          {rows.map(([label, d]) => (
-            <tr key={label} className="border-t border-slate-100">
-              <td className={`${cell} text-left font-bold`}>{label}</td>
-              <td className={cell}>{fmt(d.tructiep)}</td>
-              <td className={cell}>{label === 'Đơn C' ? fmt(d.chanh) : '—'}</td>
-              <td className={cell}>{fmt(d.viettel)}</td>
-              <td className={cell}>{label === 'Đơn DTP' ? fmt(d.spx) : '—'}</td>
-              <td className={`${cell} font-extrabold`}>{fmt(d.total)}</td>
+    <div className="flex flex-col gap-1.5" data-testid="dem-table">
+      <div className="overflow-x-auto rounded-xl border border-slate-200">
+        <table className="w-full min-w-[520px] border-collapse">
+          <colgroup><col style={{ width: '22%' }} /><col /><col /><col /><col /><col style={{ width: '16%' }} /></colgroup>
+          <thead className="bg-slate-50"><tr><th className={`${thB} text-left`}>Số đơn</th><th className={th2}>Giao trực tiếp</th><th className={th2}>Chành xe</th><th className={th2}>ViettelPost</th><th className={th2}>SPX</th><th className={th2}>Tổng</th></tr></thead>
+          <tbody>
+            {rows.map(({ label, d, row, bar, text, chanh, spx }) => (
+              <tr key={label} className={`${row} border-t border-white`}>
+                <td className={`${cellB} text-left`}><span className="flex items-center gap-2"><i className={`w-1.5 h-5 rounded-full ${bar}`} /><b className={text}>{label}</b></span></td>
+                <td className={cell}>{fmt(d.tructiep)}</td>
+                <td className={cell}>{chanh ? fmt(d.chanh) : dash}</td>
+                <td className={cell}>{fmt(d.viettel)}</td>
+                <td className={cell}>{spx ? fmt(d.spx) : dash}</td>
+                <td className={`${cell} text-[16px] font-extrabold ${text}`}>{fmt(d.total)}</td>
+              </tr>
+            ))}
+            <tr className="bg-slate-900 text-white font-extrabold">
+              <td className={`${cellB} text-left`}>Tổng đơn</td>
+              <td className={cell}>{fmt(sum.tructiep)}</td>
+              <td className={cell}>{fmt(sum.chanh)}</td>
+              <td className={cell}>{fmt(sum.viettel)}</td>
+              <td className={cell}>{fmt(sum.spx)}</td>
+              <td className={`${cell} text-[18px]`}>{fmt(dem.total)}</td>
             </tr>
-          ))}
-          <tr className="border-t border-slate-200 bg-slate-50 font-extrabold"><td className={`${cell} text-left`}>Tổng đơn</td><td colSpan={4} /><td className={cell}>{fmt(dem.total)}</td></tr>
-        </tbody>
-      </table>
-      {dem.c.chuaGiao + dem.dtp.chuaGiao > 0 && <div className="px-2 pt-1.5 text-[11.5px] text-slate-500" data-noexport="1">Tồn chưa giao trực tiếp cuối tuần (không cộng vào tổng): <b className="text-orange-500">{fmt(dem.c.chuaGiao + dem.dtp.chuaGiao)}</b> — {chuaGiaoText(dem)}</div>}
-      {dem.c.chuaGui > 0 && <div className="px-2 pt-1 text-[11.5px] text-slate-500" data-noexport="1">Tồn chưa gửi chành cuối tuần (không cộng vào tổng): <b className="text-amber-600">{fmt(dem.c.chuaGui)}</b> đơn C</div>}
+          </tbody>
+        </table>
+      </div>
+      {dem.c.chuaGiao + dem.dtp.chuaGiao > 0 && <div className="px-1 text-[11.5px] text-slate-500" data-noexport="1">Tồn chưa giao trực tiếp cuối tuần (không cộng vào tổng): <b className="text-orange-500">{fmt(dem.c.chuaGiao + dem.dtp.chuaGiao)}</b> — {chuaGiaoText(dem)}</div>}
+      {dem.c.chuaGui > 0 && <div className="px-1 text-[11.5px] text-slate-500" data-noexport="1">Tồn chưa gửi chành cuối tuần (không cộng vào tổng): <b className="text-amber-600">{fmt(dem.c.chuaGui)}</b> đơn C</div>}
     </div>
   )
 }
