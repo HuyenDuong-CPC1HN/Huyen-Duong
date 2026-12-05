@@ -60,18 +60,21 @@ function StatusCard({ id, label, sub, g, color, missText }) {
   )
 }
 
-// Chành xe (như bản cũ): không theo dõi trạng thái giao, chỉ tổng đơn = đã gửi chành + chưa gửi chành
-function ChanhCard({ g }) {
-  const gui = g.gui ?? g.da ?? 0
+// Chành xe (như bản cũ): không theo dõi trạng thái giao, chỉ tổng đơn = đã gửi chành + chưa gửi chành.
+// Có số đếm theo bản cũ (dem: từng dòng Bảng check kiện hàng của Đơn C + ô nhập tay chưa gửi chành) thì dùng số đó
+// cho khớp bảng Số đơn / bản cũ; không có thì đếm theo Danh sách giao hàng (mỗi mã kiện 1 đơn).
+function ChanhCard({ g, dem = null }) {
+  const gui = dem ? dem.chanh : g.gui ?? g.da ?? 0
+  const tong = dem ? dem.chanh + dem.chuaGui : g.tong
   return (
     <div className="rounded-xl border border-slate-200 p-3.5 flex flex-col gap-1.5 min-w-0" data-testid="card-chanh">
       <div className="flex items-center justify-between gap-2"><b className="text-sm">{g.label}</b><span className="text-[11px] text-slate-400 truncate">{g.tong ? groupSub(g) : ''}</span></div>
-      <div className="text-[32px] font-extrabold leading-none tabular-nums">{fmt(g.tong)}</div>
+      <div className="text-[32px] font-extrabold leading-none tabular-nums">{fmt(tong)}</div>
       <div className="grid grid-cols-2 gap-2 mt-1">
         <div className="rounded-lg bg-slate-100 px-2.5 py-1.5"><div className="text-[11px] text-slate-500">Đã gửi chành</div><div className="text-lg font-extrabold tabular-nums text-slate-700">{fmt(gui)}</div></div>
-        <div className="rounded-lg bg-amber-50 px-2.5 py-1.5"><div className="text-[11px] text-amber-700">Chưa gửi chành</div><div className="text-lg font-extrabold tabular-nums text-amber-700">{fmt(g.tong - gui)}</div></div>
+        <div className="rounded-lg bg-amber-50 px-2.5 py-1.5"><div className="text-[11px] text-amber-700">Chưa gửi chành{dem ? ' (nhập tay)' : ''}</div><div className="text-lg font-extrabold tabular-nums text-amber-700">{fmt(tong - gui)}</div></div>
       </div>
-      <div className="text-[11px] text-slate-400">Không theo dõi trạng thái giao · không tính vào tỉ lệ</div>
+      <div className="text-[11px] text-slate-400">{dem ? 'Đếm theo Bảng check kiện hàng như bản cũ · ' : ''}Không theo dõi trạng thái giao · không tính vào tỉ lệ</div>
     </div>
   )
 }
@@ -237,7 +240,7 @@ export function ReportTT({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit }) {
         <SectionHead n={1} title="Đơn theo nhóm giao hàng" />
         {r.dem && <DemTable dem={r.dem} />}
         <div className={grpLabel}>Giao hàng trực tiếp</div>
-        <div className="grid gap-3 sm:grid-cols-3">{['oto', 'xemay'].map(k => <StatusCard key={k} id={`card-${k}`} label={g[k].label} sub={groupSub(g[k])} g={g[k]} color={COLOR[k]} />)}<ChanhCard g={g.chanh} /></div>
+        <div className="grid gap-3 sm:grid-cols-3">{['oto', 'xemay'].map(k => <StatusCard key={k} id={`card-${k}`} label={g[k].label} sub={groupSub(g[k])} g={g[k]} color={COLOR[k]} />)}<ChanhCard g={g.chanh} dem={r.dem?.c || null} /></div>
         <div className={grpLabel}>Giao qua đối tác vận chuyển</div>
         <div className={`grid gap-3 ${doiTac.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>{doiTac.map(k => <StatusCard key={k} id={`card-${k}`} label={g[k].label} sub={groupSub(g[k])} g={g[k]} color={COLOR[k]} missText={`vận đơn chưa có trong file ${k === 'spx' ? 'cod_SPX' : 'VTP'} — tạm tính đang giao`} />)}</div>
       </section>

@@ -100,6 +100,10 @@ describe('BaoCaoTuanDemoTab', () => {
     fireEvent.change(screen.getByLabelText('Đơn DTP chưa giao theo KH'), { target: { value: '2' } })
     fireEvent.change(screen.getByLabelText('Đơn C chưa gửi chành'), { target: { value: '3' } })
     expect(screen.getByText('Đơn C 11 · Đơn DTP 3')).toBeInTheDocument()
+    // thẻ Chành xe khớp bảng Số đơn / bản cũ: 1 dòng chành (Bảng check) + 3 chưa gửi chành nhập tay
+    const chanh = within(screen.getByTestId('card-chanh'))
+    expect(chanh.getByText('4')).toBeInTheDocument()
+    expect(chanh.getByText('Chưa gửi chành (nhập tay)').nextSibling).toHaveTextContent('3')
     expect(JSON.parse(store.values.get('bctuan_hcm_manual'))).toEqual({ cChuaGiao: 5, dChuaGiao: 2, cChuaGui: 3 })
   })
 
