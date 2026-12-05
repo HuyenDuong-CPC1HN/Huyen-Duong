@@ -137,7 +137,8 @@ describe('baoCaoTuanHcm — dựng báo cáo', () => {
     expect(r.byDay).toHaveLength(7)
     expect(r.byDay.find(d => d.ngay === '2026-12-01')).toMatchObject({ oto: 2, xemay: 2, dt: 4 })
     // tuyến chỉ gồm đơn giao trực tiếp; file không có cột Xã/Phường, địa chỉ: chưa rõ quận; Tây Ninh: tỉnh khác
-    expect(r.tuyen.map(t => [t.tuyen, t.tong])).toEqual([['Chưa rõ quận', 3], ['Tỉnh khác', 1]])
+    expect(r.tuyen.map(t => [t.tuyen, t.tong])).toEqual([['Khác', 4]]) // Chưa rõ quận (3) + Tỉnh khác (1) gộp 1 dòng
+    expect(r.tuyen[0]).toMatchObject({ ngoai: true, khac: ['Chưa rõ quận', 'Tỉnh khác'] })
     expect(r.tuyen.every(t => t.ngoai)).toBe(true)
     // người trong danh sách Nhân viên hỗ trợ kho HCM (Tài Xế A, Kho Một) gộp dòng NV hỗ trợ giao
     expect(r.nv.xemay.map(x => x.ten)).toEqual(['Shipper B', 'Shipper Nghỉ', 'NV hỗ trợ giao (1 người)'])
@@ -279,7 +280,7 @@ describe('baoCaoTuanHcm — tuyến giao trực tiếp theo quận TP.HCM cũ', 
     add(4, 'Phường Bến Thành', '', { 'Người giao hàng': 'CHÀNH XE: Nhà Xe X', 'Phương tiện': '' }) // chành: không vào tuyến
     const r = buildBaoCaoTuanHcm({ files: { dsgh: parse([H, ...rows]) } })
     // Quận gộp theo khu vực để hàng của kho: Quận 10 + Quận 5 → "Quận 11, 5, 10"; Thủ Đức → "Bình Thạnh, Thủ Đức, Quận 2, 9"
-    expect(r.tuyen.map(t => [t.tuyen, t.tong])).toEqual([['Quận 11, 5, 10', 11], ['Bình Thạnh, Thủ Đức, Quận 2, 9', 11], ['Tuyến khác (1 tuyến)', 2], ['Tỉnh khác', 3]])
+    expect(r.tuyen.map(t => [t.tuyen, t.tong])).toEqual([['Quận 11, 5, 10', 11], ['Bình Thạnh, Thủ Đức, Quận 2, 9', 11], ['Tuyến khác (1 tuyến)', 2], ['Khác', 3]])
     expect(r.tuyen.find(t => t.khac).khac).toEqual(['Bình Dương (cũ)'])
     expect(r.tuyen[1]).toMatchObject({ oto: 11, da: 6, tb: 5 })
     expect(r.best.tuyen).toBe('Quận 11, 5, 10')

@@ -632,7 +632,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
   })
 
   // Tuyến giao trực tiếp (Ô tô / Xe máy): khu vực để hàng của kho (gộp nhiều quận) hoặc quận / huyện TP.HCM cũ chưa có khu vực (TP Thủ Đức 1 tuyến, Bình Dương cũ 1 tuyến);
-  // không thống kê chành, đối tác, tỉnh. Tuyến dưới MIN_TUYEN đơn gộp 1 dòng; Tỉnh khác / Chưa rõ quận ghi riêng cuối bảng, không xếp hạng.
+  // không thống kê chành, đối tác, tỉnh. Tuyến dưới MIN_TUYEN đơn gộp 1 dòng; Tỉnh khác / Chưa rõ quận gộp 1 dòng "Khác" cuối bảng, không xếp hạng.
   const qMap = new Map()
   for (const o of orders) {
     if (o.group !== 'oto' && o.group !== 'xemay') continue
@@ -658,7 +658,13 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
     for (const t of small) for (const f of QF) k[f] += t[f]
     tuyen.push(withRate(k))
   }
-  for (const t of qAll.filter(x => x.loai === 'khac' || x.loai === 'chuaRo')) tuyen.push({ ...withRate(t), ngoai: true })
+  // Chưa rõ quận + Tỉnh khác gộp 1 dòng "Khác" (xám, cuối bảng, không xếp hạng); dòng phụ ghi nguồn gộp
+  const ngoaiTuyen = qAll.filter(x => x.loai === 'khac' || x.loai === 'chuaRo')
+  if (ngoaiTuyen.length) {
+    const k = { tuyen: 'Khác', khac: ngoaiTuyen.map(t => t.tuyen), loai: 'khac', ...Object.fromEntries(QF.map(f => [f, 0])) }
+    for (const t of ngoaiTuyen) for (const f of QF) k[f] += t[f]
+    tuyen.push({ ...withRate(k), ngoai: true })
+  }
   const ranked = tuyen.filter(t => !t.khac && !t.ngoai && t.tiLe != null)
   const best = ranked.length > 1 ? ranked.reduce((a, b) => (b.tiLe > a.tiLe || (b.tiLe === a.tiLe && b.tong > a.tong) ? b : a)) : null
   const worst = ranked.length > 1 ? ranked.reduce((a, b) => (b.tiLe < a.tiLe || (b.tiLe === a.tiLe && b.tong > a.tong) ? b : a)) : null
