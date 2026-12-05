@@ -26,3 +26,23 @@ describe('DayChart — hàng tỉ lệ đã giao / website mỗi ngày', () => {
     expect(screen.queryByTestId('day-rate')).not.toBeInTheDocument()
   })
 })
+
+// Ngày cuối kỳ: giao trực tiếp (ô tô, xe máy) đã xong, chỉ đơn đối tác (VTP/SPX) chưa chốt → chỉ làm mờ cột Đối tác.
+describe('DayChart — làm mờ ngày cuối', () => {
+  const day = [{ ngay: '2026-12-03', oto: 40, xemay: 90, dt: 60 }, { ngay: '2026-12-04', oto: 42, xemay: 97, dt: 63 }]
+  const three = [{ key: 'oto', label: 'Ô TÔ', color: '#4f6bed' }, { key: 'xemay', label: 'XE MÁY', color: '#3f9a6c' }, { key: 'dt', label: 'ĐỐI TÁC', color: '#9b59f0' }]
+  const opacities = () => [...document.querySelectorAll('rect')].map(r => r.getAttribute('opacity'))
+
+  it('có fadeKeys=["dt"]: ngày cuối chỉ cột Đối tác mờ, ô tô / xe máy giữ đậm; ngày trước không mờ', () => {
+    render(<DayChart byDay={day} lastDay="2026-12-04" series={three} fadeKeys={['dt']} />)
+    expect(opacities()).toEqual(['1', '1', '1', '1', '1', '0.5'])
+    expect(screen.getByText(/04\/12 ○/)).toBeInTheDocument() // vẫn có dấu ○ nhắc ngày chưa chốt
+  })
+
+  it('không truyền fadeKeys (biểu đồ Đơn SO): mờ cả ngày cuối như cũ', () => {
+    cleanup()
+    render(<DayChart byDay={day} lastDay="2026-12-04" series={three} />)
+    expect(document.querySelectorAll('g[opacity="0.5"]')).toHaveLength(1)
+    expect(opacities().every(o => o === '1')).toBe(true) // mờ ở cấp cả ngày, không ở từng cột
+  })
+})
