@@ -392,7 +392,7 @@ function NvDetail({ nvG, nvRows }) {
         <div className="flex flex-col gap-1.5 border-t border-slate-100 pt-3">
           <div className="text-xs font-extrabold uppercase text-slate-800">Chi tiết nhân viên — giao trực tiếp {nvG.label} ({fmt(nvG.tong)} đơn)</div>
           {nvRows.length ? (
-            <div className="overflow-x-auto"><table className="w-full max-w-2xl text-[13px] border-collapse">
+            <div className="overflow-x-auto"><table className="w-full text-[13px] border-collapse">
               <thead><tr className="bg-slate-50">{['Nhân viên', 'Tổng', 'Đã giao', 'Đang giao', 'Thất bại', 'Tỉ lệ'].map((h, i) => <th key={h} className={`${th} ${i ? 'text-center' : 'text-left'}`}>{h}</th>)}</tr></thead>
               <tbody>{nvRows.map(x => (
                 <tr key={x.ten} className={x.kho ? 'text-slate-500' : ''}>
