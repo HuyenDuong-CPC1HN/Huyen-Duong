@@ -137,7 +137,8 @@ describe('baoCaoTuanHcm — dựng báo cáo', () => {
     expect(r.byDay).toHaveLength(7)
     expect(r.byDay.find(d => d.ngay === '2026-12-01')).toMatchObject({ oto: 2, xemay: 2, dt: 4 })
     // tuyến chỉ gồm đơn giao trực tiếp; file không có cột Xã/Phường, địa chỉ: chưa rõ quận; Tây Ninh: tỉnh khác
-    expect(r.tuyen.map(t => [t.tuyen, t.tong])).toEqual([['Chưa rõ quận', 3], ['Tỉnh khác', 1]])
+    expect(r.tuyen.map(t => [t.tuyen, t.tong])).toEqual([['Khác', 4]]) // Chưa rõ quận (3) + Tỉnh khác (1) gộp 1 dòng
+    expect(r.tuyen[0]).toMatchObject({ ngoai: true, khac: ['Chưa rõ quận', 'Tỉnh khác'] })
     expect(r.tuyen.every(t => t.ngoai)).toBe(true)
     // người trong danh sách Nhân viên hỗ trợ kho HCM (Tài Xế A, Kho Một) gộp dòng NV hỗ trợ giao
     expect(r.nv.xemay.map(x => x.ten)).toEqual(['Shipper B', 'Shipper Nghỉ', 'NV hỗ trợ giao (1 người)'])
@@ -278,11 +279,12 @@ describe('baoCaoTuanHcm — tuyến giao trực tiếp theo quận TP.HCM cũ', 
     add(3, 'Phường Long Bình', '', { 'Tỉnh/Thành phố': 'Tỉnh Đồng Nai' }) // trùng tên phường Thủ Đức nhưng tỉnh khác
     add(4, 'Phường Bến Thành', '', { 'Người giao hàng': 'CHÀNH XE: Nhà Xe X', 'Phương tiện': '' }) // chành: không vào tuyến
     const r = buildBaoCaoTuanHcm({ files: { dsgh: parse([H, ...rows]) } })
-    expect(r.tuyen.map(t => [t.tuyen, t.tong])).toEqual([['TP Thủ Đức', 11], ['Quận 10', 10], ['Tuyến khác (2 tuyến)', 3], ['Tỉnh khác', 3]])
-    expect(r.tuyen.find(t => t.khac).khac).toEqual(['Bình Dương (cũ)', 'Quận 5'])
-    expect(r.tuyen[0]).toMatchObject({ oto: 11, da: 6, tb: 5 })
-    expect(r.best.tuyen).toBe('Quận 10')
-    expect(r.worst.tuyen).toBe('TP Thủ Đức')
+    // Quận gộp theo khu vực để hàng của kho: Quận 10 + Quận 5 → "Quận 11, 5, 10"; Thủ Đức → "Bình Thạnh, Thủ Đức, Quận 2, 9"
+    expect(r.tuyen.map(t => [t.tuyen, t.tong])).toEqual([['Quận 11, 5, 10', 11], ['Bình Thạnh, Thủ Đức, Quận 2, 9', 11], ['Tuyến khác (1 tuyến)', 2], ['Khác', 3]])
+    expect(r.tuyen.find(t => t.khac).khac).toEqual(['Bình Dương (cũ)'])
+    expect(r.tuyen[1]).toMatchObject({ oto: 11, da: 6, tb: 5 })
+    expect(r.best.tuyen).toBe('Quận 11, 5, 10')
+    expect(r.worst.tuyen).toBe('Bình Thạnh, Thủ Đức, Quận 2, 9')
   })
 })
 
@@ -371,5 +373,29 @@ describe('baoCaoTuanHcm — Đơn đạt (đơn website SPX, như bản cũ)', (
     const r = buildBaoCaoSo({ files: { so, spx: spxF }, rosterSet: parseStaffRoster(`${KHO}\n${KHO2}`) })
     expect(r.dat).toMatchObject({ tiLe: 1, C: { dat: 1 } })
     expect(r.dat.zones.noiTinh).toEqual({ dat: 1, tre: 0, quaHan: 0 })
+  })
+})
+
+describe('baoCaoTuanHcm — gộp tuyến theo khu vực để hàng của kho', () => {
+  const H = [...DSGH_H, 'Xã/Phường', 'Địa điểm nhận hàng']
+  const build = items => {
+    const rows = []
+    items.forEach(([n, px], g) => { for (let i = 0; i < n; i++) rows.push([...tt(`G${g}-${i}`), px, '']) })
+    return buildBaoCaoTuanHcm({ files: { dsgh: parse([H, ...rows]) } })
+  }
+
+  it('các quận cùng 1 biển gộp thành 1 dòng; Quận 6 thuộc khu vực "Tân Phú, Bình Tân, Quận 6", không phải khu vực Quận 11, 5, 10', () => {
+    const r = build([[6, 'Phường Bến Thành'], [5, 'Quận 3'], [6, 'Phường Bình Tây'], [3, 'Phường Tân Phú'], [3, 'Phường Bình Tân'], [6, 'Phường Hòa Hưng'], [5, 'Quận 5'], [5, 'Quận 7'], [6, 'Huyện Nhà Bè']])
+    // Quận 1 + 3 = 11 | Quận 6 + Tân Phú + Bình Tân = 12 | Quận 10 + 5 = 11 | Quận 7 + Nhà Bè = 11
+    expect(r.tuyen.map(t => [t.tuyen, t.tong]).sort((a, b) => a[0].localeCompare(b[0], 'vi'))).toEqual([
+      ['Bình Chánh, Quận 4, 7, 8, Nhà Bè', 11], ['Quận 1, 3, Phú Nhuận', 11], ['Quận 11, 5, 10', 11], ['Tân Phú, Bình Tân, Quận 6', 12],
+    ])
+  })
+
+  it('tuyến 6 gồm Gò Vấp, Tân Bình, Quận 12, Hóc Môn, Củ Chi; Cần Giờ / Bình Dương cũ không thuộc khu vực nào, giữ dòng riêng', () => {
+    const r = build([[3, 'Phường Hạnh Thông'], [3, 'Phường Tân Bình'], [3, 'Phường Đông Hưng Thuận'], [3, 'Hóc Môn'], [3, 'Củ Chi'], [11, 'Phường Cần Giờ'], [10, 'Phường Dĩ An']])
+    expect(r.tuyen.map(t => [t.tuyen, t.tong]).sort((a, b) => a[0].localeCompare(b[0], 'vi'))).toEqual([
+      ['Bình Dương (cũ)', 10], ['Gò Vấp, Tân Bình, Quận 12, Hóc Môn, Củ Chi', 15], ['Huyện Cần Giờ', 11],
+    ])
   })
 })
