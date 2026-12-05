@@ -69,7 +69,8 @@ export function quanCuHcm({ px = '', dc = '', tinh = '' } = {}) {
 }
 
 // Khu vực để hàng ở kho (theo biển dán trong kho) — gộp các quận cũ thành 1 tuyến cho gọn bảng "Đơn theo tuyến giao".
-// Quận / huyện chưa có trên biển nào (Gò Vấp, Tân Bình, Quận 12, Hóc Môn, Củ Chi, Cần Giờ, Bình Dương cũ) giữ từng dòng riêng.
+// Tuyến 6 (Gò Vấp, Tân Bình, Quận 12, Hóc Môn, Củ Chi) do người vận hành chốt. Cần Giờ và Bình Dương cũ không giao thường xuyên (chỉ lắc nhắc
+// vài điểm giáp HCM) nên không thuộc khu vực nào: giữ dòng riêng, ít đơn thì tự gộp vào "Tuyến khác".
 // Tên quận phải đúng giá trị `tuyen` quanCuHcm trả về; Quận 2, 9 và Thủ Đức đã gộp sẵn thành "TP Thủ Đức".
 export const KHU_VUC_HCM = [
   { ten: 'Quận 1, 3, Phú Nhuận', quan: ['Quận 1', 'Quận 3', 'Quận Phú Nhuận'] },
@@ -77,6 +78,7 @@ export const KHU_VUC_HCM = [
   { ten: 'Tân Phú, Bình Tân', quan: ['Quận Tân Phú', 'Quận Bình Tân'] },
   { ten: 'Bình Chánh, Quận 4, 7, 8, Nhà Bè', quan: ['Huyện Bình Chánh', 'Quận 4', 'Quận 7', 'Quận 8', 'Huyện Nhà Bè'] },
   { ten: 'Quận 6, 11, 5, 10', quan: ['Quận 6', 'Quận 11', 'Quận 5', 'Quận 10'] },
+  { ten: 'Gò Vấp, Tân Bình, Quận 12, Hóc Môn, Củ Chi', quan: ['Quận Gò Vấp', 'Quận Tân Bình', 'Quận 12', 'Huyện Hóc Môn', 'Huyện Củ Chi'] },
 ]
 const KHU_VUC_THEO_QUAN = new Map(KHU_VUC_HCM.flatMap(k => k.quan.map(q => [q, k.ten])))
 // Tên khu vực chứa quận / huyện này, '' nếu quận chưa nằm trong khu vực nào

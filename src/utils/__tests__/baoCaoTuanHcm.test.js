@@ -391,8 +391,10 @@ describe('baoCaoTuanHcm — gộp tuyến theo khu vực để hàng của kho',
     ])
   })
 
-  it('quận chưa có trên biển nào (Gò Vấp, Quận 12…) giữ dòng riêng, không bị nhét vào khu vực nào', () => {
-    const r = build([[12, 'Phường Hạnh Thông'], [11, 'Phường Đông Hưng Thuận'], [10, 'Phường Hòa Hưng']])
-    expect(r.tuyen.map(t => t.tuyen).sort()).toEqual(['Quận 12', 'Quận 6, 11, 5, 10', 'Quận Gò Vấp'])
+  it('tuyến 6 gồm Gò Vấp, Tân Bình, Quận 12, Hóc Môn, Củ Chi; Cần Giờ / Bình Dương cũ không thuộc khu vực nào, giữ dòng riêng', () => {
+    const r = build([[3, 'Phường Hạnh Thông'], [3, 'Phường Tân Bình'], [3, 'Phường Đông Hưng Thuận'], [3, 'Hóc Môn'], [3, 'Củ Chi'], [11, 'Phường Cần Giờ'], [10, 'Phường Dĩ An']])
+    expect(r.tuyen.map(t => [t.tuyen, t.tong]).sort((a, b) => a[0].localeCompare(b[0], 'vi'))).toEqual([
+      ['Bình Dương (cũ)', 10], ['Gò Vấp, Tân Bình, Quận 12, Hóc Môn, Củ Chi', 15], ['Huyện Cần Giờ', 11],
+    ])
   })
 })
