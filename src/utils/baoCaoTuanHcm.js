@@ -306,8 +306,8 @@ const VTP_CANCEL = ['Shop hủy lấy', 'Shop huỷ lấy']
 export const KH_CHUA_GIAO = { c: [['bv', 'Bệnh viện', 'BV'], ['nt', 'Nhà thuốc', 'NT'], ['onl', 'KH ONL / Khách lẻ', 'KH ONL']], dtp: [['nt', 'Nhà thuốc', 'NT'], ['pk', 'Phòng khám', 'PK'], ['onl', 'KH ONL / Khách lẻ', 'KH ONL']] }
 const toDmy = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? `${m[3]}/${m[2]}/${m[1]}` : '' }
 // Quy tắc chung: mọi bảng chỉ tính nhân sự kho HCM — Bốc / Đóng hàng thuộc Nhân sự kho HCM; đơn giao trực tiếp thì người giao
-// phải thuộc Nhân viên giao hàng / NV hỗ trợ kho HCM (đã nhập ít nhất 1 danh sách; đơn chưa có người giao vẫn tính; Tân Thịnh
-// là đối tác nên không xét); vận đơn VTP chỉ tính người gửi là chi nhánh HCM, vận đơn của kiện bị loại ở trên cũng loại.
+// phải thuộc Nhân viên giao hàng / NV hỗ trợ kho HCM (đã nhập ít nhất 1 danh sách; đơn chưa có người giao vẫn tính; đơn Tân Thịnh
+// của Đơn C luôn là giao trực tiếp kho HCM nên luôn tính, không bị loại vì tên người giao); vận đơn VTP chỉ tính người gửi là chi nhánh HCM, vận đơn của kiện bị loại ở trên cũng loại.
 export function countOldStyle({ files = {}, rosterSet = new Set(), manual = {}, staff = [], hoTro = [] }) {
   const rows = files.dtt?.rows || []
   if (!rows.length) return null
@@ -473,7 +473,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
       o.reason = reasonDirect(r)
       o.src = 'tt'
       const dtRaw = d?.dt || ''
-      const isChanh = (!ptOf(r.pt) && /chanh|nha xe/.test(ng)) || (d && !/website/.test(fold(dtRaw)) && partnerType({ 'Đối tác vận chuyển': dtRaw, 'Người giao hàng': r.ng }) === 'chanhxe' && dtRaw)
+      const isChanh = (!ptOf(r.pt) && /chanh|nha xe/.test(ng)) || (d && !/website/.test(fold(dtRaw)) && partnerType({ 'Đối tác vận chuyển': dtRaw, 'Người giao hàng': r.ng, 'Ngày tạo kiện': toDmy(d.tk) }, { tanThinh: fold(d.tao) !== 'adminit' }) === 'chanhxe' && dtRaw)
       if (isChanh) {
         o.group = 'chanh'
         o.src = 'chanh'

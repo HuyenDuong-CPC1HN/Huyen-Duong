@@ -221,6 +221,18 @@ describe('baoCaoTuanHcm — dựng báo cáo', () => {
   })
 })
 
+describe('baoCaoTuanHcm — đối tác Tân Thịnh (như bản cũ)', () => {
+  it('Đơn C đối tác Tân Thịnh là giao trực tiếp, không vào chành; Đơn DTP vẫn là chành', () => {
+    const H = [...DTT_H, 'Ngày tạo kiện']
+    const dttT = parse([H, ['T1', 'Tân Thịnh', KHO, '', KHO2, '0201.kho', '01/12/2026'], ['T2', 'Tân Thịnh', KHO, '', KHO2, 'adminIT', '01/12/2026']])
+    const dsT = parse([DSGH_H, tt('T1'), tt('T2', { 'Người giao hàng': 'Tài xế nhà xe', 'ID giao hàng': '', 'SĐT người giao': '', 'Phương tiện': '' })])
+    const r = buildBaoCaoTuanHcm({ files: { dsgh: dsT, dtt: dttT }, rosterSet: parseStaffRoster(`${KHO}\n${KHO2}`) })
+    const g = Object.fromEntries(r.groups.map(x => [x.key, x]))
+    expect(g.oto.tong).toBe(1) // T1
+    expect(g.chanh.tong).toBe(1) // T2
+  })
+})
+
 describe('baoCaoTuanHcm — luồng Đơn SO', () => {
   const SO_H = ['Mã kiện hàng', 'Mã vận đơn', 'Đơn vị vận chuyển', 'Mã khách hàng', 'Tên khách hàng', 'Ngày tạo', 'Bốc hàng', 'Đóng hàng']
   const so = (kien, mvd, dv, maKh, boc = KHO, dong = KHO2) => [kien, mvd, dv, maKh, 'Khách hàng website', '01/12/2026', boc, dong]
