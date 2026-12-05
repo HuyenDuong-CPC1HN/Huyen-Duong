@@ -52,7 +52,8 @@ describe('BaoCaoTuanDemoTab', () => {
     expect(screen.getByText(/BÁO CÁO TUẦN/)).toBeInTheDocument()
     expect(within(screen.getByTestId('card-oto')).getByText('2')).toBeInTheDocument()
     // khung đen: Đã giao / Thất bại chỉ tính giao trực tiếp (ô tô + xe máy)
-    expect(screen.getByText('50,0% giao trực tiếp · ô tô 1 · xe máy 0')).toBeInTheDocument()
+    expect(screen.getByText('Đã giao trực tiếp')).toBeInTheDocument()
+    expect(screen.getByText('tỉ lệ 50,0% · ô tô 1 · xe máy 0')).toBeInTheDocument()
     expect(screen.getByText('giao trực tiếp · ô tô 1 · xe máy 0')).toBeInTheDocument()
     // chỉ ghi tổng số Đơn C / Đơn DTP; thiếu Bảng check kiện hàng thì báo chưa tách được
     expect(screen.getByText('chưa tách Đơn C / DTP (thiếu Bảng check kiện hàng)')).toBeInTheDocument()
@@ -113,6 +114,9 @@ describe('BaoCaoTuanDemoTab', () => {
     expect(screen.getAllByText('Đơn C: 5 BV · Đơn DTP: 2 NT').length).toBeGreaterThan(0)
     expect(within(screen.getByTestId('dem-table')).getByText(/Tồn chưa giao trực tiếp cuối tuần/)).toBeInTheDocument()
     expect(within(screen.getByTestId('dem-table')).getByText(/Tồn chưa gửi chành cuối tuần/)).toBeInTheDocument()
+    // ghi chú đơn chưa cộng chỉ hiện trên app, không vào ảnh báo cáo
+    for (const re of [/Tồn chưa giao trực tiếp cuối tuần/, /Tồn chưa gửi chành cuối tuần/]) expect(within(screen.getByTestId('dem-table')).getByText(re).closest('[data-noexport]')).not.toBeNull()
+    expect(chanh.getByText('Tồn chưa gửi chành cuối tuần (nhập tay) · không cộng vào tổng').closest('[data-noexport]')).not.toBeNull()
     // thanh trạng thái cùng màu chữ chú thích: phần đã giao luôn xanh lá
     const seg = ['card-oto-bar', 'card-xemay-bar'].flatMap(id => [...screen.getByTestId(id).children])
     expect(seg.length).toBeGreaterThan(0)

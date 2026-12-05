@@ -65,7 +65,8 @@ function StatusCard({ id, label, sub, g, missText }) {
 }
 
 // Chành xe: không theo dõi trạng thái giao. Có số đếm theo Bảng check (dem: dòng chành của Đơn C tạo kiện trong tuần) thì
-// tổng = số đó; tồn chưa gửi chành cuối tuần (nhập tay) ghi riêng, KHÔNG cộng vào tổng để tuần sau không bị đếm trùng.
+// tổng = số đó; tồn chưa gửi chành cuối tuần (nhập tay) ghi riêng, KHÔNG cộng vào tổng để tuần sau không bị đếm trùng
+// (ghi chú đơn chưa cộng chỉ hiện trên app, không đưa vào ảnh báo cáo: data-noexport).
 // Không có Bảng check thì đếm theo Danh sách giao hàng: đã gửi chành + chưa gửi chành.
 function ChanhCard({ g, dem = null }) {
   const gui = dem ? dem.chanh : g.gui ?? g.da ?? 0
@@ -76,7 +77,7 @@ function ChanhCard({ g, dem = null }) {
       <div className="flex items-center justify-between gap-2"><b className="text-sm">{g.label}</b><span className="text-[11px] text-slate-400 truncate">{g.tong ? groupSub(g) : ''}</span></div>
       <div className="text-[32px] font-extrabold leading-none tabular-nums">{fmt(tong)}</div>
       {dem ? (
-        <div className="rounded-lg bg-amber-50 px-2.5 py-1.5 mt-1"><div className="text-[11px] text-amber-700">Tồn chưa gửi chành cuối tuần (nhập tay) · không cộng vào tổng</div><div className="text-lg font-extrabold tabular-nums text-amber-700">{fmt(chuaGui)}</div></div>
+        <div className="rounded-lg bg-amber-50 px-2.5 py-1.5 mt-1" data-noexport="1"><div className="text-[11px] text-amber-700">Tồn chưa gửi chành cuối tuần (nhập tay) · không cộng vào tổng</div><div className="text-lg font-extrabold tabular-nums text-amber-700">{fmt(chuaGui)}</div></div>
       ) : (
         <div className="grid grid-cols-2 gap-2 mt-1">
           <div className="rounded-lg bg-slate-100 px-2.5 py-1.5"><div className="text-[11px] text-slate-500">Đã gửi chành</div><div className="text-lg font-extrabold tabular-nums text-slate-700">{fmt(gui)}</div></div>
@@ -251,7 +252,7 @@ export function ReportTT({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit }) {
           ? ['Tổng đơn', fmt(r.dem.total), `Đơn C ${fmt(r.dem.c.total)} · Đơn DTP ${fmt(r.dem.dtp.total)}`, 'text-white']
           : ['Tổng đơn', fmt(all.tong), r.notes?.noDtt ? 'chưa tách Đơn C / DTP (thiếu Bảng check kiện hàng)' : kc ? `Đơn C ${fmt(kc.c)} · Đơn DTP ${fmt(kc.dtp)}` : 'kiện hàng', 'text-white'],
         // Đã giao / Thất bại / Thu hộ: chỉ đơn giao trực tiếp (ô tô + xe máy), không tính đối tác, chành
-        ['Đã giao', fmt(tt.da), `${pct(tt.tong ? tt.da / tt.tong : null)} giao trực tiếp · ô tô ${fmt(g.oto.da)} · xe máy ${fmt(g.xemay.da)}`, 'text-emerald-400'],
+        ['Đã giao trực tiếp', fmt(tt.da), `tỉ lệ ${pct(tt.tong ? tt.da / tt.tong : null)} · ô tô ${fmt(g.oto.da)} · xe máy ${fmt(g.xemay.da)}`, 'text-emerald-400'],
         // Tồn chưa giao trực tiếp cuối tuần: số nhập tay theo loại khách hàng (Đơn C + Đơn DTP), không tính đơn đối tác, KHÔNG cộng vào Tổng đơn
         r.dem ? ['Tồn chưa giao trực tiếp', fmt(r.dem.c.chuaGiao + r.dem.dtp.chuaGiao), chuaGiaoText(r.dem) || 'nhập tồn chưa giao cuối tuần theo loại khách hàng', 'text-orange-400'] : ['Đang giao trực tiếp', fmt(tt.dang + tt.chua), `ô tô ${fmt(g.oto.dang + g.oto.chua)} · xe máy ${fmt(g.xemay.dang + g.xemay.chua)}`, 'text-orange-400'],
         ['Thất bại', fmt(tt.tb), `giao trực tiếp · ô tô ${fmt(g.oto.tb)} · xe máy ${fmt(g.xemay.tb)}`, 'text-red-400'],
@@ -326,8 +327,8 @@ function DemTable({ dem }) {
           <tr className="border-t border-slate-200 bg-slate-50 font-extrabold"><td className={`${cell} text-left`}>Tổng đơn</td><td colSpan={4} /><td className={cell}>{fmt(dem.total)}</td></tr>
         </tbody>
       </table>
-      {dem.c.chuaGiao + dem.dtp.chuaGiao > 0 && <div className="px-2 pt-1.5 text-[11.5px] text-slate-500">Tồn chưa giao trực tiếp cuối tuần (không cộng vào tổng): <b className="text-orange-500">{fmt(dem.c.chuaGiao + dem.dtp.chuaGiao)}</b> — {chuaGiaoText(dem)}</div>}
-      {dem.c.chuaGui > 0 && <div className="px-2 pt-1 text-[11.5px] text-slate-500">Tồn chưa gửi chành cuối tuần (không cộng vào tổng): <b className="text-amber-600">{fmt(dem.c.chuaGui)}</b> đơn C</div>}
+      {dem.c.chuaGiao + dem.dtp.chuaGiao > 0 && <div className="px-2 pt-1.5 text-[11.5px] text-slate-500" data-noexport="1">Tồn chưa giao trực tiếp cuối tuần (không cộng vào tổng): <b className="text-orange-500">{fmt(dem.c.chuaGiao + dem.dtp.chuaGiao)}</b> — {chuaGiaoText(dem)}</div>}
+      {dem.c.chuaGui > 0 && <div className="px-2 pt-1 text-[11.5px] text-slate-500" data-noexport="1">Tồn chưa gửi chành cuối tuần (không cộng vào tổng): <b className="text-amber-600">{fmt(dem.c.chuaGui)}</b> đơn C</div>}
     </div>
   )
 }
