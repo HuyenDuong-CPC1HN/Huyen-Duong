@@ -62,6 +62,38 @@ export function normLot(v) {
   return tokens.length > 1 && tokens.every(x => /^\d+$/.test(x)) ? tokens.join('') : lot
 }
 const keyOf = (maHang, soLo) => `${String(maHang || '').trim().toUpperCase()}::${normLot(soLo)}`
+// Kho của từng dòng phiếu: mặc định theo kho của phiếu (vùng anh thả phiếu vào); dòng anh chuyển sang kho khác (vd phiếu
+// Kho SO xuất chung hàng Kho C) mang r.kho riêng. Đối chiếu 1 kho lấy mọi dòng có kho hiệu lực là kho đó, từ mọi phiếu.
+export const rowKho = (p, r) => r.kho || p.kho
+export function phieusOfKho(phieus, kho) {
+  return phieus.map(p => ({ ...p, rows: (p.rows || []).filter(r => rowKho(p, r) === kho) })).filter(p => p.kho === kho || p.rows.length)
+}
+// Chuyển mọi dòng phiếu (kho hiệu lực fromKho) có cùng mã hàng + lô (pxkRowKey) sang toKho. Về đúng kho của phiếu thì bỏ r.kho.
+// phieuKho: chỉ chuyển dòng của phiếu thuộc kho đó (dùng khi trả dòng đã chuyển về phiếu gốc).
+export function moveRowsToKho(phieus, key, fromKho, toKho, { phieuKho = '' } = {}) {
+  return phieus.map(p => {
+    if (phieuKho && p.kho !== phieuKho) return p
+    let hit = false
+    const rows = (p.rows || []).map(r => {
+      if (rowKho(p, r) !== fromKho || keyOf(r.maHang, r.soLo) !== key) return r
+      hit = true
+      const rest = { ...r }
+      delete rest.kho
+      return toKho === p.kho ? rest : { ...rest, kho: toKho }
+    })
+    return hit ? { ...p, rows } : p
+  })
+}
+// Dòng phiếu đã chuyển sang kho này từ phiếu của kho khác: key → [{ soPhieu, fromKho }]
+export function movedInto(phieus, kho) {
+  const out = new Map()
+  for (const p of phieus) for (const r of p.rows || []) {
+    if (!r.maHang || !r.kho || r.kho !== kho || p.kho === kho) continue
+    const k = keyOf(r.maHang, r.soLo)
+    out.set(k, [...(out.get(k) || []), { soPhieu: p.soPhieu || p.name || '', fromKho: p.kho }])
+  }
+  return out
+}
 
 // Số phiếu trên PDF mẫu DTP: "Số: FX126/005804". Không thấy thì lấy mã dạng chữ+số/số đầu tiên (bỏ số đơn DH…).
 export function readSoPhieu(pdfText) {
@@ -550,7 +582,7 @@ export function khoMaHang(batch, kho, soMa = null) {
 // Trang Đối chiếu dùng để cảnh báo anh sửa tên (không tự chuyển kho).
 // phieus: phiếu đang tính (có kho, rows) · scan: { C: rows | null, SO: rows | null }.
 export function soMaOf(batch, phieus = [], scan = {}) {
-  const codes = (kho, rows) => [...phieus.filter(p => p.kho === kho).flatMap(p => p.rows || []), ...(rows || [])].map(r => maKey(r.maHang)).filter(Boolean)
+  const codes = (kho, rows) => [...phieusOfKho(phieus, kho).flatMap(p => p.rows || []), ...(rows || [])].map(r => maKey(r.maHang)).filter(Boolean)
   const inC = new Set(codes('C', scan.C))
   const inSo = new Set(codes('SO', scan.SO))
   const khoC = new Set((batch?.khoC || []).filter(r => !/\(SO\)/i.test(r.tenHang || '')).map(r => maKey(r.maHang)))

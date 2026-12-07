@@ -389,4 +389,26 @@ describe('Đối chiếu sổ sách (PXK) — cảnh báo hàng SO thiếu "(SO)
     expect(alert.textContent).toMatch(/F00629 · Falgankid 25 mg\/ml/)
     expect(alert.textContent).toMatch(/thêm "\(SO\)" vào tên hàng/)
   })
+
+  it('phiếu Kho SO có hàng Kho C: nút chuyển dòng phiếu sang Kho C, Kho C khớp, Kho SO hết lệch, trả về được', () => {
+    const z = { maHang: 'Z00400', tenHang: 'Zentokid C&F - Hộp 1 lọ 20ml', dvt: 'LO', soLo: '020126', hanDung: '2029-01-16', slHoaDon: 240, slThucTe: null }
+    store.values.set('goods_receipt_batches', JSON.stringify([{ ...batch, khoC: [...batch.khoC, z] }]))
+    const ph = { ...newPxkPhieu({ kho: 'SO', kind: 'pdf', soPhieu: 'FX126/007248' }), rows: [newPxkRow({ maHang: 'Z00400', tenHang: z.tenHang, dvt: 'LO', soLuong: 240, soLo: '020126', hanDung: '2029-01-16' })] }
+    store.values.set('pxk_doi_chieu', JSON.stringify({ b1: { phieus: [ph], scan: { C: null, DTP: null, SO: null }, checked: [] } }))
+    render(<DoiChieuSoSachTab />)
+    const result = screen.getByRole('region', { name: 'Kết quả đối chiếu' })
+    fireEvent.click(within(result).getByRole('button', { name: /^Kho SO/ }))
+    expect(within(result).getByText('Có trên PXK, không nhận')).toBeInTheDocument()
+    fireEvent.click(within(result).getByRole('button', { name: 'Hàng nhận ở Kho C → chuyển dòng phiếu sang Kho C' }))
+    expect(within(result).queryByText('Có trên PXK, không nhận')).toBeNull()
+    expect(JSON.parse(store.values.get('pxk_doi_chieu')).b1.phieus[0].rows[0].kho).toBe('C')
+    expect(screen.getByText('1 dòng tính vào Kho C')).toBeInTheDocument() // ghi trên thẻ phiếu
+    fireEvent.click(within(result).getByRole('button', { name: /^Kho C/ }))
+    const row = within(result).getByText('Z00400').closest('tr')
+    expect(within(row).getByText('Khớp')).toBeInTheDocument()
+    expect(within(row).getByText('FX126/007248', { selector: 'td' })).toBeInTheDocument()
+    expect(row.textContent).toMatch(/Dòng phiếu FX126\/007248 chuyển từ Kho SO/)
+    fireEvent.click(within(row).getByRole('button', { name: 'Trả về' }))
+    expect('kho' in JSON.parse(store.values.get('pxk_doi_chieu')).b1.phieus[0].rows[0]).toBe(false)
+  })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { alignOcrRows, batchMaHang, khoMaHang, buildNguonReport, fixAiThousandRows, isNguonRow, mergeAiChunks, normLot, splitScanByBatch, parseQty, readSoPhieu, receivedRowsOf, reconcilePxk, soMaOf } from '../pxkReconcile'
+import { alignOcrRows, batchMaHang, khoMaHang, buildNguonReport, fixAiThousandRows, isNguonRow, mergeAiChunks, movedInto, moveRowsToKho, normLot, phieusOfKho, pxkRowKey, splitScanByBatch, parseQty, readSoPhieu, receivedRowsOf, reconcilePxk, soMaOf } from '../pxkReconcile'
 
 const phieu = (soPhieu, rows) => ({ soPhieu, rows })
 
@@ -307,5 +307,30 @@ describe('soMaOf — hàng SO không ghi "(SO)" trong tên', () => {
     const soMa = soMaOf(batch, [...phieus, { kho: 'C', rows: [{ maHang: 'V02604' }] }], {})
     expect(soMa.has('V02604')).toBe(false)
     expect(receivedRowsOf(batch, 'C', soMa).map(r => r.maHang)).toContain('V02604')
+  })
+
+  it('phiếu Kho SO xuất chung hàng Kho C: chuyển riêng dòng đó sang Kho C, trả về được', () => {
+    const so = { id: 'p1', kho: 'SO', soPhieu: 'FX126/007248', rows: [
+      { maHang: 'Z00400', soLo: '020126', soLuong: 240 }, { maHang: 'S00001', soLo: 'A1', soLuong: 10 }] }
+    const c = { id: 'p2', kho: 'C', soPhieu: 'XD1', rows: [{ maHang: 'F00629', soLo: '13626G01', soLuong: 5 }] }
+    const key = pxkRowKey('Z00400', '020126.SDKM') // cùng lô, đuôi nội bộ bỏ khi so
+    const moved = moveRowsToKho([so, c], key, 'SO', 'C')
+    expect(moved[0].rows[0]).toMatchObject({ maHang: 'Z00400', kho: 'C' })
+    expect(moved[1]).toBe(c) // phiếu không có dòng chuyển giữ nguyên
+    expect(phieusOfKho(moved, 'SO').flatMap(p => p.rows).map(r => r.maHang)).toEqual(['S00001'])
+    expect(phieusOfKho(moved, 'C').map(p => [p.soPhieu, p.rows.map(r => r.maHang)])).toEqual([['FX126/007248', ['Z00400']], ['XD1', ['F00629']]])
+    expect(phieusOfKho(moved, 'DTP')).toEqual([])
+    expect([...movedInto(moved, 'C')]).toEqual([[key, [{ soPhieu: 'FX126/007248', fromKho: 'SO' }]]])
+    // đối chiếu Kho C: thực nhận 240 khớp dòng phiếu đã chuyển
+    const rec = [{ maHang: 'Z00400', tenHang: 'Zentokid C&F', soLo: '020126', soLuong: 240 }]
+    expect(reconcilePxk({ received: rec, phieus: phieusOfKho(moved, 'C') }).find(r => r.maHang === 'Z00400')).toMatchObject({ c: 240, tags: ['ok'], phieus: ['FX126/007248'] })
+    // trả về phiếu gốc: chỉ dòng của phiếu Kho SO, bỏ r.kho
+    const back = moveRowsToKho(moved, key, 'C', 'SO', { phieuKho: 'SO' })
+    expect('kho' in back[0].rows[0]).toBe(false)
+    expect(back[1]).toBe(c)
+    // hàng Kho C nằm trên phiếu SO: đã chuyển thì không còn bị cảnh báo thiếu "(SO)"
+    const batch = { khoC: [{ maHang: 'Z00400', tenHang: 'Zentokid C&F', soLo: '020126', slHoaDon: 240 }] }
+    expect([...soMaOf(batch, [so, c])]).toEqual(['Z00400'])
+    expect([...soMaOf(batch, moved)]).toEqual([])
   })
 })

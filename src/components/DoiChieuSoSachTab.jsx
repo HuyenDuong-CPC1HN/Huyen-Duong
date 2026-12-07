@@ -3,6 +3,7 @@ import { Camera, Check, Copy, FileSpreadsheet, FileText, Image as ImageIcon, Pen
 import {
   PXK_KHO, PXK_TAGS, buildNguonReport, fmtHanDung, isNguonRow, newPxkPhieu, newPxkRow, normHanDung, parseQty, parseOcrQty,
   alignOcrRows, fixAiThousandRows, batchMaHang, khoMaHang, groupScanPages, mergeAiChunks, splitScanByBatch, ocrRowNeedsCheck, pxkDuplicateGroups, pxkRowKey, parseOcrPxkText, readPxkPdfRows, readSoPhieu, receivedRowsOf, reconcilePxk, soMaOf,
+  movedInto, moveRowsToKho, phieusOfKho, rowKho,
 } from '../utils/pxkReconcile'
 import { batchTen, emptyPxkSession, readGoodsBatches, readPxkStore, writeBatchTen, writePxkSession } from '../data/pxkStore'
 import { downloadPxkFile, getPxkFileUrl, uploadPxkFile } from '../data/pxkFiles'
@@ -113,8 +114,9 @@ const ROW_COLS = [
 ]
 
 // Nhập tay / sửa các dòng của 1 phiếu: ảnh phiếu bên trái, bảng gõ bên phải.
-function PhieuEditor({ phieu, results, onChange, onAddImages, busy, onClose }) {
-  const pending = r => ocrRowNeedsCheck(r, results)
+function PhieuEditor({ phieu, resultsByKho, onChange, onAddImages, busy, onClose }) {
+  const pending = r => ocrRowNeedsCheck(r, resultsByKho[rowKho(phieu, r)] || [])
+  const setKho = (i, k) => onChange({ ...phieu, rows: phieu.rows.map((r, idx) => { if (idx !== i) return r; const x = { ...r }; delete x.kho; return k === phieu.kho ? x : { ...x, kho: k } }) })
   const anyPending = phieu.rows.some(pending)
   const fromOcr = phieu.rows.some(r => r.ocr)
   const setRow = (i, k, v) => onChange({ ...phieu, rows: phieu.rows.map((r, idx) => (idx === i ? { ...r, [k]: v, checked: false } : r)) })
@@ -157,7 +159,7 @@ function PhieuEditor({ phieu, results, onChange, onAddImages, busy, onClose }) {
           </label>
           <div className="overflow-x-auto border border-gray-200 rounded-lg">
             <table className="w-full text-xs border-collapse" style={{ minWidth: 700 }}>
-              <thead className="bg-gray-50"><tr>{ROW_COLS.map(([k, l, w]) => <th key={k} className="px-1.5 py-1.5 text-left font-semibold text-gray-500" style={{ width: w }}>{l}</th>)}<th /></tr></thead>
+              <thead className="bg-gray-50"><tr>{ROW_COLS.map(([k, l, w]) => <th key={k} className="px-1.5 py-1.5 text-left font-semibold text-gray-500" style={{ width: w }}>{l}</th>)}<th className="px-1.5 py-1.5 text-left font-semibold text-gray-500" style={{ width: 92 }} title="Dòng hàng của kho khác xuất chung phiếu: chọn kho đúng, dòng đó tính cho kho kia">Tính vào kho</th><th /></tr></thead>
               <tbody>
                 {phieu.rows.map((r, i) => [
                   <tr key={r.rowId} className={`border-t border-gray-100 ${pending(r) ? 'bg-amber-50' : ''}`}>
@@ -167,11 +169,14 @@ function PhieuEditor({ phieu, results, onChange, onAddImages, busy, onClose }) {
                           className={`w-full border rounded px-1.5 py-1 ${pending(r) && k !== 'tenHang' && k !== 'dvt' && (r[k] === '' || r[k] === null || r[k] === undefined) ? 'border-amber-400 bg-white' : 'border-gray-200'} ${k === 'soLuong' ? 'text-right tabular-nums' : ''} ${['maHang', 'soLo'].includes(k) ? 'font-mono' : ''}`} />
                       </td>
                     ))}
+                    <td className="px-1 py-1"><select value={rowKho(phieu, r)} onChange={e => setKho(i, e.target.value)} aria-label={`Kho dòng ${i + 1}`}
+                      className={`w-full border rounded px-1 py-1 ${r.kho && r.kho !== phieu.kho ? 'border-violet-400 bg-violet-50 text-violet-800 font-semibold' : 'border-gray-200'}`}>
+                      {PXK_KHO.map(x => <option key={x.key} value={x.key}>{x.label}</option>)}</select></td>
                     <td className="px-1"><button type="button" onClick={() => onChange({ ...phieu, rows: phieu.rows.filter((_, idx) => idx !== i) })} aria-label={`Xoá dòng ${i + 1}`} className="text-gray-400 hover:text-red-600"><Trash2 size={13} /></button></td>
                   </tr>,
                   r.ocrFixed && (
                     <tr key={`${r.rowId}-fix`} className={pending(r) ? 'bg-amber-50' : ''}>
-                      <td colSpan={ROW_COLS.length + 1} className="px-2 pb-1 text-[11px] text-gray-500">
+                      <td colSpan={ROW_COLS.length + 2} className="px-2 pb-1 text-[11px] text-gray-500">
                         App sửa theo thực nhận — {Object.entries(r.ocrFixed).map(([k, v]) => `${FIX_LABEL[k] || k} ${v ? `đọc được "${k === 'hanDung' ? fmtHanDung(v) : v}"` : 'không đọc được'}`).join(', ')}
                       </td>
                     </tr>
@@ -466,7 +471,7 @@ export default function DoiChieuSoSachTab() {
   const reasons = session.reasons || {}
   const tagSig = tags => [...tags].sort().join(',')
   const results = Object.fromEntries(PXK_KHO.map(({ key }) => [key, reconcilePxk({
-    received: receivedRowsOf(batch, key), scanned: scanSplit[key]?.kept ?? null, phieus: session.phieus.filter(p => p.kho === key && counted(p)),
+    received: receivedRowsOf(batch, key), scanned: scanSplit[key]?.kept ?? null, phieus: phieusOfKho(session.phieus.filter(counted), key),
   }).map(r => {
     const rs = reasons[`${key}:${r.key}`]
     return rs && rs.sig === tagSig(r.tags) && !r.tags.includes('ok') ? { ...r, tags: ['daKiem'], reason: rs } : r
@@ -477,6 +482,26 @@ export default function DoiChieuSoSachTab() {
     : p)) }))
   const keepAll = group => upd(cur => ({ ...cur, phieus: cur.phieus.map(p => (group.some(g => g.id === p.id) ? { ...p, keepDup: true } : p)) }))
   const report = buildNguonReport(results, batch?.pdfMetadata?.ngayNhap ? `chuyến nhập ${batch.pdfMetadata.ngayNhap}` : '')
+  // Phiếu của kho này xuất chung hàng kho khác (vd phiếu Kho SO có hàng Kho C): chuyển riêng dòng đó sang kho kia.
+  // Gợi ý khi mã + lô chỉ có trên phiếu ở kho này mà lại được nhận ở kho kia (hoặc ngược lại).
+  const countedPhieus = session.phieus.filter(counted)
+  const recKeys = Object.fromEntries(PXK_KHO.map(({ key }) => [key, new Set(receivedRowsOf(batch, key).map(r => pxkRowKey(r.maHang, r.soLo)))]))
+  const bookKeys = Object.fromEntries(PXK_KHO.map(({ key }) => [key, new Set(phieusOfKho(countedPhieus, key).flatMap(p => p.rows).filter(r => r.maHang).map(r => pxkRowKey(r.maHang, r.soLo)))]))
+  const movedIn = Object.fromEntries(PXK_KHO.map(({ key }) => [key, movedInto(countedPhieus, key)]))
+  const khoLabel = k => PXK_KHO.find(x => x.key === k)?.label || k
+  const moveSuggest = (k, r) => {
+    const tags = r.reason ? r.reason.was : r.tags
+    if (tags.includes('khongNhan')) {
+      const to = PXK_KHO.find(x => x.key !== k && recKeys[x.key].has(r.key) && !bookKeys[x.key].has(r.key))
+      if (to) return { from: k, to: to.key, text: `Hàng nhận ở ${to.label} → chuyển dòng phiếu sang ${to.label}` }
+    }
+    if (tags.includes('khongPxk')) {
+      const from = PXK_KHO.find(x => x.key !== k && bookKeys[x.key].has(r.key) && !recKeys[x.key].has(r.key))
+      if (from) return { from: from.key, to: k, text: `Phiếu ghi ở ${from.label} → chuyển dòng phiếu về ${khoLabel(k)}` }
+    }
+    return null
+  }
+  const moveRow = (key, from, to, opt) => upd(cur => ({ ...cur, phieus: moveRowsToKho(cur.phieus, key, from, to, opt) }))
 
   // Thả / chụp phiếu: thẻ phiếu hiện ngay ("đang đọc…"), tải lên + đọc chạy ngầm — thả tiếp phiếu khác, xem bảng
   // thoải mái; đọc xong dòng hàng tự điền vào. Ảnh / trang scan đọc song song theo nhóm bộ đọc chữ.
@@ -849,10 +874,14 @@ export default function DoiChieuSoSachTab() {
                       <div className="flex flex-wrap items-center gap-1.5 text-gray-500">
                         {(() => {
                           const ocrN = p.rows.filter(r => r.ocr && r.maHang).length
-                          const pend = p.rows.filter(r => ocrRowNeedsCheck(r, results[p.kho] || [])).length
+                          const pend = p.rows.filter(r => ocrRowNeedsCheck(r, results[rowKho(p, r)] || [])).length
                           const text = p.kind === 'pdf' ? `PDF gốc · tự đọc ${n} dòng`
                             : `${p.kind === 'scan' || p.kind === 'ai' ? 'PDF scan · ' : p.files.length ? 'PDF · ' : ''}${p.images.length ? `${p.images.length} ảnh · ` : ''}${!n ? 'chưa nhập dòng nào' : ocrN ? `${p.rows.some(r => r.ai) ? 'AI đọc' : p.kind === 'scan' ? 'đọc' : 'đọc từ ảnh'} ${n} dòng${pend ? ` — ${pend} dòng cần soát` : (p.rows.some(r => r.ocr && r.checked) ? ' · đã soát' : ' · khớp thực nhận')}` : `đã nhập ${n} dòng`}`
                           return <span className={!n || pend ? 'text-amber-700' : (ocrN && !pend ? 'text-green-700' : '')}>{text}</span>
+                        })()}
+                        {(() => {
+                          const moved = p.rows.filter(r => r.maHang && r.kho && r.kho !== p.kho)
+                          return moved.length > 0 && <span className="text-violet-700">{[...new Set(moved.map(r => r.kho))].map(k => `${moved.filter(r => r.kho === k).length} dòng tính vào ${PXK_KHO.find(x => x.key === k)?.label || k}`).join(' · ')}</span>
                         })()}
                         <button type="button" onClick={() => setOpenId(openId === p.id ? null : p.id)} className="underline text-[#1e3a5f] font-semibold">{p.kind === 'pdf' ? 'Xem / sửa' : 'Nhập tay'}</button>
                         {p.kind === 'anh' && p.images.length > 0 && !n && (
@@ -877,7 +906,7 @@ export default function DoiChieuSoSachTab() {
             )
           })}
         </div>
-        {openPhieu && <PhieuEditor phieu={openPhieu} results={results[openPhieu.kho] || []} onChange={setPhieu} onAddImages={fs => void addImagesTo(openPhieu, fs)} busy={busy === `img-${openPhieu.id}`} onClose={() => setOpenId(null)} />}
+        {openPhieu && <PhieuEditor phieu={openPhieu} resultsByKho={results} onChange={setPhieu} onAddImages={fs => void addImagesTo(openPhieu, fs)} busy={busy === `img-${openPhieu.id}`} onClose={() => setOpenId(null)} />}
       </section>
 
       <section className="bg-white rounded-2xl border border-gray-200 p-4 flex flex-col gap-3" aria-label="File quét nhập">
@@ -929,7 +958,7 @@ export default function DoiChieuSoSachTab() {
           <div className="rounded-lg border border-amber-200 bg-amber-50 text-amber-900 text-xs px-3 py-2" role="alert">
             ⚠ {soMissRows.length} mã có trên phiếu xuất kho / file quét <b>Kho SO</b> nhưng tên trong biên bản nhập hàng không có "(SO)", nên app đang tính vào <b>Kho C</b> (Kho SO báo "Có trên PXK, không nhận", Kho C báo lệch):
             <ul className="m-0 mt-1 pl-4 list-disc">{soMissRows.map(r => <li key={r.maHang}><span className="font-mono">{r.maHang}</span> · {r.tenHang}</li>)}</ul>
-            <div className="mt-1">Cách sửa: sang tab <b>Nhập hàng</b>, mở chuyến này, thêm "(SO)" vào tên hàng rồi lưu; quay lại đây là bảng tự đúng.</div>
+            <div className="mt-1">Cách sửa: nếu đúng là <b>hàng SO</b> — sang tab <b>Nhập hàng</b>, mở chuyến này, thêm "(SO)" vào tên hàng rồi lưu; quay lại đây là bảng tự đúng. Nếu là <b>hàng Kho C xuất chung phiếu Kho SO</b> — bấm nút tím "chuyển dòng phiếu sang Kho C" ở dòng đó trong bảng dưới (hoặc chọn kho ở cột "Tính vào kho" khi mở phiếu).</div>
           </div>
         )}
         {dupGroups.length > 0 && <div className="rounded-lg border border-red-200 bg-red-50 text-red-800 text-xs px-3 py-2">⚠ Còn {dupGroups.length} số phiếu trùng chưa chọn bản giữ — các phiếu đó chưa tính vào bảng dưới. Chọn ở mục 1 phía trên.</div>}
@@ -986,7 +1015,12 @@ export default function DoiChieuSoSachTab() {
                     <td className="px-2 py-1.5 text-center tabular-nums">{vn(r.c)}{r.c !== null && r.a !== r.c && <div className="text-red-700 font-semibold">{r.a > r.c ? 'thiếu' : 'thừa'} {vn(Math.abs(r.a - r.c))}</div>}</td>
                     <td className="px-2 py-1.5 border-l border-gray-100"><div className="flex flex-col items-center text-center gap-1">
                       {r.tags.map(t => <span key={t} className={`px-1.5 py-0.5 rounded border text-[11px] font-semibold whitespace-nowrap ${TONE[PXK_TAGS[t].tone]}`}>{PXK_TAGS[t].label}</span>)}
-                      {soMiss.has(String(r.maHang || '').trim().toUpperCase()) && <div className="text-[11px] text-amber-800 max-w-56">Tên ở biên bản nhập hàng thiếu "(SO)" nên đang tính vào Kho C — sửa tên ở tab Nhập hàng.</div>}
+                      {soMiss.has(String(r.maHang || '').trim().toUpperCase()) && <div className="text-[11px] text-amber-800 max-w-56">Tên ở biên bản nhập hàng thiếu "(SO)" nên đang tính vào Kho C — hàng SO thì sửa tên ở tab Nhập hàng; hàng Kho C xuất chung phiếu SO thì bấm chuyển dòng phiếu bên dưới.</div>}
+                      {(movedIn[kho].get(r.key) || []).map((m, i) => (
+                        <div key={i} className="text-[11px] text-violet-800 max-w-56">↪ Dòng phiếu {m.soPhieu} chuyển từ {khoLabel(m.fromKho)}
+                          <button type="button" onClick={() => moveRow(r.key, kho, m.fromKho, { phieuKho: m.fromKho })} className="ml-1 underline text-gray-500 hover:text-gray-800">Trả về</button></div>
+                      ))}
+                      {(() => { const mv = moveSuggest(kho, r); return mv && <button type="button" onClick={() => moveRow(r.key, mv.from, mv.to)} className="px-2 py-0.5 rounded border border-violet-300 bg-violet-50 text-violet-800 text-[11px] font-semibold max-w-56">{mv.text}</button> })()}
                       {r.reason ? (
                         <div className="text-[11px] text-gray-600 max-w-56">
                           <span className="text-gray-400">{r.reason.was.map(t => PXK_TAGS[t]?.label).filter(Boolean).join(', ')} — lý do:</span> {r.reason.text}
