@@ -302,7 +302,11 @@ describe('baoCaoTuanHcm — ô tô chỉ tính NV giao ô tô chính', () => {
     expect(g.xemay).toMatchObject({ tong: 1, da: 1 })
     expect(r.nv.oto.map(x => x.ten)).toEqual(['Lái Xe Chính'])
     expect(r.notes.otoHoTro).toEqual({ n: 2, people: ['Phụ Xe'] }) // A3 trống phương tiện → lấy ô tô theo danh sách
-    // chưa có NV ô tô chính trong danh sách thì không bỏ
+    // danh sách Nhân viên giao hàng để phương tiện mặc định (xe máy) vẫn bỏ đơn ô tô của NV hỗ trợ
+    const r3 = buildBaoCaoTuanHcm({ files: { dsgh: ds5, dtt: dtt5 }, staff: [{ ten: 'Lái Xe Chính', sdt: '', pt: 'xemay' }], hoTro })
+    expect(r3.notes.otoHoTro.n).toBe(2)
+    expect(Object.fromEntries(r3.groups.map(x => [x.key, x])).oto).toMatchObject({ tong: 1, da: 1 })
+    // chưa nhập danh sách Nhân viên giao hàng thì không bỏ
     const r2 = buildBaoCaoTuanHcm({ files: { dsgh: ds5, dtt: dtt5 }, staff: [], hoTro })
     expect(r2.notes.otoHoTro.n).toBe(0)
   })

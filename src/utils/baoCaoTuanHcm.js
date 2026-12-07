@@ -527,7 +527,8 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
         }
         // Ô tô chỉ tính cho NV giao hàng ô tô chính (danh sách Nhân viên giao hàng). NV hỗ trợ đi cùng xe quét kiện, hay quên
         // báo hoàn thành → để "đang giao" làm sai tỉ lệ, nên đơn ô tô của NV hỗ trợ không tính vào thống kê giao trực tiếp.
-        if (useLists && ht && pt === 'oto' && staffList.some(s => s.pt === 'oto')) {
+        // (không dựa vào phương tiện ghi trong danh sách — danh sách có thể để mặc định xe máy; xét theo phương tiện trên file)
+        if (ht && pt === 'oto' && staffList.length > 0) {
           otoHoTro.n += d ? donCua.get(r.kien)?.size || 1 : 1
           otoHoTro.people.add(ht.ten)
           continue
