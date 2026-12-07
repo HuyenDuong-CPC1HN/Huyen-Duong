@@ -99,8 +99,8 @@ describe('baoCaoTuanHcm — đọc file', () => {
 describe('baoCaoTuanHcm — dựng báo cáo', () => {
   const files = { dsgh: parse(dsghAoa), dtt: parse(dttAoa), vtpC: parse(vtpC), vtpD: parse(vtpD), spx: parse(spx) }
   const rosterSet = parseStaffRoster(`${KHO}\n${KHO2}`)
-  const staff = [{ ten: 'Shipper B', sdt: '0900000102', pt: 'oto' }, { ten: 'Shipper Nghỉ', sdt: '0900000199', pt: 'xemay' }]
-  const hoTro = [{ ten: 'Tài Xế A', sdt: '0900000101', pt: 'oto' }, { ten: 'Kho Một', sdt: '0900000001', pt: 'xemay' }]
+  const staff = [{ ten: 'Shipper B', sdt: '0900000102', pt: 'oto' }, { ten: 'Shipper Nghỉ', sdt: '0900000199', pt: 'xemay' }, { ten: 'Tài Xế A', sdt: '0900000101', pt: 'oto' }]
+  const hoTro = [{ ten: 'Kho Một', sdt: '0900000001', pt: 'xemay' }]
   const r = buildBaoCaoTuanHcm({ files, rosterSet, staff, hoTro })
   const g = Object.fromEntries(r.groups.map(x => [x.key, x]))
 
@@ -140,12 +140,11 @@ describe('baoCaoTuanHcm — dựng báo cáo', () => {
     expect(r.tuyen.map(t => [t.tuyen, t.tong])).toEqual([['Khác', 4]]) // Chưa rõ quận (3) + Tỉnh khác (1) gộp 1 dòng
     expect(r.tuyen[0]).toMatchObject({ ngoai: true, khac: ['Chưa rõ quận', 'Tỉnh khác'] })
     expect(r.tuyen.every(t => t.ngoai)).toBe(true)
-    // người trong danh sách Nhân viên hỗ trợ kho HCM (Tài Xế A, Kho Một) gộp dòng NV hỗ trợ giao
+    // người trong danh sách Nhân viên hỗ trợ kho HCM (Kho Một, xe máy) gộp dòng NV hỗ trợ giao
     expect(r.nv.xemay.map(x => x.ten)).toEqual(['Shipper B', 'Shipper Nghỉ', 'NV hỗ trợ giao (1 người)'])
     expect(r.nv.xemay[1]).toMatchObject({ tong: 0, tiLe: null })
     expect(r.nv.xemay[2]).toMatchObject({ kho: true, tong: 1, people: ['Kho Một'] })
-    expect(r.nv.oto.map(x => x.ten)).toEqual(['Shipper B', 'NV hỗ trợ giao (1 người)'])
-    expect(r.nv.oto[1].people).toEqual(['Tài Xế A'])
+    expect(r.nv.oto.map(x => x.ten)).toEqual(['Tài Xế A', 'Shipper B'])
     expect(r.suggestStaff).toEqual([]) // không ai bị loại
   })
 
@@ -175,7 +174,7 @@ describe('baoCaoTuanHcm — dựng báo cáo', () => {
   })
 
   it('người giao ngoài 2 danh sách (văn phòng khác) bị loại hẳn, gợi ý thêm vào danh sách', () => {
-    const r4 = buildBaoCaoTuanHcm({ files, rosterSet, staff })
+    const r4 = buildBaoCaoTuanHcm({ files, rosterSet, staff: staff.filter(x => x.ten !== 'Tài Xế A') })
     expect(r4.notes.ngoaiDs.map(x => [x.ten, x.n])).toEqual([['Tài Xế A', 1], ['Kho Một', 1]])
     expect(r4.all.tong).toBe(6)
     expect(r4.nv.oto.map(x => x.ten)).toEqual(['Shipper B'])
@@ -260,7 +259,9 @@ describe('baoCaoTuanHcm — nhiều người giao cùng 1 kiện', () => {
       tt('N2', { 'Người giao hàng': 'Người Lạ, Phụ Xe Hỗ Trợ', 'ID giao hàng': '', 'SĐT người giao': '' })])
     const r = buildBaoCaoTuanHcm({ files: { dsgh: ds4, dtt: dtt4 }, staff: [{ ten: 'Lái Xe Chính', sdt: '', pt: 'oto' }], hoTro: [{ ten: 'Phụ Xe Hỗ Trợ', sdt: '', pt: 'oto' }] })
     expect(r.notes.ngoaiDs).toEqual([])
-    expect(r.nv.oto.map(x => x.ten)).toEqual(['Lái Xe Chính', 'NV hỗ trợ giao (1 người)'])
+    // N2: người trong danh sách là NV hỗ trợ đi ô tô → không tính (ô tô chỉ tính NV giao chính)
+    expect(r.nv.oto.map(x => x.ten)).toEqual(['Lái Xe Chính'])
+    expect(r.notes.otoHoTro).toEqual({ n: 1, people: ['Phụ Xe Hỗ Trợ'] })
   })
 })
 
@@ -285,6 +286,25 @@ describe('baoCaoTuanHcm — tuyến giao trực tiếp theo quận TP.HCM cũ', 
     expect(r.tuyen[1]).toMatchObject({ oto: 11, da: 6, tb: 5 })
     expect(r.best.tuyen).toBe('Quận 11, 5, 10')
     expect(r.worst.tuyen).toBe('Bình Thạnh, Thủ Đức, Quận 2, 9')
+  })
+})
+
+describe('baoCaoTuanHcm — ô tô chỉ tính NV giao ô tô chính', () => {
+  it('đơn ô tô của NV hỗ trợ (đi cùng xe, quên báo hoàn thành) không tính; xe máy của NV hỗ trợ vẫn tính', () => {
+    const dtt5 = parse([DTT_H, dt('A1', 'Giao hàng Trực Tiếp'), dt('A2', 'Giao hàng Trực Tiếp'), dt('A3', 'Giao hàng Trực Tiếp'), dt('A4', 'Giao hàng Trực Tiếp')])
+    const who = (ten, pt, tt = 'Hoàn thành') => ({ 'Người giao hàng': ten, 'ID giao hàng': '', 'SĐT người giao': '', 'Phương tiện': pt, 'Trạng thái': tt })
+    const ds5 = parse([DSGH_H, tt('A1', who('Lái Xe Chính', 'Ô tô')), tt('A2', who('Phụ Xe', 'Ô tô', 'Đang thực hiện')), tt('A3', who('Phụ Xe', '', 'Đang thực hiện')), tt('A4', who('Kho Giao Hộ', 'Xe máy'))])
+    const staff = [{ ten: 'Lái Xe Chính', sdt: '', pt: 'oto' }]
+    const hoTro = [{ ten: 'Phụ Xe', sdt: '', pt: 'oto' }, { ten: 'Kho Giao Hộ', sdt: '', pt: 'xemay' }]
+    const r = buildBaoCaoTuanHcm({ files: { dsgh: ds5, dtt: dtt5 }, staff, hoTro })
+    const g = Object.fromEntries(r.groups.map(x => [x.key, x]))
+    expect(g.oto).toMatchObject({ tong: 1, da: 1, dang: 0 }) // tỉ lệ ô tô không bị kéo xuống
+    expect(g.xemay).toMatchObject({ tong: 1, da: 1 })
+    expect(r.nv.oto.map(x => x.ten)).toEqual(['Lái Xe Chính'])
+    expect(r.notes.otoHoTro).toEqual({ n: 2, people: ['Phụ Xe'] }) // A3 trống phương tiện → lấy ô tô theo danh sách
+    // chưa có NV ô tô chính trong danh sách thì không bỏ
+    const r2 = buildBaoCaoTuanHcm({ files: { dsgh: ds5, dtt: dtt5 }, staff: [], hoTro })
+    expect(r2.notes.otoHoTro.n).toBe(0)
   })
 })
 

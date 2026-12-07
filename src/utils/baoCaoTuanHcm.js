@@ -433,6 +433,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
     return null
   }
   const ngoaiDs = new Map()
+  const otoHoTro = { n: 0, people: new Set() } // đơn ô tô do NV hỗ trợ quét (đi cùng xe NV chính) — không tính
   const isKho = (r, st) => {
     const n = fold(st?.ten || r.ng)
     return roster.names.has(n) || [phoneKey(r.sdt), phoneKey(String(r.id).replace(/_.*$/, '')), phoneKey(st?.sdt)].some(p => p && roster.phones.has(p))
@@ -523,6 +524,13 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
           const c = ptCount.get(ng)
           pt = c && c.oto > c.xemay ? 'oto' : 'xemay'
           notes.ptGuess++
+        }
+        // Ô tô chỉ tính cho NV giao hàng ô tô chính (danh sách Nhân viên giao hàng). NV hỗ trợ đi cùng xe quét kiện, hay quên
+        // báo hoàn thành → để "đang giao" làm sai tỉ lệ, nên đơn ô tô của NV hỗ trợ không tính vào thống kê giao trực tiếp.
+        if (useLists && ht && pt === 'oto' && staffList.some(s => s.pt === 'oto')) {
+          otoHoTro.n += d ? donCua.get(r.kien)?.size || 1 : 1
+          otoHoTro.people.add(ht.ten)
+          continue
         }
         o.group = pt
         o.ten = ref?.ten || r.ng
@@ -746,7 +754,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
     all, groups: groupList, tuyen, best, worst, byDay, days, from, to, lastDay, capNhat,
     dem: countOldStyle({ files, rosterSet, manual, staff, hoTro, from, to }), // số đơn theo cách bản cũ (Tổng đơn, Đơn C / Đơn DTP, theo nhóm giao)
     dangLast: byDay.find(d => d.ngay === lastDay)?.dang || 0,
-    nv, vanDe, notes: { ...notes, ngoaiDs: [...ngoaiDs.values()].sort((a, b) => b.n - a.n) },
+    nv, vanDe, notes: { ...notes, ngoaiDs: [...ngoaiDs.values()].sort((a, b) => b.n - a.n), otoHoTro: { n: otoHoTro.n, people: [...otoHoTro.people].sort((a, b) => a.localeCompare(b, 'vi')) } },
     // gợi ý thêm vào danh sách: có danh sách thì là người bị loại (ngoài danh sách), chưa có thì là người giao trong file
     suggestStaff: useLists ? [...ngoaiDs.values()].map(x => ({ ten: x.ten, sdt: x.sdt, pt: x.oto > x.xemay ? 'oto' : 'xemay' })).sort((a, b) => a.ten.localeCompare(b.ten, 'vi'))
       : [...sug.values()].sort((a, b) => a.ten.localeCompare(b.ten, 'vi')),
