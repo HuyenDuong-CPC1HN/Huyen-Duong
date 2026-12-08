@@ -131,6 +131,7 @@ export function PhotoBox({ title, hint, files = [], onUpload, onRemove, getUrl, 
 export function KindTag({ kind }) {
   const m = {
     tra: ['Trả nguyên vẹn', 'bg-green-50 text-green-700'],
+    hd: ['Xuất lại hoá đơn', 'bg-blue-50 text-blue-700'],
     loi: ['Trả lỗi · đổi hàng', 'bg-orange-50 text-orange-700'],
     ps: ['Phát sinh trong kho', 'bg-purple-50 text-purple-700'],
     batch: ['Đợt huỷ', 'bg-orange-50 text-orange-700'],

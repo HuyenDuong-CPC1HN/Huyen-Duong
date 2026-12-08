@@ -5,7 +5,7 @@
 // mở ở tab Demo. Hồ sơ / đợt lấy từ tab cũ sang (có legacyId) bỏ qua vì dòng của tab cũ đã có.
 import { slipLoai } from './returnSlips'
 import { isV2 } from './swapReturnBatch'
-import { CASE_FLOWS, DEFAULT_KE_TOAN, defaultTinhTrang, invoicesOf, itemHdIdx } from './flowV2'
+import { CASE_FLOWS, DEFAULT_KE_TOAN, defaultTinhTrang, invoicesOf, isTraLike, itemHdIdx } from './flowV2'
 
 export const NGUON = {
   tra: { label: 'Khách trả', huong: 'nhap', tab: 'traHang' }, // hàng nguyên vẹn, nhập lại kho
@@ -48,7 +48,7 @@ function recordStage(r, batch) {
 }
 
 // Bước hồ sơ tab Demo → stage tra cứu
-const CASE_STAGE = { xmNhap: 'doing', kyNhap: 'doing', ktNhap: 'nhap', banTiep: 'done', phieuNhap: 'nhap', doiHang: 'gom', choHuy: 'gom', dangHuy: 'xuat', xong: 'done' }
+const CASE_STAGE = { xmNhap: 'doing', kyNhap: 'doing', ktNhap: 'nhap', xuatHd: 'nhap', daXuatHd: 'done', banTiep: 'done', phieuNhap: 'nhap', doiHang: 'gom', choHuy: 'gom', dangHuy: 'xuat', xong: 'done' }
 const BATCH_STAGE = ['doing', 'doing', 'xuat', 'done']
 const hasRow = it => it && (it.maHang || it.tenHang)
 
@@ -59,7 +59,7 @@ function flowV2Rows({ cases = [], pool = [], batches = [] }) {
     if (c.legacyId || !CASE_FLOWS[c.kind]) continue
     const step = CASE_FLOWS[c.kind].steps[c.step] || CASE_FLOWS[c.kind].steps[0]
     const b = c.batchId ? batchOf.get(c.batchId) : null
-    const tra = c.kind === 'tra'
+    const tra = isTraLike(c.kind)
     const inv = invoicesOf(c.traHang) // khách nhiều hoá đơn: mỗi dòng ghi số hoá đơn của dòng đó
     c.items.filter(hasRow).forEach((it, i) => rows.push({
       id: `v2case:${c.id}#${i}`, ref: c.id, v2: 'case', nguon: tra ? 'tra' : 'doitra', huong: tra ? 'nhap' : 'huy',

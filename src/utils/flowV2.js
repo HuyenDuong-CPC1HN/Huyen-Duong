@@ -23,6 +23,18 @@ export const CASE_FLOWS = {
       { k: 'banTiep', t: 'Đã nhập kho — bán tiếp', col: 4, who: 'Kho' },
     ],
   },
+  // Nhập trả lại theo hoá đơn cũ để xuất hoá đơn mới (hoá đơn sai / đổi thông tin) — chỉ làm trên giấy, hàng vẫn ở khách.
+  // Biên bản dùng chung mẫu BB xác minh + BB trả hàng như hồ sơ trả nguyên vẹn; bước xuất hoá đơn mới kho tự bấm.
+  hd: {
+    label: 'Nhập trả lại — xuất hoá đơn mới', short: 'Xuất lại hoá đơn',
+    steps: [
+      { k: 'xmNhap', t: 'Lập BB xác minh (+ BB trả hàng)', col: 1, who: 'Kho', phase: 'Nhập trả lại theo hoá đơn cũ' },
+      { k: 'kyNhap', t: 'Ký đủ biên bản', col: 2, who: 'Kho · GĐ chi nhánh' },
+      { k: 'ktNhap', t: 'Kế toán nhập trả lại (phiếu + hoá đơn cũ)', col: 3, who: 'Kế toán', kt: true },
+      { k: 'xuatHd', t: 'Kế toán xuất hoá đơn mới', col: 3, who: 'Kế toán (kho bấm khi xong)', phase: 'Xuất hoá đơn mới' },
+      { k: 'daXuatHd', t: 'Đã xuất hoá đơn mới', col: 4, who: '' },
+    ],
+  },
   loi: {
     label: 'Khách trả — hàng lỗi (đổi hàng)', short: 'Trả lỗi · đổi hàng',
     steps: [
@@ -53,7 +65,11 @@ export const BOARD_COLS = [
 ]
 
 // Màu viền thẻ theo loại trên bảng việc / khu Huỷ hàng.
-export const KIND_BORDER = { tra: '#2f855a', loi: '#c05621', ps: '#6b46c1', batch: '#c05621' }
+export const KIND_BORDER = { tra: '#2f855a', hd: '#1d4ed8', loi: '#c05621', ps: '#6b46c1', batch: '#c05621' }
+// Hồ sơ dùng giấy tờ trả hàng (BB xác minh + BB trả hàng, kế toán nhập trả lại có hoá đơn): trả nguyên vẹn và xuất lại hoá đơn.
+export const isTraLike = kind => kind === 'tra' || kind === 'hd'
+// Hồ sơ có BB trả hàng nội bộ (app dựng mẫu, đọc file điền sẵn): khách từ chối nhận, và mọi hồ sơ xuất lại hoá đơn.
+export const hasNoiBo = c => (c.kind === 'tra' && c.sub === 'tuChoi') || c.kind === 'hd'
 
 export const PS_LOAI = ['Hàng cận date', 'Hàng lỗi từ nhà máy', 'Hàng lỗi trong kho']
 export const DEFAULT_KE_TOAN = 'Lưu Thị Thuỳ'
@@ -100,7 +116,7 @@ export function newItem(extra = {}) {
 }
 
 export function defaultTinhTrang(c) {
-  return c.kind === 'tra' ? 'Hàng nguyên vẹn' : (c.loiLyDo || 'Hàng lỗi')
+  return isTraLike(c.kind) ? 'Hàng nguyên vẹn' : (c.loiLyDo || 'Hàng lỗi')
 }
 
 // Phần "Biên bản trả lại hàng" của hồ sơ khách từ chối nhận: pdf = thông tin mẫu (NOIBO mặc định, hoặc mẫu đọc từ
@@ -126,11 +142,11 @@ export function newCase({ kind, sub = 'tuChoi', kho = 'C', khachHang = '', soDon
     id: rid('case'), kind, sub: kind === 'tra' ? sub : null, kho, khachHang, soDon, loiLyDo: '',
     items: items.length ? items : [newItem()], files, photos: [], signedNhap: [],
     form: { xmNgay: day, xmGio: '08:30', keToan: DEFAULT_KE_TOAN },
-    phieuNhapLai: '', keToan: DEFAULT_KE_TOAN, ktDone: null, batchId: null, flowVer: 2,
+    phieuNhapLai: '', keToan: DEFAULT_KE_TOAN, ktDone: null, batchId: null, flowVer: 2, ...(kind === 'hd' ? { hdMoi: { so: '', ngay: '' } } : {}),
     step: 0, stepAt: iso, createdAt: iso, history: [{ step: 0, at: iso }],
   }
   c.items = c.items.map(it => ({ ...it, tinhTrang: it.tinhTrang || defaultTinhTrang(c) }))
-  if (kind === 'tra' && c.sub === 'tuChoi') c.traHang = traHang || newTraHang({ khachHang }, now)
+  if (hasNoiBo(c)) c.traHang = traHang || newTraHang({ khachHang }, now)
   return c
 }
 
@@ -423,7 +439,7 @@ export function ktQueue({ cases, batches }) {
     ...cases.filter(c => stepOfCase(c).kt).map(c => {
       const hd = c.traHang?.form
       // giống màn hồ sơ: khách từ chối nhận mà hồ sơ cũ chưa có phần biên bản trả hàng thì dựng mẫu nội bộ mặc định
-      const traHang = c.traHang || (c.kind === 'tra' && c.sub === 'tuChoi' ? newTraHang({ khachHang: c.khachHang, keToan: c.form?.keToan }, new Date(c.createdAt || c.stepAt || Date.now())) : null)
+      const traHang = c.traHang || (hasNoiBo(c) ? newTraHang({ khachHang: c.khachHang, keToan: c.form?.keToan }, new Date(c.createdAt || c.stepAt || Date.now())) : null)
       return {
         kind: 'case', id: c.id, keToan: c.keToan || DEFAULT_KE_TOAN, kho: c.kho, viec: 'Nhập trả lại (phiếu nhập + hoá đơn)',
         loai: CASE_FLOWS[c.kind].short, khachHang: c.khachHang || '', so: c.soDon || '',

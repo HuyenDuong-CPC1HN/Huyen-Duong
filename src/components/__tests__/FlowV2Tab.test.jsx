@@ -338,4 +338,31 @@ describe('Hàng trả & huỷ (Demo) — cột Chờ ký chọn hàng loạt', (
     expect(within(lane).getByText('Đã xong (1)')).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: /Huỷ hàng · 1 chờ huỷ/ })).toBeInTheDocument()
   })
+
+  it('hồ sơ nhập trả lại — xuất hoá đơn mới (Kho DTP): BB trả hàng nội bộ, kế toán nhập trả lại, kho ghi số hoá đơn mới → Hoàn thành', async () => {
+    render(<FlowV2Tab />)
+    fireEvent.click(screen.getByRole('button', { name: /Tạo hồ sơ khách trả/ }))
+    const dlg = screen.getByRole('dialog', { name: 'Tạo hồ sơ khách trả' })
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Kho DTP' }))
+    fireEvent.click(within(dlg).getByRole('button', { name: /Nhập trả lại — xuất hoá đơn mới/ }))
+    expect(within(dlg).queryByText(/Khách đã nhận hàng chưa/)).toBeNull() // chỉ làm trên giấy, không hỏi
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Tạo hồ sơ' }))
+    await screen.findByText('Lập BB xác minh (+ BB trả hàng)', { selector: 'div' })
+    expect(screen.getByText(/chỉ làm trên giấy, hàng vẫn ở khách/)).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Khách hàng'), { target: { value: 'Nhà thuốc Thử Nghiệm' } })
+    fireEvent.change(screen.getByLabelText('Mã hàng dòng 1'), { target: { value: 'Z00330' } })
+    fireEvent.change(screen.getByLabelText('Tên hàng dòng 1'), { target: { value: 'Zensalbu nebules 2.5' } })
+    fireEvent.change(screen.getByLabelText('SL dòng 1'), { target: { value: '10' } })
+    expect(read('flowv2_cases')[0]).toMatchObject({ kind: 'hd', kho: 'DTP', sub: null })
+    expect(read('flowv2_cases')[0].traHang).toBeTruthy() // dùng chung BB trả hàng như hồ sơ trả nguyên vẹn
+    fireEvent.click(screen.getByRole('button', { name: /In xong → Chờ ký/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Đã ký đủ → chuyển kế toán/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Kế toán đã nhập trả lại → xuất hoá đơn mới/ }))
+    fireEvent.change(screen.getByLabelText('Số hoá đơn mới'), { target: { value: '00012345' } })
+    fireEvent.click(screen.getByRole('button', { name: /Đã xuất hoá đơn mới → Hoàn thành/ }))
+    const c = read('flowv2_cases')[0]
+    expect(c).toMatchObject({ kind: 'hd', step: 4, hdMoi: { so: '00012345' } })
+    expect(c.items[0].tinhTrang).toBe('Hàng nguyên vẹn')
+    expect(screen.getByText('00012345')).toBeInTheDocument()
+  })
 })

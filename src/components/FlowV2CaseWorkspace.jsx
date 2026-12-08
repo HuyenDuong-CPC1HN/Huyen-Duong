@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, FileDown, RefreshCw, Undo2 } from 'lucide-react'
 import { KE_TOAN_LIST } from '../utils/returnSlips'
-import { CASE_FLOWS, BATCH_STEPS, caseAsReturnSlip, addInvoiceFromParsed, applyParsedReturn, caseReturnSlip, caseReturnSlips, invoicesOf, daysSince, fmtDateTimeVi, newItem, newTraHang, stepOfCase, toIsoDate, XU_LY } from '../utils/flowV2'
+import { CASE_FLOWS, BATCH_STEPS, hasNoiBo, isTraLike, caseAsReturnSlip, addInvoiceFromParsed, applyParsedReturn, caseReturnSlip, caseReturnSlips, invoicesOf, daysSince, fmtDateTimeVi, newItem, newTraHang, stepOfCase, toIsoDate, XU_LY } from '../utils/flowV2'
 import { exportReturnSlipDocs } from '../utils/exportReturnSlip'
 import { uploadFlowFiles, getFlowFileUrl, downloadFlowFile } from '../data/flowV2Files'
 import { readReturnPdf } from '../utils/flowV2Pdf'
@@ -13,7 +13,7 @@ import { Field } from './WorkspaceParts'
 import { handCls, presetCls, grid } from './workspaceStyles'
 import { DoneDateInput, ItemsEditor, KeToanPick, KindTag, PhotoBox, StepList } from './FlowV2Parts'
 
-const subLabel = c => (c.kind !== 'tra' ? '' : c.sub === 'tuChoi' ? 'Khách từ chối nhận — BB trả hàng nội bộ' : 'Khách đã nhận rồi trả — BB trả hàng có chữ ký khách')
+const subLabel = c => (c.kind === 'hd' ? 'Hoá đơn sai / đổi thông tin — chỉ làm trên giấy, hàng vẫn ở khách' : c.kind !== 'tra' ? '' : c.sub === 'tuChoi' ? 'Khách từ chối nhận — BB trả hàng nội bộ' : 'Khách đã nhận rồi trả — BB trả hàng có chữ ký khách')
 // 3 ô "Ý kiến" trong khung ký duyệt của BB xác minh (đúng thứ tự cột), mặc định như file Word mẫu.
 const Y_KIEN_COLS = ['Dược sĩ phụ trách chuyên môn', 'Kế toán', 'Kho vận']
 const Y_KIEN_MAC_DINH = 'Nhập lại vào kho'
@@ -59,7 +59,7 @@ export default function FlowV2CaseWorkspace({ c, batch, onSave, onAdvance, onBac
   const hasItems = c.items.some(it => it.maHang || it.tenHang)
   // Chỉ hồ sơ khách từ chối nhận: Biên bản trả lại hàng (nội bộ / mẫu website). Hồ sơ tạo trước khi có phần này thì
   // dựng mặc định mẫu nội bộ (lưu lại khi kho sửa ô đầu tiên).
-  const th = c.traHang || (c.kind === 'tra' && c.sub === 'tuChoi' ? newTraHang({ khachHang: c.khachHang, keToan: c.form?.keToan }) : null)
+  const th = c.traHang || (hasNoiBo(c) ? newTraHang({ khachHang: c.khachHang, keToan: c.form?.keToan }) : null)
   const setTh = (k, v) => set({ traHang: { ...th, form: { ...th.form, [k]: v } } })
   const setThPdf = patch => set({ traHang: { ...th, pdf: { ...th.pdf, ...patch } } })
   const fullSlip = th ? caseReturnSlip({ ...c, traHang: th }) : null
@@ -104,7 +104,7 @@ export default function FlowV2CaseWorkspace({ c, batch, onSave, onAdvance, onBac
   }
   const autoRead = useRef(false)
   useEffect(() => {
-    if (autoRead.current || c.traHang || !(c.kind === 'tra' && c.sub === 'tuChoi') || !storedPdf) return
+    if (autoRead.current || c.traHang || !hasNoiBo(c) || !storedPdf) return
     autoRead.current = true
     void rereadFile()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -159,7 +159,7 @@ export default function FlowV2CaseWorkspace({ c, batch, onSave, onAdvance, onBac
             </div>
             <ItemsEditor items={c.items} onChange={items => set({ items })} selects={multiHD ? { hdIdx: inv.map((x, i) => [i, hdLabel(x, i)]) } : {}}
               cols={th ? [...(multiHD ? ['hdIdx'] : []), 'maHang', 'tenHang', 'soLo', 'hanDung', 'soLuong', 'dvt', 'donGia', 'quyCach', 'tinhTrang'] : ['maHang', 'tenHang', 'soLo', 'hanDung', 'soLuong', 'dvt', 'quyCach', 'tinhTrang']}
-              onAdd={() => set({ items: [...c.items, newItem({ tinhTrang: c.kind === 'tra' ? 'Hàng nguyên vẹn' : (c.loiLyDo || 'Hàng lỗi') })] })}
+              onAdd={() => set({ items: [...c.items, newItem({ tinhTrang: isTraLike(c.kind) ? 'Hàng nguyên vẹn' : (c.loiLyDo || 'Hàng lỗi') })] })}
               onRemove={i => set({ items: c.items.length > 1 ? c.items.filter((_, idx) => idx !== i) : [newItem()] })} />
             {!hasItems && <div className="text-xs text-amber-700">Gõ ít nhất 1 dòng hàng (mã hoặc tên) để làm biên bản.</div>}
             <div className="text-xs font-semibold text-gray-600">Ý kiến trong khung ký duyệt</div>
@@ -230,7 +230,7 @@ export default function FlowV2CaseWorkspace({ c, batch, onSave, onAdvance, onBac
         <>
           <div className="text-sm text-gray-600">Chờ ký đủ biên bản xác minh. App nhắc nếu quá 3 ngày chưa ký.</div>
           <PhotoBox title="Biên bản đã ký — không bắt buộc" hint='Ký xong muốn lưu bản mềm thì chụp từng trang biên bản đã ký, hoặc tải file scan lên. Không có vẫn bấm "Đã ký đủ" được.' {...photoProps('signedNhap')} />
-          {next(c.kind === 'tra' ? 'Đã ký đủ → chuyển kế toán' : 'Đã ký đủ → nhập lại kho')}
+          {next(isTraLike(c.kind) ? 'Đã ký đủ → chuyển kế toán' : 'Đã ký đủ → nhập lại kho')}
         </>
       )
       break
@@ -247,7 +247,22 @@ export default function FlowV2CaseWorkspace({ c, batch, onSave, onAdvance, onBac
             <div className="text-[11px] text-gray-400">Kế toán bấm "Đã xong" trên link riêng (nút "Link kế toán" ở bảng việc) thì app tự chuyển bước khi kho mở tab. Kế toán báo miệng thì kho bấm xác nhận bên dưới.</div>
           </div>
           <DoneDateInput label="Ngày kế toán nhập xong" value={doneDate} onChange={setDoneDate} />
-          {next('Kế toán đã xong → Hoàn thành', { ktBy: `Kho xác nhận (${c.keToan} báo)`, doneAt: doneDate })}
+          {next(c.kind === 'hd' ? 'Kế toán đã nhập trả lại → xuất hoá đơn mới' : 'Kế toán đã xong → Hoàn thành', { ktBy: `Kho xác nhận (${c.keToan} báo)`, doneAt: doneDate })}
+        </>
+      )
+      break
+    case 'xuatHd':
+      work = (
+        <>
+          <div className="rounded-xl border border-gray-200 bg-white p-3 flex flex-col gap-2">
+            <div className="text-sm text-gray-700">Kế toán <b>{c.keToan}</b> xuất <b>hoá đơn mới</b> cho khách{daysSince(c.stepAt) ? ` — chờ ${daysSince(c.stepAt)} ngày` : ''}. Xuất xong thì ghi số hoá đơn mới rồi bấm xác nhận.</div>
+            <div style={grid(200)}>
+              <Field label="Số hoá đơn mới" kind="hand"><input value={c.hdMoi?.so || ''} onChange={e => set({ hdMoi: { ...(c.hdMoi || {}), so: e.target.value } })} className={handCls} placeholder="VD: 00012345" aria-label="Số hoá đơn mới" /></Field>
+              <Field label="Ngày hoá đơn mới" kind="hand"><input type="date" value={c.hdMoi?.ngay || ''} onChange={e => set({ hdMoi: { ...(c.hdMoi || {}), ngay: e.target.value } })} className={handCls} aria-label="Ngày hoá đơn mới" /></Field>
+            </div>
+          </div>
+          <DoneDateInput label="Ngày xuất xong" value={doneDate} onChange={setDoneDate} />
+          <div className="flex flex-wrap gap-2">{next('Đã xuất hoá đơn mới → Hoàn thành', { doneAt: doneDate })}<button type="button" onClick={onBackStep} className="sheet-tab-action"><Undo2 size={13} /> Lùi 1 bước</button></div>
         </>
       )
       break
@@ -302,14 +317,15 @@ export default function FlowV2CaseWorkspace({ c, batch, onSave, onAdvance, onBac
         <>
           <div className="rounded-lg bg-green-50 text-green-800 px-3 py-2 text-sm">✓ {s.t}</div>
           {c.ktDone && <div className="text-sm text-gray-600">Kế toán: {c.ktDone.by} lúc {fmtDateTimeVi(c.ktDone.at)}</div>}
-          {c.kind === 'tra' && onSetDoneDate && <DoneDateInput label="Ngày hoàn thành (sửa nếu bấm muộn)" value={toIsoDate(new Date(c.stepAt))} onChange={onSetDoneDate} />}
+          {isTraLike(c.kind) && onSetDoneDate && <DoneDateInput label="Ngày hoàn thành (sửa nếu bấm muộn)" value={toIsoDate(new Date(c.stepAt))} onChange={onSetDoneDate} />}
           {batch && <div className="text-sm text-gray-600">Đã huỷ trong đợt <button type="button" className="underline text-[#1e3a5f]" onClick={() => onOpenBatch(batch.id)}>{batch.no}</button>{batch.ktDone ? ` · ${batch.ktDone.by} xác nhận lúc ${fmtDateTimeVi(batch.ktDone.at)}` : ''}</div>}
-          {c.kind === 'tra' && <button type="button" onClick={onBackStep} className="sheet-tab-action self-start"><Undo2 size={13} /> Lùi 1 bước</button>}
+          {c.kind === 'hd' && (c.hdMoi?.so || c.hdMoi?.ngay) && <div className="text-sm text-gray-600">Hoá đơn mới: <b>{c.hdMoi.so || '—'}</b>{c.hdMoi.ngay ? ` · ngày ${c.hdMoi.ngay.split('-').reverse().join('/')}` : ''}</div>}
+          {isTraLike(c.kind) && <button type="button" onClick={onBackStep} className="sheet-tab-action self-start"><Undo2 size={13} /> Lùi 1 bước</button>}
         </>
       )
   }
 
-  const readOnlyPhotos = [['photos', c.kind === 'tra' ? 'BB trả hàng có chữ ký khách' : 'Ảnh hàng lỗi'], ['signedNhap', 'BB xác minh đã ký']]
+  const readOnlyPhotos = [['photos', isTraLike(c.kind) ? 'BB trả hàng có chữ ký khách' : 'Ảnh hàng lỗi'], ['signedNhap', 'BB xác minh đã ký']]
     .filter(([k]) => (c[k] || []).length && !(s.k === 'xmNhap' && k === 'photos') && !(s.k === 'kyNhap' && k === 'signedNhap'))
 
   return (
@@ -321,7 +337,7 @@ export default function FlowV2CaseWorkspace({ c, batch, onSave, onAdvance, onBac
           <span className="font-semibold">{c.khachHang || 'Khách hàng chưa ghi'}</span>
           {c.tenKhac && <span className="px-2 py-0.5 rounded-md bg-sky-100 text-[#1e3a5f] text-xs font-semibold">{c.tenKhac}</span>}
           {c.soDon && <span className="font-mono text-xs text-gray-500">{c.soDon}</span>}
-          {c.kind === 'tra' && <span className="text-xs text-gray-500">{subLabel(c)}</span>}
+          {isTraLike(c.kind) && <span className="text-xs text-gray-500">{subLabel(c)}</span>}
           {c.step === 0 && onDelete && <button type="button" onClick={onDelete} className="sheet-tab-action ml-auto">Xoá hồ sơ</button>}
         </header>
         {error && <p className="text-sm text-red-500">{error}</p>}

@@ -64,7 +64,7 @@ function NewCaseModal({ onClose, onCreate }) {
       let stored = []
       if (files.length) { try { stored = await uploadFlowFiles(files) } catch { stored = files.map(f => ({ name: f.name, storagePath: '', type: f.type })) } }
       const daNhanPhotos = kind === 'tra' && sub === 'daNhan'
-      const created = newCase({ kind, sub, kho, khachHang: parsed?.khachHang || '', items: parsed?.items?.length ? parsed.items : [], files: daNhanPhotos ? [] : stored, traHang: kind === 'tra' && sub === 'tuChoi' ? parsed?.traHang : null })
+      const created = newCase({ kind, sub, kho, khachHang: parsed?.khachHang || '', items: parsed?.items?.length ? parsed.items : [], files: daNhanPhotos ? [] : stored, traHang: (kind === 'tra' && sub === 'tuChoi') || kind === 'hd' ? parsed?.traHang : null })
       onCreate(created, daNhanPhotos ? stored : [])
     } catch (err) {
       setError(err.message || 'Không tạo được hồ sơ.')
@@ -79,6 +79,7 @@ function NewCaseModal({ onClose, onCreate }) {
       <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
         <Choice on={kind === 'tra'} onClick={() => setKind('tra')} title="Khách trả — hàng nguyên vẹn" desc="Nhập lại kho, bán tiếp." />
         <Choice on={kind === 'loi'} onClick={() => setKind('loi')} title="Khách trả — hàng lỗi" desc="Nhập lại → đổi lô khác cho khách → hàng lỗi vào Chờ huỷ." />
+        <Choice on={kind === 'hd'} onClick={() => setKind('hd')} title="Nhập trả lại — xuất hoá đơn mới" desc="Hoá đơn sai / đổi thông tin: chỉ làm trên giấy (hàng vẫn ở khách), kế toán nhập trả lại theo hoá đơn cũ rồi xuất hoá đơn mới." />
       </div>
       {kind === 'tra' && (
         <>
@@ -94,7 +95,7 @@ function NewCaseModal({ onClose, onCreate }) {
         onDragOver={e => { e.preventDefault(); setDragging(true) }} onDragLeave={() => setDragging(false)}
         onDrop={e => { e.preventDefault(); setDragging(false); setFiles(f => [...f, ...e.dataTransfer.files]) }}
         className={`block text-center text-sm text-gray-500 rounded-xl border-2 border-dashed p-4 cursor-pointer ${dragging ? 'border-[#1e3a5f] bg-slate-50' : 'border-gray-300'}`}>
-        {kind === 'tra' && sub === 'daNhan' ? 'Kéo thả ảnh / PDF biên bản vào đây hoặc bấm để chọn' : 'Kéo thả biên bản trả hàng / hoá đơn (PDF) vào đây hoặc bấm để chọn — app tự đọc khách hàng và dòng hàng'}
+        {kind === 'tra' && sub === 'daNhan' ? 'Kéo thả ảnh / PDF biên bản vào đây hoặc bấm để chọn' : `Kéo thả biên bản trả hàng / hoá đơn${kind === 'hd' ? ' cũ' : ''} (PDF) vào đây hoặc bấm để chọn — app tự đọc khách hàng và dòng hàng`}
         <input type="file" multiple accept=".pdf,image/*" hidden aria-label="Chọn file" onChange={e => { const l = [...e.target.files]; e.target.value = ''; setFiles(f => [...f, ...l]) }} />
       </label>
       {files.length > 0 && (
@@ -548,7 +549,7 @@ export default function FlowV2Tab({ initialOpen = null } = {}) {
                 <option value="all">Tất cả kho</option><option value="C">Kho C</option><option value="DTP">Kho DTP</option>
               </select>
               <select value={kindFilter} onChange={e => setKindFilter(e.target.value)} aria-label="Loại" className="border border-gray-200 rounded-lg px-2 py-2 text-sm bg-white">
-                <option value="all">Mọi loại</option><option value="tra">Trả nguyên vẹn</option><option value="loi">Trả lỗi · đổi hàng</option>
+                <option value="all">Mọi loại</option><option value="tra">Trả nguyên vẹn</option><option value="loi">Trả lỗi · đổi hàng</option><option value="hd">Xuất lại hoá đơn</option>
               </select>
               <div className="flex flex-wrap items-center gap-1.5 text-xs text-gray-500" title="Hồ sơ chưa ghi ngày hoá đơn thì lọc theo ngày tạo hồ sơ">Ngày hoá đơn từ
                 <input type="date" value={range.from} max={range.to || undefined} onChange={e => setRange(v => ({ ...v, from: e.target.value }))} aria-label="Từ ngày" className="border border-gray-200 rounded-lg px-2 py-1.5 text-sm text-gray-800" />
