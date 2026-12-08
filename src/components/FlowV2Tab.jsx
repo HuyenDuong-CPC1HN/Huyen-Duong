@@ -3,7 +3,7 @@ import { Link2, Plus, Search, X } from 'lucide-react'
 import {
   BATCH_STEPS, BOARD_COLS, CASE_FLOWS, FLOWV2_EVENT, PS_LOAI, advanceBatch, advanceCase, applyKtDone, backBatch, backCase, daysSince, setDoneDate,
   addToBatch, dissolveBatch, doneMonth, doneMonthOptions, fmtDateVi, fmtMonthVi, KIND_BORDER, ktLinkUrl, ktPending, monthKey, makeBatch, newKtToken,
-  toIsoDate, newCase, newItem, newPsEntry, stepOfCase, fmtDateTimeVi, invoicesOf,
+  toIsoDate, newCase, newItem, newPsEntry, stepOfCase, fmtDateTimeVi, invoicesOf, XU_LY, moveToXuLy, advanceXuLy, backXuLy, undoXuLy,
 } from '../utils/flowV2'
 import { fetchKtDone, readFlowV2, readKtLinks, readLegacySources, removeKtDone, syncKtQueue, writeFlowV2, writeKtLinks } from '../data/flowV2Store'
 import { KE_TOAN_LIST } from '../utils/returnSlips'
@@ -267,6 +267,63 @@ function BatchList({ bs, mon, onMon, onOpen }) {
 }
 
 // Link riêng cho từng kế toán (trang #ketoan=<mã>, không đăng nhập — supabase/functions/ke-toan): tạo, chép, đổi link.
+// Chọn dòng hàng của 1 mục Chờ huỷ để gửi thẳng nhà máy / thay vỏ bán lại (mặc định chọn hết; bỏ tick dòng nào thì dòng đó ở lại Chờ huỷ).
+const itemText = it => `${it.maHang} ${it.tenHang} · lô ${it.soLo || '—'} · ${it.soLuong ?? ''} ${it.dvt} · ${it.tinhTrang}`
+function XuLyModal({ entry, route, onClose, onOk }) {
+  const x = XU_LY[route]
+  const [ids, setIds] = useState(() => entry.items.map(it => it.rowId))
+  return (
+    <Modal title={`${x.label} — ${entry.who}`} onClose={onClose}>
+      <div className="text-xs text-gray-500">{route === 'nm' ? 'Hàng gửi thẳng về nhà máy, không làm biên bản huỷ.' : 'Hàng chỉ rách / móp vỏ: thay vỏ rồi nhập lại kho bán.'} Tick dòng hàng đi theo cách này; dòng không tick ở lại Chờ huỷ.</div>
+      <div className="flex flex-col gap-1.5">
+        {entry.items.map(it => (
+          <label key={it.rowId} className="flex items-start gap-2 text-sm">
+            <input type="checkbox" className="mt-1" checked={ids.includes(it.rowId)} onChange={() => setIds(v => (v.includes(it.rowId) ? v.filter(k => k !== it.rowId) : [...v, it.rowId]))} aria-label={`Chọn dòng ${it.maHang} lô ${it.soLo}`} />
+            <span>{itemText(it)}</span>
+          </label>
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={!ids.length} onClick={() => onOk(ids)} className="sheet-tab-action is-primary">Chuyển {ids.length} dòng sang {x.label}</button>
+        <button type="button" onClick={onClose} className="sheet-tab-action">Huỷ</button>
+      </div>
+    </Modal>
+  )
+}
+
+const XL_COLOR = { nm: '#6b46c1', ban: '#2f855a' }
+function XuLyList({ route, list, onPatch, onAdvance, onBack, onUndo }) {
+  const x = XU_LY[route]
+  const last = x.steps.length - 1
+  const open = list.filter(r => r.step < last)
+  const done = list.filter(r => r.step >= last).sort((a, b) => String(b.stepAt).localeCompare(String(a.stepAt)))
+  const card = r => (
+    <div key={r.id} className="rounded-xl border border-gray-200 p-2.5 flex flex-col gap-1.5" style={{ borderLeft: `4px solid ${XL_COLOR[route]}` }}>
+      <div className="flex flex-wrap items-center gap-1.5"><KindTag kind={r.src === 'loi' ? 'loi' : 'ps'} /><b className="text-sm">{r.who}</b><span className="text-xs text-gray-400">từ {fmtDateVi(r.createdAt)}</span></div>
+      <div className="text-xs text-gray-500">{r.items.map((it, i) => <div key={i}>{itemText(it)}</div>)}</div>
+      <Dots total={x.steps.length} current={r.step} color={XL_COLOR[route]} />
+      <div className="text-xs font-semibold" style={{ color: XL_COLOR[route] }}>{r.step >= last ? '✓ ' : ''}{x.steps[r.step]}{r.step > 0 ? ` · ${fmtDateVi(r.stepAt)}` : ''}</div>
+      <div className="grid gap-1.5" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
+        <label className="flex flex-col text-[11px] text-gray-500">{x.ngay}<input type="date" value={r.ngay || ''} onChange={e => onPatch(r.id, { ngay: e.target.value })} aria-label={`${x.ngay} ${r.who}`} className="border border-gray-200 rounded-lg px-2 py-1 text-sm text-gray-800" /></label>
+        <label className="flex flex-col text-[11px] text-gray-500">{x.so}<input value={r.so || ''} onChange={e => onPatch(r.id, { so: e.target.value })} aria-label={`${x.so} ${r.who}`} className="border border-gray-200 rounded-lg px-2 py-1 text-sm text-gray-800" /></label>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {r.step < last && <button type="button" onClick={() => onAdvance(r.id)} className="sheet-tab-action is-primary">{x.steps[r.step + 1]} →</button>}
+        {r.step > 0 && <button type="button" onClick={() => onBack(r.id)} className="sheet-tab-action">← Lùi 1 bước</button>}
+        {r.step === 0 && <button type="button" onClick={() => onUndo(r.id)} className="sheet-tab-action">Trả về Chờ huỷ</button>}
+      </div>
+    </div>
+  )
+  if (!list.length) return null
+  return (
+    <div className="flex flex-col gap-2" aria-label={x.label} role="group">
+      <span className="text-xs font-bold uppercase tracking-wide" style={{ color: XL_COLOR[route] }}>{x.label} ({open.length}) <span className="normal-case font-normal text-gray-400">· {x.note}</span></span>
+      {open.map(card)}
+      {done.length > 0 && <details className="text-xs"><summary className="cursor-pointer text-gray-500">Đã xong ({done.length})</summary><div className="flex flex-col gap-2 mt-2">{done.map(card)}</div></details>}
+    </div>
+  )
+}
+
 function KtLinksModal({ data, onClose }) {
   const [links, setLinks] = useState(readKtLinks)
   const [msg, setMsg] = useState('')
@@ -441,6 +498,9 @@ export default function FlowV2Tab({ initialOpen = null } = {}) {
   const late = visible.filter(c => daysSince(c.stepAt) >= 3 && stepOfCase(c).col < 4).length
   const atKt = visible.filter(c => stepOfCase(c).kt).length
   const openBatches = data.batches.filter(b => b.step < BATCH_STEPS.length - 1).length
+  const xuLy = data.xuLy || []
+  const openXl = xuLy.filter(r => r.step < XU_LY[r.route].steps.length - 1).length
+  const saveXl = r => save({ ...(r.pool && r.pool !== data.pool ? { pool: r.pool } : {}), xuLy: r.xuLy, ...(r.cases !== data.cases ? { cases: r.cases } : {}) })
   // Tab bước + danh sách của tab: Hoàn thành chỉ tháng đang chọn (đang tìm thì mọi tháng); "quá 3 ngày" lọc hồ sơ đứng lâu.
   // Ngày hoá đơn: hồ sơ khách từ chối nhận có ngày hoá đơn ở Biên bản trả hàng; hồ sơ chưa có thì tính theo ngày tạo.
   // Nhiều hoá đơn: hồ sơ vào khoảng lọc khi có ít nhất 1 hoá đơn trong khoảng.
@@ -471,7 +531,7 @@ export default function FlowV2Tab({ initialOpen = null } = {}) {
         {bulkMsg && <div className="text-xs text-green-700" role="status">{bulkMsg}</div>}
 
         <div className="flex flex-wrap gap-2" role="tablist">
-          {[['board', 'Bảng việc khách trả'], ['huy', `Huỷ hàng · ${data.pool.length} chờ huỷ · ${openBatches} đợt đang làm`]].map(([k, l]) => (
+          {[['board', 'Bảng việc khách trả'], ['huy', `Huỷ hàng · ${data.pool.length} chờ huỷ · ${openBatches} đợt đang làm${openXl ? ` · ${openXl} gửi nhà máy / thay vỏ` : ''}`]].map(([k, l]) => (
             <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)}
               className={`px-3.5 py-2 rounded-xl text-sm font-semibold border ${view === k ? 'bg-[#1e3a5f] text-white border-[#1e3a5f]' : 'bg-white text-gray-500 border-gray-200'}`}>{l}</button>
           ))}
@@ -557,7 +617,13 @@ export default function FlowV2Tab({ initialOpen = null } = {}) {
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5"><KindTag kind={e.src === 'loi' ? 'loi' : 'ps'} /><b className="text-sm">{e.who}</b><span className="text-xs text-gray-400">vào {fmtDateVi(e.addedAt)}{e.pxk ? ` · PXK ${e.pxk.name}` : ''}</span>
                           <button type="button" onClick={ev => { ev.preventDefault(); ev.stopPropagation(); setModal({ ps: kho, entry: e }) }} aria-label={`Sửa ${e.who}`} className="ml-auto text-xs font-semibold text-[#1d6fd1] hover:underline">Sửa</button></div>
-                        <div className="text-xs text-gray-500">{e.items.map(it => `${it.maHang} ${it.tenHang} · lô ${it.soLo || '—'} · ${it.soLuong ?? ''} ${it.dvt} · ${it.tinhTrang}`).map((t, i) => <div key={i}>{t}</div>)}</div>
+                        <div className="text-xs text-gray-500">{e.items.map(it => itemText(it)).map((t, i) => <div key={i}>{t}</div>)}</div>
+                        <div className="flex flex-wrap gap-1.5 mt-1.5">
+                          {Object.entries(XU_LY).map(([rk, x]) => (
+                            <button key={rk} type="button" onClick={ev => { ev.preventDefault(); ev.stopPropagation(); setModal({ xl: rk, entry: e }) }} aria-label={`${x.label} ${e.who}`}
+                              className="px-2 py-0.5 rounded-full border text-[11.5px] font-semibold bg-white hover:bg-gray-50" style={{ borderColor: XL_COLOR[rk], color: XL_COLOR[rk] }}>→ {x.label}</button>
+                          ))}
+                        </div>
                       </div>
                     </label>
                   ))}
@@ -576,7 +642,12 @@ export default function FlowV2Tab({ initialOpen = null } = {}) {
                       <button type="button" onClick={() => { save({ pool: data.pool.filter(e => e.id !== picked[0]) }); setSel(s => ({ ...s, [kho]: [] })) }} className="sheet-tab-action">Xoá mục phát sinh đã chọn</button>
                     )}
                   </div>
-                  <div className="text-xs text-gray-400">Tick các mục muốn huỷ chung 1 bộ biên bản. Cần huỷ gấp thì tick 1 mục là đủ.{drafts.length > 0 ? ' Đợt chưa in / ký (còn ở bước lập biên bản) thì thêm mục vào được.' : ''}</div>
+                  <div className="text-xs text-gray-400">Tick các mục muốn huỷ chung 1 bộ biên bản. Cần huỷ gấp thì tick 1 mục là đủ. Không làm BB huỷ thì bấm <b>→ Gửi thẳng nhà máy</b>; hàng chỉ rách / móp vỏ thì <b>→ Thay vỏ, nhập lại bán</b>.{drafts.length > 0 ? ' Đợt chưa in / ký (còn ở bước lập biên bản) thì thêm mục vào được.' : ''}</div>
+                  {Object.keys(XU_LY).map(rk => (
+                    <XuLyList key={rk} route={rk} list={xuLy.filter(r => r.kho === kho && r.route === rk)}
+                      onPatch={(id, p) => save({ xuLy: xuLy.map(r => (r.id === id ? { ...r, ...p } : r)) })}
+                      onAdvance={id => saveXl(advanceXuLy(data, id))} onBack={id => saveXl(backXuLy(data, id))} onUndo={id => saveXl(undoXuLy(data, id))} />
+                  ))}
                   <BatchList bs={bs} mon={batchMon[kho]} onMon={m => setBatchMon(x => ({ ...x, [kho]: m }))} onOpen={setOpenBatch} />
                 </section>
               )
@@ -586,6 +657,8 @@ export default function FlowV2Tab({ initialOpen = null } = {}) {
       </div>
       {modal === 'kt' && <KtLinksModal data={data} onClose={() => setModal(null)} />}
       {modal === 'new' && <NewCaseModal onClose={() => setModal(null)} onCreate={createCase} />}
+      {modal?.xl && <XuLyModal key={modal.entry.id} entry={modal.entry} route={modal.xl} onClose={() => setModal(null)}
+        onOk={ids => { saveXl(moveToXuLy(data, modal.entry.id, ids, modal.xl)); setSel(s => ({ ...s, [modal.entry.kho]: s[modal.entry.kho].filter(x => x !== modal.entry.id) })); setModal(null) }} />}
       {modal?.ps && <PsModal key={modal.entry?.id || 'new'} kho={modal.ps} entry={modal.entry || null} onClose={() => setModal(null)}
         onAdd={entry => { save({ pool: modal.entry ? data.pool.map(e => (e.id === entry.id ? entry : e)) : [entry, ...data.pool] }); setModal(null) }} />}
     </div>

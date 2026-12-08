@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, FileDown, RefreshCw, Undo2 } from 'lucide-react'
 import { KE_TOAN_LIST } from '../utils/returnSlips'
-import { CASE_FLOWS, BATCH_STEPS, caseAsReturnSlip, addInvoiceFromParsed, applyParsedReturn, caseReturnSlip, caseReturnSlips, invoicesOf, daysSince, fmtDateTimeVi, newItem, newTraHang, stepOfCase, toIsoDate } from '../utils/flowV2'
+import { CASE_FLOWS, BATCH_STEPS, caseAsReturnSlip, addInvoiceFromParsed, applyParsedReturn, caseReturnSlip, caseReturnSlips, invoicesOf, daysSince, fmtDateTimeVi, newItem, newTraHang, stepOfCase, toIsoDate, XU_LY } from '../utils/flowV2'
 import { exportReturnSlipDocs } from '../utils/exportReturnSlip'
 import { uploadFlowFiles, getFlowFileUrl, downloadFlowFile } from '../data/flowV2Files'
 import { readReturnPdf } from '../utils/flowV2Pdf'
@@ -285,7 +285,12 @@ export default function FlowV2CaseWorkspace({ c, batch, onSave, onAdvance, onBac
       )
       break
     case 'dangHuy':
-      work = (
+      work = !batch && XU_LY[c.xuLyRoute] ? (
+        <>
+          <div className="text-sm text-gray-700">Hàng lỗi của hồ sơ này đang ở <b>Huỷ hàng → Kho {c.kho} → {XU_LY[c.xuLyRoute].label}</b> ({XU_LY[c.xuLyRoute].note}). Xong bước cuối ở đó thì hồ sơ này tự sang Hoàn thành.</div>
+          <button type="button" onClick={onGoHuy} className="sheet-tab-action is-primary self-start">Mở khu Huỷ hàng</button>
+        </>
+      ) : (
         <>
           <div className="text-sm text-gray-700">Đang huỷ trong đợt <b>{batch?.no}</b>{batch ? <> — đợt đang ở bước <b>{BATCH_STEPS[batch.step].t}</b></> : ''}. Đợt huỷ xong thì hồ sơ này tự sang Hoàn thành.</div>
           {batch && <button type="button" onClick={() => onOpenBatch(batch.id)} className="sheet-tab-action is-primary self-start">Mở đợt huỷ</button>}

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   newTraHang, addInvoiceFromParsed, addToBatch, caseReturnSlips, advanceBatch, advanceCase, applyKtDone, backBatch, backCase, batchAsHuyPhieu, caseAsReturnSlip, dissolveBatch, ktLinkUrl, ktPending,
   ktQueue, makeBatch, newCase, newItem, newKtToken, newPsEntry, nextBatchNo, parseDateText, stepIndex, stepOfCase,
+  moveToXuLy, advanceXuLy, backXuLy, undoXuLy,
 } from '../flowV2'
 
 const now = new Date('2026-10-14T08:00:00')
@@ -300,5 +301,44 @@ describe('addInvoiceFromParsed — tải thêm file hoá đơn', () => {
     expect(r.c.traHang.form.soHD).toBe('9077')
     expect(r.c.traHang.extraHD || []).toEqual([])
     expect(r.c.items.map(it => it.tenHang)).toEqual(['Pred-new'])
+  })
+
+  it('Chờ huỷ → gửi thẳng nhà máy / thay vỏ bán lại: tách dòng, hồ sơ hàng lỗi theo bước, xong / lùi / trả về', () => {
+    const loiCase = () => newCase({ kind: 'loi', kho: 'C', khachHang: 'PK An Bình', items: [newItem({ maHang: 'A01264', tenHang: 'Ambroxen', soLuong: 5, tinhTrang: 'Có cặn' })] }, now)
+    const c = loiCase()
+    let s = goTo(st({ cases: [c] }), c.id, 'choHuy')
+    const e = s.pool[0]
+    const two = { ...e, items: [...e.items, { ...e.items[0], rowId: 'r2', soLo: 'L2' }] }
+    s = { ...s, pool: [two], xuLy: [] }
+    // chuyển 1 dòng sang thay vỏ: dòng kia ở lại Chờ huỷ, hồ sơ vẫn chờ huỷ
+    s = { ...s, ...moveToXuLy(s, two.id, ['r2'], 'ban', now) }
+    expect(s.pool[0].items.map(it => it.rowId)).toEqual([e.items[0].rowId])
+    expect(s.xuLy[0]).toMatchObject({ route: 'ban', kho: 'C', caseId: c.id, step: 0, items: [{ soLo: 'L2' }] })
+    expect(stepOfCase(s.cases[0]).k).toBe('choHuy')
+    // dòng còn lại gửi thẳng nhà máy: mục rời Chờ huỷ, hồ sơ sang "Đang gửi thẳng nhà máy"
+    s = { ...s, ...moveToXuLy(s, two.id, [e.items[0].rowId], 'nm', now) }
+    expect(s.pool).toEqual([])
+    expect(stepOfCase(s.cases[0])).toMatchObject({ k: 'dangHuy', t: 'Đang gửi thẳng nhà máy' })
+    const [nm, ban] = s.xuLy
+    // gửi nhà máy xong nhưng mục thay vỏ còn đang làm → hồ sơ chưa xong
+    for (let i = 0; i < 3; i++) s = { ...s, ...advanceXuLy(s, nm.id, now) }
+    expect(s.xuLy[0].step).toBe(3)
+    expect(stepOfCase(s.cases[0]).k).toBe('dangHuy')
+    for (let i = 0; i < 3; i++) s = { ...s, ...advanceXuLy(s, ban.id, now) }
+    expect(stepOfCase(s.cases[0])).toMatchObject({ k: 'xong', t: 'Đã thay vỏ, bán lại' })
+    // lùi mục vừa xong → hồ sơ về "Đang …"
+    s = { ...s, ...backXuLy(s, ban.id, now) }
+    expect(stepOfCase(s.cases[0]).k).toBe('dangHuy')
+    // mục còn ở bước đầu trả về Chờ huỷ được; hồ sơ về Chờ huỷ
+    const c2 = loiCase()
+    let t = goTo(st({ cases: [c2] }), c2.id, 'choHuy')
+    t = { ...t, xuLy: [] }
+    t = { ...t, ...moveToXuLy(t, t.pool[0].id, t.pool[0].items.map(it => it.rowId), 'nm', now) }
+    expect(t.pool).toEqual([])
+    t = { ...t, ...undoXuLy(t, t.xuLy[0].id, now) }
+    expect(t.xuLy).toEqual([])
+    expect(t.pool).toHaveLength(1)
+    expect(stepOfCase(t.cases[0]).k).toBe('choHuy')
+    expect('xuLyRoute' in t.cases[0]).toBe(false)
   })
 })

@@ -9,6 +9,7 @@ import { NOIBO_LY_DO, THU_KHO, newManualPdf, recalcManualPdf } from './returnSli
 export const FLOWV2_CASES_KEY = 'flowv2_cases'
 export const FLOWV2_POOL_KEY = 'flowv2_pool'
 export const FLOWV2_BATCHES_KEY = 'flowv2_batches'
+export const FLOWV2_XULY_KEY = 'flowv2_xuly' // mục Chờ huỷ xử lý khác: gửi thẳng nhà máy / thay vỏ bán lại
 export const FLOWV2_EVENT = 'flowv2-changed'
 
 // col: cột trên bảng việc (1 Lập biên bản · 2 Chờ ký · 3 Nhập / đổi / chờ · 4 Hoàn thành)
@@ -62,7 +63,21 @@ const pad2 = n => String(n).padStart(2, '0')
 export const toIsoDate = (d = new Date()) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
 const rid = (p) => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`
 
-export const stepOfCase = c => CASE_FLOWS[c.kind].steps[c.step] || CASE_FLOWS[c.kind].steps[0]
+// Mục Chờ huỷ không huỷ theo đợt: gửi thẳng về nhà máy (không làm BB huỷ) hoặc hàng chỉ rách / móp vỏ thì thay vỏ, nhập lại
+// bán. Mỗi cách có các bước riêng (kho bấm chuyển bước, kể cả bước kế toán).
+export const XU_LY = {
+  nm: { label: 'Gửi thẳng nhà máy', note: 'không làm BB huỷ', steps: ['Chờ gửi', 'Đã gửi nhà máy', 'Kế toán xuất trả nhà máy', 'Xong'],
+    doing: 'Đang gửi thẳng nhà máy', done: 'Gửi nhà máy xong', ngay: 'Ngày gửi', so: 'Số phiếu xuất trả / nhà xe' },
+  ban: { label: 'Thay vỏ, nhập lại bán', note: 'hàng chỉ rách / móp vỏ', steps: ['Chờ thay vỏ', 'Đã thay vỏ', 'Kế toán chuyển về kho bán', 'Xong'],
+    doing: 'Đang thay vỏ để bán lại', done: 'Đã thay vỏ, bán lại', ngay: 'Ngày thay vỏ', so: 'Số phiếu chuyển kho' },
+}
+const rawStep = c => CASE_FLOWS[c.kind].steps[c.step] || CASE_FLOWS[c.kind].steps[0]
+// Hồ sơ hàng lỗi đi đường gửi nhà máy / thay vỏ (không vào đợt huỷ): bước "Đang huỷ" / "Huỷ xong" đổi tên theo cách xử lý.
+export const stepOfCase = c => {
+  const s = rawStep(c)
+  const x = !c.batchId && XU_LY[c.xuLyRoute]
+  return x && (s.k === 'dangHuy' || s.k === 'xong') ? { ...s, t: s.k === 'xong' ? x.done : x.doing, who: s.k === 'dangHuy' ? `Huỷ hàng › ${x.label}` : s.who } : s
+}
 export const stepIndex = (kind, k) => CASE_FLOWS[kind].steps.findIndex(s => s.k === k)
 export const daysSince = (iso, now = new Date()) => (iso ? Math.max(0, Math.floor((now - new Date(iso)) / DAY)) : 0)
 export const isCaseDone = c => stepOfCase(c).col === 4
@@ -475,3 +490,72 @@ export function parseDateText(text) {
 }
 export const fmtDateVi = iso => { const [y, m, d] = String(iso || '').slice(0, 10).split('-'); return d ? `${d}/${m}/${y}` : '' }
 export const fmtDateTimeVi = iso => { if (!iso) return ''; const d = new Date(iso); return `${pad2(d.getHours())}:${pad2(d.getMinutes())} ${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${d.getFullYear()}` }
+
+// ===== Xử lý khác cho mục Chờ huỷ (gửi thẳng nhà máy / thay vỏ bán lại) =====
+// Chuyển các dòng hàng (rowIds) của 1 mục Chờ huỷ sang cách xử lý route. Chuyển hết dòng thì mục rời Chờ huỷ và hồ sơ
+// hàng lỗi liên quan sang "Đang …"; còn dòng ở lại thì hồ sơ vẫn chờ (dòng còn lại huỷ theo đợt hoặc xử lý sau).
+export function moveToXuLy(state, entryId, rowIds, route, now = new Date()) {
+  const e = state.pool.find(x => x.id === entryId)
+  if (!e || !XU_LY[route]) return state
+  const go = e.items.filter(it => rowIds.includes(it.rowId))
+  if (!go.length) return state
+  const stay = e.items.filter(it => !rowIds.includes(it.rowId))
+  const iso = now.toISOString()
+  const rec = { id: rid('xl'), kho: e.kho, route, src: e.src, caseId: e.caseId || null, entryId: e.id, who: e.who, items: go, pxk: e.pxk || null,
+    ngay: '', so: '', step: 0, stepAt: iso, createdAt: iso }
+  const dangHuy = stepIndex('loi', 'dangHuy')
+  return {
+    pool: stay.length ? state.pool.map(x => (x.id === e.id ? { ...x, items: stay } : x)) : state.pool.filter(x => x.id !== e.id),
+    xuLy: [rec, ...(state.xuLy || [])],
+    cases: !stay.length && e.caseId ? state.cases.map(c => (c.id === e.caseId && rawStep(c).k === 'choHuy' ? { ...c, step: dangHuy, stepAt: iso, xuLyRoute: route } : c)) : state.cases,
+  }
+}
+const openXuLy = (list, caseId, exceptId) => list.some(x => x.caseId === caseId && x.id !== exceptId && x.step < XU_LY[x.route].steps.length - 1)
+// Sang bước kế. Xong bước cuối: hồ sơ hàng lỗi liên quan sang Hoàn thành khi không còn dòng ở Chờ huỷ / mục khác đang xử lý.
+export function advanceXuLy(state, id, now = new Date()) {
+  const iso = now.toISOString()
+  let doneRec = null
+  const xuLy = (state.xuLy || []).map(x => {
+    if (x.id !== id || x.step >= XU_LY[x.route].steps.length - 1) return x
+    const next = { ...x, step: x.step + 1, stepAt: iso }
+    if (next.step === XU_LY[x.route].steps.length - 1) doneRec = next
+    return next
+  })
+  const xong = stepIndex('loi', 'xong')
+  const cases = doneRec?.caseId && !state.pool.some(e => e.caseId === doneRec.caseId) && !openXuLy(xuLy, doneRec.caseId, doneRec.id)
+    ? state.cases.map(c => (c.id === doneRec.caseId && rawStep(c).k === 'dangHuy' && !c.batchId ? { ...c, step: xong, stepAt: iso, xuLyRoute: doneRec.route } : c))
+    : state.cases
+  return { xuLy, cases }
+}
+// Lùi 1 bước (sửa nhầm); lùi khỏi bước cuối thì hồ sơ hàng lỗi đã hoàn thành vì mục này trở lại "Đang …".
+export function backXuLy(state, id, now = new Date()) {
+  const iso = now.toISOString()
+  const rec = (state.xuLy || []).find(x => x.id === id)
+  if (!rec || rec.step === 0) return { xuLy: state.xuLy || [], cases: state.cases }
+  const wasDone = rec.step === XU_LY[rec.route].steps.length - 1
+  const dangHuy = stepIndex('loi', 'dangHuy')
+  return {
+    xuLy: state.xuLy.map(x => (x.id === id ? { ...x, step: x.step - 1, stepAt: iso } : x)),
+    cases: wasDone && rec.caseId ? state.cases.map(c => (c.id === rec.caseId && rawStep(c).k === 'xong' && !c.batchId ? { ...c, step: dangHuy, stepAt: iso } : c)) : state.cases,
+  }
+}
+// Chọn nhầm cách xử lý (còn ở bước đầu): trả dòng hàng về Chờ huỷ (gộp lại mục cũ nếu còn), hồ sơ hàng lỗi về "Chờ huỷ".
+export function undoXuLy(state, id, now = new Date()) {
+  const rec = (state.xuLy || []).find(x => x.id === id)
+  if (!rec || rec.step !== 0) return state
+  const old = state.pool.find(e => e.id === rec.entryId)
+  const pool = old
+    ? state.pool.map(e => (e.id === old.id ? { ...e, items: [...e.items, ...rec.items] } : e))
+    : [{ id: rec.entryId || rid('pool'), kho: rec.kho, src: rec.src, caseId: rec.caseId, who: rec.who, items: rec.items, addedAt: now.toISOString(), pxk: rec.pxk || null }, ...state.pool]
+  const choHuy = stepIndex('loi', 'choHuy')
+  return {
+    pool,
+    xuLy: state.xuLy.filter(x => x.id !== id),
+    cases: rec.caseId ? state.cases.map(c => {
+      if (c.id !== rec.caseId || c.batchId || rawStep(c).k !== 'dangHuy') return c
+      const back = { ...c, step: choHuy, stepAt: now.toISOString() }
+      delete back.xuLyRoute
+      return back
+    }) : state.cases,
+  }
+}
