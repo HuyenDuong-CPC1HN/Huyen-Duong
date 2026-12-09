@@ -82,8 +82,8 @@ const rid = (p) => `${p}_${Date.now().toString(36)}_${Math.random().toString(36)
 // Mục Chờ huỷ không huỷ theo đợt: gửi thẳng về nhà máy (không làm BB huỷ) hoặc hàng chỉ rách / móp vỏ thì thay vỏ, nhập lại
 // bán. Mỗi cách có các bước riêng (kho bấm chuyển bước, kể cả bước kế toán).
 export const XU_LY = {
-  nm: { label: 'Gửi thẳng nhà máy', btn: 'XL, gửi về NM', note: 'không làm BB huỷ', steps: ['Chờ gửi', 'Đã gửi nhà máy', 'Kế toán xuất trả nhà máy', 'Xong'],
-    doing: 'Đang gửi thẳng nhà máy', done: 'Gửi nhà máy xong', ngay: 'Ngày gửi', so: 'Số phiếu xuất trả / nhà xe' },
+  nm: { label: 'XL, gửi về NM', btn: 'XL, gửi về NM', note: 'gửi thẳng nhà máy, không làm BB huỷ', steps: ['Chờ gửi', 'Đã gửi nhà máy', 'Kế toán xuất trả nhà máy', 'Xong'],
+    doing: 'Đang XL, gửi về NM', done: 'Gửi nhà máy xong', ngay: 'Ngày gửi', so: 'Số phiếu xuất trả / nhà xe' },
   ban: { label: 'Thay vỏ, nhập lại bán', btn: 'Thay vỏ, nhập lại bán', note: 'hàng chỉ rách / móp vỏ', steps: ['Chờ thay vỏ', 'Đã thay vỏ', 'Kế toán chuyển về kho bán', 'Xong'],
     doing: 'Đang thay vỏ để bán lại', done: 'Đã thay vỏ, bán lại', ngay: 'Ngày thay vỏ', so: 'Số phiếu chuyển kho' },
 }

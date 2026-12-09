@@ -318,7 +318,7 @@ describe('addInvoiceFromParsed — tải thêm file hoá đơn', () => {
     // dòng còn lại gửi thẳng nhà máy: mục rời Chờ huỷ, hồ sơ sang "Đang gửi thẳng nhà máy"
     s = { ...s, ...moveToXuLy(s, two.id, [e.items[0].rowId], 'nm', now) }
     expect(s.pool).toEqual([])
-    expect(stepOfCase(s.cases[0])).toMatchObject({ k: 'dangHuy', t: 'Đang gửi thẳng nhà máy' })
+    expect(stepOfCase(s.cases[0])).toMatchObject({ k: 'dangHuy', t: 'Đang XL, gửi về NM' })
     const [nm, ban] = s.xuLy
     // gửi nhà máy xong nhưng mục thay vỏ còn đang làm → hồ sơ chưa xong
     for (let i = 0; i < 3; i++) s = { ...s, ...advanceXuLy(s, nm.id, now) }
