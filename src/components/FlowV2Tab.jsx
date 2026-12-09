@@ -21,10 +21,11 @@ const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').repla
 // Tìm theo từng từ, không cần đúng thứ tự ("omega zentokid" vẫn ra "Zentokid omega3")
 const words = q => norm(q).split(/\s+/).filter(Boolean)
 const hitAll = (text, ws) => { const t = norm(text); return ws.every(w => t.includes(w)) }
-function Modal({ title, onClose, children }) {
+// Bấm ra ngoài hộp thoại KHÔNG đóng (tránh mất phần đang gõ) — chỉ đóng bằng nút X / Huỷ. wide: hộp thoại rộng gần hết màn hình.
+function Modal({ title, onClose, children, wide = false }) {
   return (
-    <div className="fixed inset-0 z-30 bg-slate-900/35 flex items-center justify-center p-4" onClick={e => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="bg-white rounded-2xl p-5 w-full max-w-3xl max-h-[90vh] overflow-auto flex flex-col gap-3" role="dialog" aria-label={title}>
+    <div className="fixed inset-0 z-30 bg-slate-900/35 flex items-center justify-center p-4">
+      <div className={`bg-white rounded-2xl p-5 w-full ${wide ? 'max-w-[min(1400px,96vw)]' : 'max-w-3xl'} max-h-[92vh] overflow-auto flex flex-col gap-3`} role="dialog" aria-label={title}>
         <div className="flex items-center gap-2"><h2 className="text-base font-semibold m-0">{title}</h2>
           <button type="button" onClick={onClose} className="ml-auto p-1.5 rounded hover:bg-gray-100" aria-label="Đóng"><X size={15} /></button></div>
         {children}
@@ -115,7 +116,9 @@ function NewCaseModal({ onClose, onCreate }) {
 function PsModal({ kho, entry = null, onClose, onAdd }) {
   const isPs = !entry || entry.src !== 'loi' // mục hàng lỗi khách trả: không đổi loại (tên là khách hàng)
   const [loai, setLoai] = useState(() => (entry && PS_LOAI.includes(entry.who) ? entry.who : PS_LOAI[0]))
-  const [items, setItems] = useState(() => (entry?.items?.length ? entry.items : [newItem({ tinhTrang: PS_LOAI[0] })]))
+  // Cột Kho = mã kho xuất trên biên bản huỷ (Kho C 020102, Kho DTP 020105), điền sẵn, sửa được từng dòng
+  const khoMa = kho === 'C' ? '020102' : '020105'
+  const [items, setItems] = useState(() => (entry?.items?.length ? entry.items : [newItem({ tinhTrang: PS_LOAI[0], kho: khoMa })]).map(it => (it.kho ? it : { ...it, kho: khoMa })))
   const [pxk, setPxk] = useState(entry?.pxk || null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -127,17 +130,17 @@ function PsModal({ kho, entry = null, onClose, onAdd }) {
       const [stored] = await uploadFlowFiles([file]).catch(() => [{ name: file.name, storagePath: '', type: file.type }])
       setPxk(stored)
       const parsed = parsePhieuXuatKhoHuyPdf(await extractPdfText(await file.arrayBuffer()))
-      if (parsed.items?.length) setItems(parsed.items.map(it => newItem({ maHang: it.maHang || '', tenHang: it.tenHang || '', soLo: it.soLo || '', hanDung: it.hanDung || '', dvt: it.dvt || '', soLuong: it.soLuong ?? null, tinhTrang: loai })))
+      if (parsed.items?.length) setItems(parsed.items.map(it => newItem({ maHang: it.maHang || '', tenHang: it.tenHang || '', soLo: it.soLo || '', hanDung: it.hanDung || '', dvt: it.dvt || '', soLuong: it.soLuong ?? null, quyCach: it.quyCach || '', kho: khoMa, tinhTrang: loai })))
       else setError('Đã lưu file PXK nhưng không đọc được dòng hàng — anh gõ tay bên dưới.')
     } catch { setError('Không đọc được PDF phiếu xuất kho — anh gõ tay bên dưới.') } finally { setBusy(false) }
   }
   const ok = items.some(it => it.maHang || it.tenHang)
   return (
-    <Modal title={entry ? `Sửa mục Chờ huỷ — ${entry.who} (Kho ${kho})` : `Thêm hàng phát sinh vào Chờ huỷ — Kho ${kho}`} onClose={onClose}>
+    <Modal wide title={entry ? `Sửa mục Chờ huỷ — ${entry.who} (Kho ${kho})` : `Thêm hàng phát sinh vào Chờ huỷ — Kho ${kho}`} onClose={onClose}>
       <div className="text-xs text-gray-500">{entry ? 'Sửa lại dòng hàng của mục này trước khi đưa vào đợt huỷ.' : 'Hàng cận date / lỗi chưa ra khỏi kho. Gõ tay từng dòng; có PXK thì tải lên (không bắt buộc) — app đọc và điền sẵn.'}</div>
       {isPs && <Seg value={loai} onChange={pickLoai} label="Loại" options={PS_LOAI.map(l => [l, l])} />}
-      <ItemsEditor items={items} onChange={setItems} cols={['maHang', 'tenHang', 'soLo', 'hanDung', 'soLuong', 'dvt', 'tinhTrang']}
-        onAdd={() => setItems(l => [...l, newItem({ tinhTrang: loai })])} onRemove={i => setItems(l => (l.length > 1 ? l.filter((_, idx) => idx !== i) : [newItem({ tinhTrang: loai })]))} />
+      <ItemsEditor items={items} onChange={setItems} cols={['maHang', 'tenHang', 'soLo', 'hanDung', 'kho', 'soLuong', 'dvt', 'quyCach', 'tinhTrang']}
+        onAdd={() => setItems(l => [...l, newItem({ tinhTrang: loai, kho: khoMa })])} onRemove={i => setItems(l => (l.length > 1 ? l.filter((_, idx) => idx !== i) : [newItem({ tinhTrang: loai, kho: khoMa })]))} />
       <div className="flex flex-wrap items-center gap-2">
         <label className={`sheet-tab-action cursor-pointer ${busy ? 'opacity-60 pointer-events-none' : ''}`}>{busy ? 'Đang đọc…' : 'Tải PDF phiếu xuất kho (nếu có)'}
           <input type="file" accept=".pdf" hidden aria-label="Tải PDF phiếu xuất kho" onChange={e => { const f = e.target.files[0]; e.target.value = ''; void readPxk(f) }} /></label>

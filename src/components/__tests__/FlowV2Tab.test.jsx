@@ -96,8 +96,15 @@ describe('Hàng trả & huỷ (Demo)', () => {
     fireEvent.change(within(dlg).getByLabelText('Mã hàng dòng 1'), { target: { value: 'B01767' } })
     fireEvent.change(within(dlg).getByLabelText('Tên hàng dòng 1'), { target: { value: 'Bupi-BFS heavy' } })
     fireEvent.change(within(dlg).getByLabelText('SL dòng 1'), { target: { value: '670' } })
+    // cột Kho (mã kho xuất, điền sẵn theo kho) và Quy cách; bấm ra ngoài hộp thoại không đóng, không mất phần đang gõ
+    expect(within(dlg).getByLabelText('Kho dòng 1')).toHaveValue('020102')
+    fireEvent.change(within(dlg).getByLabelText('Quy cách dòng 1'), { target: { value: 'Hộp 10 ống' } })
+    fireEvent.click(dlg.parentElement)
+    expect(screen.getByRole('dialog')).toBe(dlg)
+    expect(within(dlg).getByLabelText('SL dòng 1')).toHaveValue(670)
     fireEvent.click(within(dlg).getByRole('button', { name: 'Thêm vào Chờ huỷ' }))
     expect(read('flowv2_pool')).toHaveLength(2)
+    expect(read('flowv2_pool').find(e => e.src === 'ps').items[0]).toMatchObject({ kho: '020102', quyCach: 'Hộp 10 ống' })
     // Sửa mục Chờ huỷ: đổi số lượng
     fireEvent.click(within(screen.getByRole('region', { name: 'Huỷ hàng Kho C' })).getByRole('button', { name: 'Sửa Hàng cận date' }))
     const edit = screen.getByRole('dialog')
