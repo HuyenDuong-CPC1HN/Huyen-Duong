@@ -625,7 +625,7 @@ export default function FlowV2Tab({ initialOpen = null } = {}) {
                         <div className="flex flex-wrap gap-1.5 mt-1.5">
                           {Object.entries(XU_LY).map(([rk, x]) => (
                             <button key={rk} type="button" onClick={ev => { ev.preventDefault(); ev.stopPropagation(); setModal({ xl: rk, entry: e }) }} aria-label={`${x.label} ${e.who}`}
-                              className="px-2 py-0.5 rounded-full border text-[11.5px] font-semibold bg-white hover:bg-gray-50" style={{ borderColor: XL_COLOR[rk], color: XL_COLOR[rk] }}>→ {x.label}</button>
+                              className="px-2 py-0.5 rounded-full border text-[11.5px] font-semibold bg-white hover:bg-gray-50" style={{ borderColor: XL_COLOR[rk], color: XL_COLOR[rk] }}>→ {x.btn}</button>
                           ))}
                         </div>
                       </div>
@@ -646,7 +646,7 @@ export default function FlowV2Tab({ initialOpen = null } = {}) {
                       <button type="button" onClick={() => { save({ pool: data.pool.filter(e => e.id !== picked[0]) }); setSel(s => ({ ...s, [kho]: [] })) }} className="sheet-tab-action">Xoá mục phát sinh đã chọn</button>
                     )}
                   </div>
-                  <div className="text-xs text-gray-400">Tick các mục muốn huỷ chung 1 bộ biên bản. Cần huỷ gấp thì tick 1 mục là đủ. Không làm BB huỷ thì bấm <b>→ Gửi thẳng nhà máy</b>; hàng chỉ rách / móp vỏ thì <b>→ Thay vỏ, nhập lại bán</b>.{drafts.length > 0 ? ' Đợt chưa in / ký (còn ở bước lập biên bản) thì thêm mục vào được.' : ''}</div>
+                  <div className="text-xs text-gray-400">Tick các mục muốn huỷ chung 1 bộ biên bản. Cần huỷ gấp thì tick 1 mục là đủ. Không làm BB huỷ, gửi thẳng nhà máy thì bấm <b>→ XL, gửi về NM</b>; hàng chỉ rách / móp vỏ thì <b>→ Thay vỏ, nhập lại bán</b>.{drafts.length > 0 ? ' Đợt chưa in / ký (còn ở bước lập biên bản) thì thêm mục vào được.' : ''}</div>
                   {Object.keys(XU_LY).map(rk => (
                     <XuLyList key={rk} route={rk} list={xuLy.filter(r => r.kho === kho && r.route === rk)}
                       onPatch={(id, p) => save({ xuLy: xuLy.map(r => (r.id === id ? { ...r, ...p } : r)) })}
