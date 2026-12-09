@@ -337,7 +337,17 @@ export default function FlowV2CaseWorkspace({ c, batch, onSave, onAdvance, onBac
           <span className="font-semibold">{c.khachHang || 'Khách hàng chưa ghi'}</span>
           {c.tenKhac && <span className="px-2 py-0.5 rounded-md bg-sky-100 text-[#1e3a5f] text-xs font-semibold">{c.tenKhac}</span>}
           {c.soDon && <span className="font-mono text-xs text-gray-500">{c.soDon}</span>}
-          {isTraLike(c.kind) && <span className="text-xs text-gray-500">{subLabel(c)}</span>}
+          {c.kind === 'tra' && c.step <= 1 ? (
+            // Chọn nhầm lúc tạo: đổi được khi còn ở bước lập / ký biên bản. Sang "từ chối nhận" thì có thêm BB trả hàng nội bộ để in.
+            <select value={c.sub} onChange={e => {
+              const sub = e.target.value
+              if (sub === 'tuChoi') set({ sub, traHang: c.traHang || newTraHang({ khachHang: c.khachHang, keToan: c.form?.keToan }) })
+              else if (!c.traHang || window.confirm('Bỏ Biên bản trả hàng nội bộ đã điền của hồ sơ này?')) { const next = { ...c, sub }; delete next.traHang; onSave(next) }
+            }} aria-label="Khách đã nhận hàng chưa" className="text-xs text-gray-600 border border-gray-200 rounded-lg px-2 py-1 bg-white">
+              <option value="tuChoi">Khách từ chối nhận — BB trả hàng nội bộ</option>
+              <option value="daNhan">Khách đã nhận rồi trả — BB trả hàng có chữ ký khách</option>
+            </select>
+          ) : isTraLike(c.kind) && <span className="text-xs text-gray-500">{subLabel(c)}</span>}
           {c.step === 0 && onDelete && <button type="button" onClick={onDelete} className="sheet-tab-action ml-auto">Xoá hồ sơ</button>}
         </header>
         {error && <p className="text-sm text-red-500">{error}</p>}
