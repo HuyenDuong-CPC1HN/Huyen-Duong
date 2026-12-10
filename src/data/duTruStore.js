@@ -82,6 +82,16 @@ export function fillMaGocNames(byCode) {
   if (n) opsStore.setItem(MA_GOC_KEY, JSON.stringify({ ...v, map, names }))
   return n
 }
+// Anh tự sửa / nhập tên hàng của 1 mã trong bảng (tên trống thì bỏ tên đã lưu). Trả về bảng tên mới.
+export function setMaGocName(code, ten) {
+  const v = readJson(MA_GOC_KEY, {})
+  const names = { ...(v.names || {}) }
+  const t = String(ten ?? '').trim()
+  if (t) names[code] = t
+  else delete names[code]
+  opsStore.setItem(MA_GOC_KEY, JSON.stringify({ ...v, map: v.map || {}, names }))
+  return names
+}
 // Thêm 1 cặp: mã gốc đang là mã phụ của mã khác thì quy tiếp về mã gốc đó; các mã đang trỏ về mã phụ này cũng trỏ theo.
 export function linkMaGoc(map, phu, goc) {
   const root = map[goc] || goc

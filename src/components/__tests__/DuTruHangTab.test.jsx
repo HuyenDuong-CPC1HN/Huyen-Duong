@@ -242,4 +242,18 @@ describe('Bảng mã quy đổi Kho C', () => {
     fireEvent.click(screen.getByRole('tab', { name: /Bảng mã quy đổi Kho C/ }))
     expect(await screen.findByText('Zinc - Hộp 10 vỉ')).toBeInTheDocument()
   })
+
+  it('mã gốc chưa có tên: tạm hiện tên mã phụ, anh nhập / sửa tên hàng được và lưu lại', async () => {
+    store.values.set('dutru_ma_goc', JSON.stringify({ map: { C02756: 'C02594', J00744: 'A01840' }, names: { C02756: 'Siro thử 100ml' } }))
+    render(<DuTruHangTab />)
+    fireEvent.click(screen.getByRole('tab', { name: /Bảng mã quy đổi Kho C/ }))
+    const table = await screen.findByRole('region', { name: 'Bảng mã quy đổi Kho C' })
+    expect(within(table).getByText('Siro thử 100ml')).toBeInTheDocument() // theo mã phụ
+    fireEvent.click(within(table).getByRole('button', { name: 'Sửa tên hàng A01840' }))
+    fireEvent.change(within(table).getByLabelText('Tên hàng A01840'), { target: { value: 'Kem thử 30g' } })
+    fireEvent.click(within(table).getByRole('button', { name: 'Lưu' }))
+    expect(JSON.parse(store.values.get('dutru_ma_goc')).names).toMatchObject({ A01840: 'Kem thử 30g', C02756: 'Siro thử 100ml' })
+    expect(JSON.parse(store.values.get('dutru_ma_goc')).map).toEqual({ C02756: 'C02594', J00744: 'A01840' }) // bảng mã giữ nguyên
+    expect(within(table).getByText('Kem thử 30g')).toBeInTheDocument()
+  })
 })

@@ -3,7 +3,7 @@ import * as XLSX from 'xlsx'
 import { Copy, Search } from 'lucide-react'
 import { fmtN, isJW, normText } from '../utils/duTru'
 import { parseMaGocRows } from '../utils/duTruDtp'
-import { linkMaGoc, readMaGoc, readMaGocNames, writeMaGoc } from '../data/duTruStore'
+import { linkMaGoc, readMaGoc, readMaGocNames, setMaGocName, writeMaGoc } from '../data/duTruStore'
 import { readQuyCach } from '../data/quyCachStore'
 
 // Bảng mã quy đổi Kho C: cùng 1 mặt hàng nhưng nhiều mã → quy mã phụ về mã gốc (mã gốc thường là mã A–Z, không
@@ -23,8 +23,12 @@ export default function DuTruMaGoc() {
   const [add, setAdd] = useState({ goc: '', phu: '' })
   const [msg, setMsg] = useState('')
   const save = next => setMap(writeMaGoc(next))
-  const [saved] = useState(() => readMaGocNames())
+  const [saved, setSaved] = useState(() => readMaGocNames())
   const ten = c => saved[c] || names[c]?.ten || ''
+  // Mã gốc chưa có tên (mã Kho SO / Web không có ở Quy cách hàng hoá): tạm lấy tên của mã phụ, anh sửa tay được.
+  const tenPhu = g => g.phus.map(ten).find(Boolean) || ''
+  const [editing, setEditing] = useState(null) // { code, ten }
+  const saveName = () => { setSaved(setMaGocName(editing.code, editing.ten)); setMsg(`Đã lưu tên hàng cho ${editing.code}.`); setEditing(null) }
 
   const groups = {}
   for (const [phu, goc] of Object.entries(map)) (groups[goc] ||= []).push(phu)
@@ -89,7 +93,19 @@ export default function DuTruMaGoc() {
           <tbody>{shown.map(g => (
             <tr key={g.goc} className="border-t border-gray-100 align-top">
               <td className="px-2 py-1.5 font-mono">{g.goc}{isJW(g.goc) && <div className="text-[11px] font-sans text-amber-700">mã gốc là J / W — kiểm tra lại</div>}</td>
-              <td className="px-2 py-1.5">{ten(g.goc) || <span className="text-gray-400">—</span>}</td>
+              <td className="px-2 py-1.5">{editing?.code === g.goc ? (
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <input autoFocus value={editing.ten} onChange={e => setEditing(x => ({ ...x, ten: e.target.value }))} onKeyDown={e => { if (e.key === 'Enter') saveName(); if (e.key === 'Escape') setEditing(null) }}
+                    aria-label={`Tên hàng ${g.goc}`} className="flex-1 min-w-56 border border-blue-300 rounded-lg px-2 py-1 text-sm" />
+                  <button type="button" className="sheet-tab-action is-primary" onClick={saveName}>Lưu</button>
+                  <button type="button" className="sheet-tab-action" onClick={() => setEditing(null)}>Huỷ</button>
+                </span>
+              ) : (
+                <span className="flex flex-wrap items-center gap-1.5">
+                  {ten(g.goc) || (tenPhu(g) ? <span className="text-gray-500">{tenPhu(g)} <span className="text-[11px] text-gray-400">(theo mã phụ)</span></span> : <span className="text-gray-400">—</span>)}
+                  <button type="button" onClick={() => setEditing({ code: g.goc, ten: ten(g.goc) || tenPhu(g) })} aria-label={`Sửa tên hàng ${g.goc}`} className="text-xs font-semibold text-[#1d6fd1] hover:underline">✎ {ten(g.goc) ? 'Sửa' : 'Nhập tên'}</button>
+                </span>
+              )}</td>
               <td className="px-2 py-1.5"><div className="flex flex-wrap gap-1.5">{g.phus.map(p => (
                 <span key={p} className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border border-gray-200 bg-white text-xs" title={ten(p)}>
                   <span className="font-mono">{p}</span>
