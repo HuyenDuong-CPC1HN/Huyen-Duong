@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   newTraHang, addInvoiceFromParsed, addToBatch, caseReturnSlips, advanceBatch, advanceCase, applyKtDone, backBatch, backCase, batchAsHuyPhieu, caseAsReturnSlip, dissolveBatch, ktLinkUrl, ktPending,
   ktQueue, makeBatch, newCase, newItem, newKtToken, newPsEntry, nextBatchNo, parseDateText, stepIndex, stepOfCase,
-  moveToXuLy, advanceXuLy, backXuLy, undoXuLy,
+  moveToXuLy, advanceXuLy, backXuLy, undoXuLy, removeBatchItem,
 } from '../flowV2'
 
 const now = new Date('2026-10-14T08:00:00')
@@ -340,5 +340,31 @@ describe('addInvoiceFromParsed — tải thêm file hoá đơn', () => {
     expect(t.pool).toHaveLength(1)
     expect(stepOfCase(t.cases[0]).k).toBe('choHuy')
     expect('xuLyRoute' in t.cases[0]).toBe(false)
+  })
+
+  it('bỏ 1 dòng khỏi đợt huỷ đang lập biên bản: dòng về Chờ huỷ; mục hết dòng thì rời đợt, hồ sơ về Chờ huỷ', () => {
+    const c = newCase({ kind: 'loi', kho: 'C', khachHang: 'PK An Bình', items: [newItem({ maHang: 'A01264', tenHang: 'Ambroxen', soLuong: 5 })] }, now)
+    let s = goTo(st({ cases: [c] }), c.id, 'choHuy')
+    const ps = newPsEntry({ kho: 'C', items: [{ maHang: 'L00837', tenHang: 'Line-BFS', soLuong: 10 }, { maHang: 'B01767', tenHang: 'Bupi', soLuong: 2 }] }, now)
+    s = { ...s, pool: [ps, ...s.pool] }
+    s = { ...s, ...makeBatch(s, 'C', s.pool.map(e => e.id), now) }
+    const b = s.batches[0]
+    const line = b.items.find(it => it.maHang === 'L00837')
+    s = { ...s, ...removeBatchItem(s, b.id, line.rowId, now) }
+    expect(s.batches[0].items.map(it => it.maHang)).toEqual(['B01767', 'A01264'])
+    expect(s.pool).toHaveLength(1)
+    expect(s.pool[0]).toMatchObject({ id: ps.id, items: [{ maHang: 'L00837' }] })
+    expect('entryId' in s.pool[0].items[0]).toBe(false)
+    expect(s.batches[0].entries.find(e => e.id === ps.id).items.map(it => it.maHang)).toEqual(['B01767'])
+    // bỏ dòng hàng lỗi khách trả (mục chỉ có 1 dòng): mục rời đợt, hồ sơ về Chờ huỷ
+    const loi = s.batches[0].items.find(it => it.maHang === 'A01264')
+    s = { ...s, ...removeBatchItem(s, b.id, loi.rowId, now) }
+    expect(s.batches[0].entries.map(e => e.id)).toEqual([ps.id])
+    expect(stepOfCase(s.cases[0]).k).toBe('choHuy')
+    expect(s.cases[0].batchId).toBeNull()
+    expect(s.pool.find(e => e.caseId === c.id).items[0].maHang).toBe('A01264')
+    // đợt đã qua bước lập biên bản thì không bỏ được
+    const locked = { ...s, batches: s.batches.map(x => ({ ...x, step: 1 })) }
+    expect(removeBatchItem(locked, b.id, s.batches[0].items[0].rowId, now)).toBe(locked)
   })
 })

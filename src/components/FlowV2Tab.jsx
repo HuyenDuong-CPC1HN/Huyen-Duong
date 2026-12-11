@@ -3,7 +3,7 @@ import { Link2, Plus, Search, X } from 'lucide-react'
 import {
   BATCH_STEPS, BOARD_COLS, CASE_FLOWS, FLOWV2_EVENT, PS_LOAI, advanceBatch, advanceCase, applyKtDone, backBatch, backCase, daysSince, setDoneDate,
   addToBatch, dissolveBatch, doneMonth, doneMonthOptions, fmtDateVi, fmtMonthVi, KIND_BORDER, ktLinkUrl, ktPending, monthKey, makeBatch, newKtToken,
-  toIsoDate, newCase, newItem, newPsEntry, stepOfCase, fmtDateTimeVi, invoicesOf, XU_LY, moveToXuLy, advanceXuLy, backXuLy, undoXuLy,
+  toIsoDate, newCase, newItem, newPsEntry, stepOfCase, fmtDateTimeVi, invoicesOf, XU_LY, moveToXuLy, advanceXuLy, backXuLy, undoXuLy, removeBatchItem,
 } from '../utils/flowV2'
 import { fetchKtDone, readFlowV2, readKtLinks, readLegacySources, removeKtDone, syncKtQueue, writeFlowV2, writeKtLinks } from '../data/flowV2Store'
 import { KE_TOAN_LIST } from '../utils/returnSlips'
@@ -455,6 +455,7 @@ export default function FlowV2Tab({ initialOpen = null } = {}) {
         onSetDoneDate={ymd => save(setDoneDate(data, 'batch', batchObj.id, ymd))}
         onBackStep={() => save(backBatch(data, batchObj.id))}
         onDissolve={() => { save(dissolveBatch(data, batchObj.id)); setOpenBatch(null); setView('huy') }}
+        onRemoveItem={rowId => { const r = removeBatchItem(data, batchObj.id, rowId); save({ pool: r.pool, batches: r.batches, cases: r.cases }) }}
         onClose={() => { setOpenBatch(null); setView('huy') }}
         onOpenCase={id => { setOpenBatch(null); setOpenCase(id) }} />
     )

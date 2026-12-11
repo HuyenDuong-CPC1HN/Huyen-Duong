@@ -329,6 +329,30 @@ export function dissolveBatch(state, batchId, now = new Date()) {
   }
 }
 
+// Bỏ 1 dòng hàng khỏi đợt huỷ còn ở bước lập biên bản: dòng trả về Chờ huỷ (gộp lại mục cũ nếu còn ở đó). Mục không
+// còn dòng nào trong đợt thì rời đợt, hồ sơ hàng lỗi của mục đó về "Chờ huỷ".
+export function removeBatchItem(state, batchId, rowId, now = new Date()) {
+  const b = state.batches.find(x => x.id === batchId)
+  const it = b?.items.find(x => x.rowId === rowId)
+  if (!b || b.step !== 0 || !it) return state
+  const items = b.items.filter(x => x.rowId !== rowId)
+  const e = b.entries.find(x => x.id === it.entryId) || null
+  const back = { ...it }
+  delete back.entryId
+  const inPool = e && state.pool.find(x => x.id === e.id)
+  const pool = inPool
+    ? state.pool.map(x => (x.id === e.id ? { ...x, items: [...x.items, back] } : x))
+    : [{ ...(e || { id: rid('pool'), kho: b.kho, src: 'ps', caseId: null, who: PS_LOAI[0], addedAt: now.toISOString(), pxk: null }), items: [back] }, ...state.pool]
+  const left = e ? items.filter(x => x.entryId === e.id) : []
+  const entries = e ? (left.length ? b.entries.map(x => (x.id === e.id ? { ...x, items: left.map(r => { const y = { ...r }; delete y.entryId; return y }) } : x)) : b.entries.filter(x => x.id !== e.id)) : b.entries
+  const choHuy = stepIndex('loi', 'choHuy')
+  return {
+    pool,
+    batches: state.batches.map(x => (x.id === batchId ? { ...x, items, entries } : x)),
+    cases: e?.caseId && !left.length ? state.cases.map(c => (c.id === e.caseId && c.batchId === batchId ? { ...c, step: choHuy, stepAt: now.toISOString(), batchId: null } : c)) : state.cases,
+  }
+}
+
 // Đối tượng "phiếu" đúng dạng HangHuyPapers / exportHangHuyPhieu cần, dựng từ 1 đợt huỷ.
 export function batchAsHuyPhieu(b) {
   return {

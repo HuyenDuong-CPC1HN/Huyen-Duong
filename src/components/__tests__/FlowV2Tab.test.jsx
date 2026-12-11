@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import FlowV2Tab from '../FlowV2Tab'
-import { newCase, newItem } from '../../utils/flowV2'
+import { makeBatch, newCase, newItem, newPsEntry } from '../../utils/flowV2'
 
 const store = vi.hoisted(() => {
   const values = new Map()
@@ -387,6 +387,19 @@ describe('Hàng trả & huỷ (Demo) — cột Chờ ký chọn hàng loạt', (
     fireEvent.change(screen.getByLabelText('Khách đã nhận hàng chưa'), { target: { value: 'daNhan' } })
     expect(read('flowv2_cases')[0].sub).toBe('daNhan')
     expect(read('flowv2_cases')[0].traHang).toBeUndefined()
+    ok.mockRestore()
+  })
+
+  it('đợt huỷ đang lập biên bản: nút xoá dòng hàng, dòng xoá trả về Chờ huỷ', () => {
+    const ps = newPsEntry({ kho: 'C', items: [{ maHang: 'L00837', tenHang: 'Line-BFS 600mg', soLuong: 10 }, { maHang: 'B01767', tenHang: 'Bupi', soLuong: 2 }] })
+    const r = makeBatch({ cases: [], pool: [ps], batches: [] }, 'C', [ps.id])
+    store.values.set('flowv2_batches', JSON.stringify(r.batches))
+    store.values.set('flowv2_pool', JSON.stringify(r.pool))
+    render(<FlowV2Tab initialOpen={{ v2: 'batch', id: r.batchId }} />)
+    const ok = vi.spyOn(window, 'confirm').mockReturnValue(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Xoá dòng 1' }))
+    expect(read('flowv2_batches')[0].items.map(it => it.maHang)).toEqual(['B01767'])
+    expect(read('flowv2_pool')[0].items.map(it => it.maHang)).toEqual(['L00837'])
     ok.mockRestore()
   })
 })

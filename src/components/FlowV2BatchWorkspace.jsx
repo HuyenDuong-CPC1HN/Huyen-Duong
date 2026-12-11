@@ -13,7 +13,7 @@ import { DoneDateInput, ItemsEditor, KeToanPick, KindTag, PhotoBox, StepList } f
 
 // Màn làm việc của 1 đợt huỷ: gồm các mục đã gom (hàng lỗi khách trả + hàng phát sinh), điền 1 lần cho cả BB xác
 // minh huỷ + BB xử lý (dùng đúng mẫu biên bản của tab Theo dõi hàng huỷ), xem trước + in, xuất file khi cần.
-export default function FlowV2BatchWorkspace({ b, onSave, onAdvance, onBackStep, onDissolve, onClose, onOpenCase, onSetDoneDate }) {
+export default function FlowV2BatchWorkspace({ b, onSave, onAdvance, onBackStep, onDissolve, onClose, onOpenCase, onSetDoneDate, onRemoveItem }) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [doneDate, setDoneDate] = useState(() => toIsoDate())
@@ -29,6 +29,13 @@ export default function FlowV2BatchWorkspace({ b, onSave, onAdvance, onBackStep,
   const upload = async (files) => {
     setError(''); setBusy('signed')
     try { set({ signedHuy: [...(b.signedHuy || []), ...await uploadFlowFiles(files)] }) } catch (err) { setError(err.message || 'Không tải được ảnh / file lên.') } finally { setBusy('') }
+  }
+  // Xoá 1 dòng hàng khỏi đợt (dòng trả về Chờ huỷ); dòng cuối cùng thì huỷ cả đợt
+  const removeRow = i => {
+    const it = b.items[i]
+    if (!it) return
+    if (b.items.length === 1) { if (window.confirm('Đây là dòng hàng cuối của đợt. Huỷ đợt và trả về Chờ huỷ?')) onDissolve(); return }
+    if (window.confirm(`Bỏ dòng ${it.maHang || ''} ${it.tenHang || ''} khỏi đợt huỷ? Dòng này trả về Chờ huỷ.`)) onRemoveItem(it.rowId)
   }
   const back = b.step > 0 && <button type="button" onClick={onBackStep} className="sheet-tab-action"><Undo2 size={13} /> Lùi 1 bước</button>
 
@@ -65,7 +72,7 @@ export default function FlowV2BatchWorkspace({ b, onSave, onAdvance, onBackStep,
             <Field label="Kho xuất (mặc định)" kind="preset"><input value={b.khoXuat} onChange={e => set({ khoXuat: e.target.value, items: b.items.map(it => (!it.kho || it.kho === b.khoXuat ? { ...it, kho: e.target.value } : it)) })} className={presetCls} aria-label="Kho xuất" /></Field>
           </div>
           {/* Cột Kho: sửa kho từng dòng (VD hàng nằm ở kho 020104), in đúng vào cột Kho của biên bản */}
-          <ItemsEditor items={b.items.map(it => (it.kho ? it : { ...it, kho: b.khoXuat }))} onChange={items => set({ items })} cols={['maHang', 'tenHang', 'soLo', 'hanDung', 'kho', 'soLuong', 'quyCach', 'tinhTrang']} readOnlyCols={['maHang', 'soLuong']} />
+          <ItemsEditor items={b.items.map(it => (it.kho ? it : { ...it, kho: b.khoXuat }))} onChange={items => set({ items })} cols={['maHang', 'tenHang', 'soLo', 'hanDung', 'kho', 'soLuong', 'quyCach', 'tinhTrang']} readOnlyCols={['maHang', 'soLuong']} onRemove={onRemoveItem ? removeRow : undefined} />
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => onAdvance()} className="sheet-tab-action is-primary">In xong → Chờ ký</button>
