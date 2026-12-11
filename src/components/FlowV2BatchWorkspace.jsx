@@ -72,7 +72,7 @@ export default function FlowV2BatchWorkspace({ b, onSave, onAdvance, onBackStep,
             <Field label="Kho xuất (mặc định)" kind="preset"><input value={b.khoXuat} onChange={e => set({ khoXuat: e.target.value, items: b.items.map(it => (!it.kho || it.kho === b.khoXuat ? { ...it, kho: e.target.value } : it)) })} className={presetCls} aria-label="Kho xuất" /></Field>
           </div>
           {/* Cột Kho: sửa kho từng dòng (VD hàng nằm ở kho 020104), in đúng vào cột Kho của biên bản */}
-          <ItemsEditor items={b.items.map(it => (it.kho ? it : { ...it, kho: b.khoXuat }))} onChange={items => set({ items })} cols={['maHang', 'tenHang', 'soLo', 'hanDung', 'kho', 'soLuong', 'quyCach', 'tinhTrang']} readOnlyCols={['maHang', 'soLuong']} onRemove={onRemoveItem ? removeRow : undefined} />
+          <ItemsEditor items={b.items.map(it => (it.kho ? it : { ...it, kho: b.khoXuat }))} onChange={items => set({ items })} cols={['maHang', 'tenHang', 'soLo', 'hanDung', 'kho', 'soLuong', 'quyCach', 'tinhTrang']} readOnlyCols={['maHang']} onRemove={onRemoveItem ? removeRow : undefined} />
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => onAdvance()} className="sheet-tab-action is-primary">In xong → Chờ ký</button>
