@@ -96,7 +96,7 @@ export function XacMinhPaper({ phieu, keToan = 'Lưu Thị Thuỳ' }) {
   const [d, m, y] = huyDmy(f.xmNgay)
   const items = phieu.items || []
   return (
-    <div className={`${paperCls} rsw-xm-doc`} style={paperStyle}>
+    <div className={`${paperCls} rsw-xm-doc${items.length > 4 ? ' rsw-xm-dense' : ''}`} style={paperStyle}>
       <div className="rsw-xm-head grid items-center gap-3" style={{ gridTemplateColumns: '1fr 1fr' }}>
         <div className="flex items-center gap-2">
           <img src={isC ? '/templates/logo_cpc1hn.png' : '/templates/logo_upharma.png'} alt={isC ? 'Logo CPC1HN' : 'Logo UPHARMA'} className="rsw-logo shrink-0" style={{ width: isC ? 50 : 54, height: 'auto' }} />
@@ -119,7 +119,9 @@ export function XacMinhPaper({ phieu, keToan = 'Lưu Thị Thuỳ' }) {
         </tbody>
       </table>
       <p>5. Xác minh tình trạng hàng hóa</p>
-      <table className="rsw-table w-full border-collapse my-1.5 text-[11.5px]">
+      {/* Độ rộng cột cố định: Quy cách / Tình trạng không xuống dòng vô cớ → dòng hàng thấp, biên bản gọn 1 trang */}
+      <table className="rsw-table rsw-xm-items w-full border-collapse my-1.5 text-[11.5px]" style={{ tableLayout: 'fixed' }}>
+        <colgroup>{[4, 7, 30, 8, 8, 6, 5, 5, 9, 18].map((w, i) => <col key={i} style={{ width: `${w}%` }} />)}</colgroup>
         <thead><tr>{['STT', 'Mã sản phẩm', 'Tên hàng hoá (dạng bào chế, nồng độ- hàm lượng)', 'Số lô', 'Hạn dùng', 'Kho', 'Đơn vị tính', 'Số lượng', 'Quy cách', 'Tình trạng'].map(h => <th key={h} className={`${td} font-bold`}>{h}</th>)}</tr></thead>
         <tbody>
           {items.map((it, i) => (

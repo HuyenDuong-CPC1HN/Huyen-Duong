@@ -1510,19 +1510,24 @@ body {
   .rsw-print-root .rsw-paper.rsw-xm-doc .rsw-xm-people td { padding: 3px 6px !important; }
   .rsw-print-root .rsw-paper.rsw-xm-doc .rsw-xm-sign td { padding: 2px 6px !important; }
   .rsw-print-root .rsw-paper.rsw-xm-doc .rsw-xm-sign .rsw-sign-gap { height: 4px; }
-  /* Khung "Xác nhận của Quản lý" tự co theo biên bản: ô trong bảng cao 70px + phần nối dài .rsw-mgr-fill tối đa 70px
+  /* Khung "Xác nhận của Quản lý" tự co theo biên bản: ô trong bảng cao 40px + phần nối dài .rsw-mgr-fill tối đa 100px
      (tổng 140px). Biên bản là cột flex cao tối đa 1 trang (100vh khi in = chiều cao vùng in của trang), chỉ phần nối
-     dài được co, nên biên bản ít dòng hàng có khung 140px, nhiều dòng thì khung thấp dần (tối thiểu 70px) để vừa 1
-     trang; dài quá cả khi khung còn 70px thì sang trang 2 như trước. */
+     dài được co, nên biên bản ít dòng hàng có khung 140px, nhiều dòng thì khung thấp dần (tối thiểu 40px) để vừa 1
+     trang; dài quá cả khi khung còn 40px thì sang trang 2 như trước. */
   .rsw-print-root .rsw-paper.rsw-xm-doc { display: flex; flex-direction: column; max-height: calc(100vh - 2px); }
   .rsw-print-root .rsw-paper.rsw-xm-doc > * { flex-shrink: 0; }
   .rsw-print-root .rsw-paper.rsw-xm-doc .rsw-xm-sign { margin-bottom: 0 !important; }
-  .rsw-print-root .rsw-paper.rsw-xm-doc .rsw-mgr-row td { height: 70px; border-bottom: 0 !important; }
+  .rsw-print-root .rsw-paper.rsw-xm-doc .rsw-mgr-row td { height: 40px; border-bottom: 0 !important; }
   .rsw-print-root .rsw-paper.rsw-xm-doc > .rsw-mgr-fill {
-    display: grid; grid-template-columns: 37% 63%; flex: 0 1 70px; min-height: 0;
+    display: grid; grid-template-columns: 37% 63%; flex: 0 1 100px; min-height: 0;
     border: 1px solid #000; border-top: 0;
   }
   .rsw-print-root .rsw-paper.rsw-xm-doc > .rsw-mgr-fill > span:first-child { border-right: 1px solid #000; }
+  /* Biên bản xác minh huỷ nhiều dòng hàng (trên 4): ô bảng sát hơn để vẫn gọn 1 trang A4 ngang, giữ cỡ chữ 10.5pt */
+  .rsw-print-root .rsw-paper.rsw-xm-doc.rsw-xm-dense p { line-height: 1.2 !important; }
+  .rsw-print-root .rsw-paper.rsw-xm-doc.rsw-xm-dense th,
+  .rsw-print-root .rsw-paper.rsw-xm-doc.rsw-xm-dense td { padding: 1px 5px !important; line-height: 1.2 !important; }
+  .rsw-print-root .rsw-paper.rsw-xm-doc.rsw-xm-dense table { margin: 2px 0 !important; }
 }
 .rsw-mgr-fill { display: none; }
 
