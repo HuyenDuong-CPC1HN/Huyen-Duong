@@ -621,7 +621,14 @@ export default function FlowV2Tab({ initialOpen = null } = {}) {
                       <input type="checkbox" checked={picked.includes(e.id)} onChange={() => toggle(e.id)} aria-label={`Chọn ${e.who}`} className="mt-1" />
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5"><KindTag kind={e.src === 'loi' ? 'loi' : 'ps'} /><b className="text-sm">{e.who}</b><span className="text-xs text-gray-400">vào {fmtDateVi(e.addedAt)}{e.pxk ? ` · PXK ${e.pxk.name}` : ''}</span>
-                          <button type="button" onClick={ev => { ev.preventDefault(); ev.stopPropagation(); setModal({ ps: kho, entry: e }) }} aria-label={`Sửa ${e.who}`} className="ml-auto text-xs font-semibold text-[#1d6fd1] hover:underline">Sửa</button></div>
+                          <button type="button" onClick={ev => { ev.preventDefault(); ev.stopPropagation(); setModal({ ps: kho, entry: e }) }} aria-label={`Sửa ${e.who}`} className="ml-auto text-xs font-semibold text-[#1d6fd1] hover:underline">Sửa</button>
+                          {/* Mục phát sinh không cần nữa thì xoá hẳn; mục hàng lỗi khách trả gắn với hồ sơ — lùi ở hồ sơ, không xoá ở đây */}
+                          {e.src !== 'loi' && <button type="button" onClick={ev => {
+                            ev.preventDefault(); ev.stopPropagation()
+                            if (!window.confirm(`Xoá mục "${e.who}" (${e.items.length} dòng hàng) khỏi Chờ huỷ? Không thể hoàn tác.`)) return
+                            save({ pool: data.pool.filter(x => x.id !== e.id) })
+                            setSel(s0 => ({ ...s0, [kho]: s0[kho].filter(x => x !== e.id) }))
+                          }} aria-label={`Xoá ${e.who}`} className="text-xs font-semibold text-red-600 hover:underline">Xoá</button>}</div>
                         <div className="text-xs text-gray-500">{e.items.map(it => itemText(it)).map((t, i) => <div key={i}>{t}</div>)}</div>
                         <div className="flex flex-wrap gap-1.5 mt-1.5">
                           {Object.entries(XU_LY).map(([rk, x]) => (
@@ -643,9 +650,6 @@ export default function FlowV2Tab({ initialOpen = null } = {}) {
                       </span>
                     )}
                     {items.length > 0 && <button type="button" onClick={() => setSel(s => ({ ...s, [kho]: picked.length === items.length ? [] : items.map(e => e.id) }))} className="sheet-tab-action">{picked.length === items.length ? 'Bỏ chọn hết' : 'Chọn hết'}</button>}
-                    {items.some(e => e.src === 'ps') && picked.length === 1 && items.find(e => e.id === picked[0])?.src === 'ps' && (
-                      <button type="button" onClick={() => { save({ pool: data.pool.filter(e => e.id !== picked[0]) }); setSel(s => ({ ...s, [kho]: [] })) }} className="sheet-tab-action">Xoá mục phát sinh đã chọn</button>
-                    )}
                   </div>
                   <div className="text-xs text-gray-400">Tick các mục muốn huỷ chung 1 bộ biên bản. Cần huỷ gấp thì tick 1 mục là đủ. Không làm BB huỷ, gửi thẳng nhà máy thì bấm <b>→ XL, gửi về NM</b>; hàng chỉ rách / móp vỏ thì <b>→ Thay vỏ, nhập lại bán</b>.{drafts.length > 0 ? ' Đợt chưa in / ký (còn ở bước lập biên bản) thì thêm mục vào được.' : ''}</div>
                   {Object.keys(XU_LY).map(rk => (

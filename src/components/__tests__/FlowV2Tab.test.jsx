@@ -402,4 +402,19 @@ describe('Hàng trả & huỷ (Demo) — cột Chờ ký chọn hàng loạt', (
     expect(read('flowv2_pool')[0].items.map(it => it.maHang)).toEqual(['L00837'])
     ok.mockRestore()
   })
+
+  it('khu Huỷ hàng: xoá hẳn mục phát sinh không cần nữa (hỏi lại trước); mục hàng lỗi khách trả không có nút xoá', () => {
+    const ps = newPsEntry({ kho: 'C', loai: 'Hàng lỗi trong kho', items: [{ maHang: 'L00837', tenHang: 'Line-BFS 600mg', soLuong: 2 }] })
+    store.values.set('flowv2_pool', JSON.stringify([ps, { id: 'p2', kho: 'C', src: 'loi', caseId: 'c1', who: 'PK An Bình', items: [{ ...newItem(), maHang: 'A01264' }], addedAt: '2026-12-01T00:00:00.000Z', pxk: null }]))
+    render(<FlowV2Tab />)
+    fireEvent.click(screen.getByRole('tab', { name: /Huỷ hàng/ }))
+    expect(screen.queryByRole('button', { name: 'Xoá PK An Bình' })).toBeNull()
+    const no = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Xoá Hàng lỗi trong kho' }))
+    expect(read('flowv2_pool')).toHaveLength(2) // bấm Huỷ ở hộp hỏi lại: giữ nguyên
+    no.mockReturnValue(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Xoá Hàng lỗi trong kho' }))
+    expect(read('flowv2_pool').map(e => e.id)).toEqual(['p2'])
+    no.mockRestore()
+  })
 })
