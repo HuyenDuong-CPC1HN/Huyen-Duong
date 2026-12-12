@@ -529,3 +529,46 @@ describe('baoCaoTuanHcm — phân tuyến theo địa chỉ nhận hàng', () =>
     expect(r.tuyen[0].khac).toEqual(['Chưa rõ quận'])
   })
 })
+
+// Đơn ở dòng "Khác" (chưa xác định được quận): anh gán tay từng kiện vào 1 tuyến giao trực tiếp hoặc Chành xe.
+describe('baoCaoTuanHcm — gán tay tuyến cho đơn ở dòng Khác', () => {
+  const H = [...DSGH_H, 'Xã/Phường', 'Địa điểm nhận hàng']
+  const rows = [
+    [...tt('U1', { 'Trạng thái': 'Hoàn thành' }), '', 'Thành phố Hồ Chí Minh'], // chưa rõ quận
+    [...tt('U2', { 'Trạng thái': 'Không gặp' }), '', '15 Nguyễn Lương Bằng'], // chưa rõ quận
+    [...tt('U3'), 'Phường Bến Thành', ''], // Quận 1 (rõ quận)
+  ]
+  const build = tuyenGan => buildBaoCaoTuanHcm({ files: { dsgh: parse([H, ...rows]) }, tuyenGan })
+  const khacOf = r => r.tuyen.find(t => t.ngoai)
+
+  it('chưa gán: 2 kiện chưa rõ quận nằm ở dòng Khác', () => {
+    const r = build({})
+    expect(khacOf(r)).toMatchObject({ tuyen: 'Khác', tong: 2 })
+    expect(khacOf(r).ds.map(x => [x.kien, x.gan])).toEqual([['U1', ''], ['U2', '']])
+  })
+
+  it('gán vào khu vực: đơn tính vào tuyến đó, rời dòng Khác nhưng vẫn trong danh sách để sửa lại', () => {
+    const r = build({ U1: 'Quận 1, 3, Phú Nhuận' })
+    expect(r.tuyen.find(t => t.tuyen === 'Tuyến khác (1 tuyến)' || t.tuyen === 'Quận 1, 3, Phú Nhuận')).toBeTruthy()
+    expect(khacOf(r).tong).toBe(1)
+    expect(khacOf(r).ds.map(x => [x.kien, x.gan])).toEqual([['U1', 'Quận 1, 3, Phú Nhuận'], ['U2', '']])
+    const g = Object.fromEntries(r.groups.map(x => [x.key, x]))
+    expect(g.oto.tong + g.xemay.tong).toBe(3) // vẫn là đơn giao trực tiếp
+  })
+
+  it('gán Chành xe: đơn rời giao trực tiếp sang Chành xe (không theo dõi trạng thái), dòng Khác còn 0 đơn nhưng giữ danh sách để sửa', () => {
+    const r = build({ U1: 'chanh', U2: 'chanh' })
+    const g = Object.fromEntries(r.groups.map(x => [x.key, x]))
+    expect(g.chanh).toMatchObject({ tong: 2, kct: 2 })
+    expect(g.oto.tong + g.xemay.tong).toBe(1)
+    expect(khacOf(r)).toMatchObject({ tong: 0 })
+    expect(khacOf(r).ds.map(x => [x.kien, x.gan, x.st])).toEqual([['U1', 'chanh', 'da'], ['U2', 'chanh', 'tb']]) // vẫn hiện trạng thái gốc
+    expect(r.notes.tinhChanh).toBe(0) // gán tay không tính vào ghi chú "tỉnh ngoài HCM"
+  })
+
+  it('giá trị gán không hợp lệ bị bỏ qua', () => {
+    const r = build({ U1: 'Tuyến không có thật' })
+    expect(khacOf(r)).toMatchObject({ tong: 2 })
+  })
+})
+

@@ -13,7 +13,7 @@ import { partnerType } from './partnerType'
 import { isTanThinhDoiTac } from './deliveryDays'
 import { TMDT_SHOPS } from './unifiedTrialSplit'
 import { ZONES, deliveryZone } from './lateDeliveryAnalysis'
-import { khuVucCuaQuan, quanCuHcm } from './hcmQuanCu'
+import { KHU_VUC_HCM, khuVucCuaQuan, quanCuHcm } from './hcmQuanCu'
 
 export const GROUPS = [
   { key: 'oto', label: 'Ô tô', kind: 'tt' },
@@ -415,7 +415,7 @@ export const cleanTinh = v => str(v).replace(/^(thành phố|tỉnh|tp\.?)\s+/i,
 // boWebSpx: bỏ đơn khách website giao qua SPX (đã tính ở luồng Đơn SO) · kenh: 'all' | 'c' | 'dtp' (Người tạo kiện adminIT = Đơn DTP, như bản cũ)
 // staff: Nhân viên giao hàng · hoTro: Nhân viên hỗ trợ kho HCM. Có ít nhất 1 danh sách thì đơn giao trực tiếp chỉ tính khi người giao
 // thuộc 1 trong 2 danh sách (hỗ trợ gộp dòng "NV hỗ trợ giao"); người ngoài cả 2 danh sách (văn phòng khác) loại hẳn.
-export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = [], hoTro = [], range = null, boWebSpx = false, kenh = 'all', manual = {} }) {
+export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = [], hoTro = [], range = null, boWebSpx = false, kenh = 'all', manual = {}, tuyenGan = {} }) {
   const ds = files.dsgh?.rows || []
   // mỗi mã kiện lấy dòng có thời gian nhận check muộn nhất (số đơn của kiện tính theo Bảng check, xem donCua)
   const byKien = new Map()
@@ -487,7 +487,12 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
     if (boWebSpx && (fold(d?.tao) === 'online' || (!d && /^ORD/i.test(r.maDon || '')))) { notes.online++; continue }
     const ng = fold(r.ng)
     if (vtpFromFiles && ng.includes('viettel')) { notes.vtpDsgh++; continue }
-    const o = { kien: r.kien, ngay: r.han, kh: r.kh, nn: r.nn, tinh: cleanTinh(r.tinh), thuHo: r.thuHo, by: '', ten: '', kho: false, quan: quanCuHcm(r), noDtt: !d, ngGoc: r.ng, maDon: r.maDon || '', px: r.px || '', dc: r.dc || '', tinhGoc: r.tinh || '' }
+    // Tuyến anh gán tay cho đơn "Khác" (theo mã kiện): tên khu vực để hàng → tính vào tuyến đó; 'chanh' → tính vào Chành xe
+    const ganRaw = tuyenGan[r.kien]
+    const gan = ganRaw === 'chanh' || KHU_VUC_HCM.some(k => k.ten === ganRaw) ? ganRaw : ''
+    const quanAuto = quanCuHcm(r)
+    const quan = gan && gan !== 'chanh' ? { tuyen: gan, loai: 'hcm' } : quanAuto
+    const o = { kien: r.kien, ngay: r.han, kh: r.kh, nn: r.nn, tinh: cleanTinh(r.tinh), thuHo: r.thuHo, by: '', ten: '', kho: false, quan, quanAuto, gan, noDtt: !d, ngGoc: r.ng, maDon: r.maDon || '', px: r.px || '', dc: r.dc || '', tinhGoc: r.tinh || '' }
     if (ng.includes('viettel')) {
       const hitC = vtpC.get(r.mvd)
       const hitD = hitC ? null : vtpD.get(r.mvd)
@@ -552,15 +557,19 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
           otoHoTro.people.add(ht.ten)
           continue
         }
-        if (o.quan.loai === 'khac') {
-          // Địa chỉ nhận hàng ngoài TP.HCM: ô tô / xe máy chỉ chở ra chành xe, không phải giao trực tiếp → tính vào Chành xe như đơn chành
+        // giữ trạng thái / người giao gốc để dòng "Khác" vẫn hiện đúng khi đơn đã được gán sang tuyến khác hoặc Chành xe
+        o.dtOrigin = true
+        o.stGoc = o.st
+        o.byGoc = `${pt === 'oto' ? 'Ô tô' : 'Xe máy'} · ${ref?.ten || r.ng}`
+        if (gan === 'chanh' || (!gan && o.quan.loai === 'khac')) {
+          // Anh gán Chành xe, hoặc địa chỉ nhận hàng ngoài TP.HCM: ô tô / xe máy chỉ chở ra chành xe, không phải giao trực tiếp → tính vào Chành xe
           o.group = 'chanh'
           o.src = 'chanh'
-          o.chanh = 'Gửi chành (tỉnh ngoài HCM)'
+          o.chanh = gan ? 'Gửi chành (anh gán)' : 'Gửi chành (tỉnh ngoài HCM)'
           o.by = o.chanh
           o.gui = o.st === 'da'
           o.st = 'kct'
-          notes.tinhChanh++
+          if (!gan) notes.tinhChanh++
         } else {
           o.group = pt
           o.ten = ref?.ten || r.ng
@@ -678,11 +687,9 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
   // Tuyến giao trực tiếp (Ô tô / Xe máy): khu vực để hàng của kho (gộp nhiều quận) hoặc quận / huyện TP.HCM cũ chưa có khu vực (TP Thủ Đức 1 tuyến, Bình Dương cũ 1 tuyến);
   // không thống kê chành, đối tác, tỉnh. Tuyến dưới MIN_TUYEN đơn gộp 1 dòng; Tỉnh khác / Chưa rõ quận gộp 1 dòng "Khác" cuối bảng, không xếp hạng.
   const qMap = new Map()
-  const dsKhac = [] // đơn ở dòng "Khác" (tỉnh khác / chưa rõ quận) — liệt kê từng kiện để anh kiểm tra địa chỉ
   for (const o of orders) {
     if (o.group !== 'oto' && o.group !== 'xemay') continue
     const q = o.quan || { tuyen: 'Chưa rõ quận', loai: 'chuaRo' }
-    if ((q.loai === 'khac' || q.loai === 'chuaRo') && !o.dup) dsKhac.push({ kien: o.kien, n: o.n || 1, ngay: o.ngay, kh: o.kh, by: o.by, st: o.st, loai: q.tuyen, tinh: o.tinhGoc, px: o.px, dc: o.dc })
     const ten = khuVucCuaQuan(q.tuyen) || q.tuyen // quận nằm trong khu vực để hàng thì gộp theo khu vực
     const t = qMap.get(ten) || { tuyen: ten, loai: q.loai, tong: 0, oto: 0, xemay: 0, da: 0, dang: 0, tb: 0 }
     t.tong++
@@ -704,9 +711,12 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
     for (const t of small) for (const f of QF) k[f] += t[f]
     tuyen.push(withRate(k))
   }
-  // Chưa rõ quận + Tỉnh khác gộp 1 dòng "Khác" (xám, cuối bảng, không xếp hạng); dòng phụ ghi nguồn gộp
+  // Đơn ô tô / xe máy chưa xác định được quận → liệt kê từng kiện để anh kiểm tra địa chỉ và gán tuyến (gán xong đơn vẫn nằm trong danh sách để sửa lại)
+  const dsKhac = orders.filter(o => o.dtOrigin && !o.dup && o.quanAuto.loai === 'chuaRo')
+    .map(o => ({ kien: o.kien, n: o.n || 1, ngay: o.ngay, kh: o.kh, by: o.byGoc, st: o.stGoc, loai: o.quanAuto.tuyen, tinh: o.tinhGoc, px: o.px, dc: o.dc, gan: o.gan || '' }))
+  // Chưa rõ quận + Tỉnh khác gộp 1 dòng "Khác" (xám, cuối bảng, không xếp hạng); dòng phụ ghi nguồn gộp. Còn dòng này (kể cả 0 đơn) khi có đơn để gán.
   const ngoaiTuyen = qAll.filter(x => x.loai === 'khac' || x.loai === 'chuaRo')
-  if (ngoaiTuyen.length) {
+  if (ngoaiTuyen.length || dsKhac.length) {
     const k = { tuyen: 'Khác', khac: ngoaiTuyen.map(t => t.tuyen), loai: 'khac', ...Object.fromEntries(QF.map(f => [f, 0])) }
     for (const t of ngoaiTuyen) for (const f of QF) k[f] += t[f]
     tuyen.push({ ...withRate(k), ngoai: true, ds: dsKhac.sort((a, b) => a.loai.localeCompare(b.loai) || (a.ngay || '').localeCompare(b.ngay || '')) })
