@@ -165,6 +165,7 @@ export default function BaoCaoTuanDemoTab() {
   const [staff, setStaff] = useState(() => readJson(STAFF_KEY, []))
   const [hoTro, setHoTro] = useState(() => readJson(HOTRO_KEY, []))
   const [showNgoai, setShowNgoai] = useState(false)
+  const [showMiss, setShowMiss] = useState(false)
   const [nvkd, setNvkd] = useState(() => readJson(NVKD_KEY, {}))
   const [edits, setEdits] = useState(() => readJson(EDIT_KEY, {}))
   const [weeks, setWeeks] = useState(() => readJson(WEEKS_KEY, []))
@@ -428,7 +429,7 @@ export default function BaoCaoTuanDemoTab() {
                 {n.other > 0 && <span className={chip}>Đã loại <b>{fmt(n.other)}</b> kiện không phải kho HCM (văn phòng) — bốc / đóng hàng không thuộc Nhân sự kho HCM</span>}
                 {n.mismatch.length > 0 && <button type="button" onClick={() => setShowMismatch(v => !v)} className={chipW}>⚠ {fmt(n.mismatch.length)} kiện bốc và đóng lệch kho — chưa tính, {showMismatch ? 'ẩn' : 'bấm xem'}</button>}
                 {flow === 'tt' && n.otoHoTro?.n > 0 && <span className={chip}>Ô tô chỉ tính NV giao ô tô chính: đã bỏ <b>{fmt(n.otoHoTro.n)}</b> đơn ô tô do NV hỗ trợ đi cùng xe quét ({n.otoHoTro.people.join(', ')}) — không tính vào tỉ lệ giao</span>}
-                {n.notInDtt > 0 && files.dtt && <span className={chip}>{fmt(n.notInDtt)} kiện không có trong Bảng check kiện hàng (thường do tạo kiện trước tuần) — tạm tính 1 đơn / kiện; xuất Bảng check từ sớm hơn 1–2 tuần để tra đủ số đơn</span>}
+                {n.notInDtt > 0 && files.dtt && <button type="button" onClick={() => setShowMiss(v => !v)} className={chip}>{fmt(n.notInDtt)} kiện không có trong Bảng check kiện hàng — tạm tính 1 đơn / kiện — {showMiss ? 'ẩn' : 'bấm xem từng kiện'}</button>}
                 {rTT?.dem && flow === 'tt' && rTT.dem.notes.ngoaiTuanTao > 0 && <span className={chip}>{fmt(rTT.dem.notes.ngoaiTuanTao)} dòng Bảng check tạo kiện ngoài tuần — chỉ dùng để tra số đơn, không cộng vào Tổng đơn</span>}
                 {(n.webSpx || 0) + (n.online || 0) > 0 && <span className={chip}>{fmt((n.webSpx || 0) + (n.online || 0))} đơn website (người tạo kiện online) — tính ở luồng Đơn SO</span>}
                 {n.khac > 0 && <span className={chip}>{fmt(n.khac)} kiện không phải Đơn TMĐT / Đơn Website — không tính</span>}
@@ -442,6 +443,19 @@ export default function BaoCaoTuanDemoTab() {
                 {n.ptGuess > 0 && <span className={chip}>{fmt(n.ptGuess)} đơn trống phương tiện, người giao chưa có trong danh sách — lấy phương tiện người đó hay dùng</span>}
                 {flow === 'tt' && n.ngoaiTuanGiao > 0 && <span className={chip}>{fmt(n.ngoaiTuanGiao)} kiện trong Danh sách giao hàng có hạn chuyển ngoài tuần {dm(rTT.from)}–{dm(rTT.to)} — không tính vào kết quả giao tuần này</span>}
                 {n.ngoaiTuan > 0 && <span className={chip}>{fmt(n.ngoaiTuan)} đơn ngoài tuần báo cáo — vẫn tính trong tổng, không vẽ trên biểu đồ</span>}
+              </div>
+            )}
+            {showMiss && n?.notInDttList?.length > 0 && (
+              <div className="flex flex-col gap-1.5 rounded-lg border border-gray-200 p-2 text-xs">
+                <div className="flex flex-wrap items-center gap-2"><span className="text-gray-500">Kiện có trong Danh sách giao hàng (giao trong tuần) nhưng không tìm thấy mã kiện trong Bảng check kiện hàng đã tải — thường do tạo kiện sớm hơn ngày đầu của Bảng check, hoặc Bảng check xuất thiếu (lọc kho / loại đơn).</span>
+                  <button type="button" className="sheet-tab-action ml-auto" onClick={() => {
+                    const ws = XLSX.utils.json_to_sheet(n.notInDttList.map(x => ({ 'Mã kiện': x.kien, 'Mã đơn hàng': x.maDon, 'Ngày giao (hạn chuyển)': x.ngay ? `${x.ngay.slice(8, 10)}/${x.ngay.slice(5, 7)}/${x.ngay.slice(0, 4)}` : '', 'Khách hàng': x.kh, 'Giao bởi': x.by, 'Tỉnh': x.tinh })))
+                    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Kien_khong_co_trong_BC'); XLSX.writeFile(wb, 'Kien_khong_co_trong_Bang_check.xlsx')
+                  }}>Tải Excel</button></div>
+                <div className="overflow-x-auto max-h-72 overflow-y-auto"><table className="w-full border-collapse">
+                  <thead className="sticky top-0 bg-white"><tr className="text-left text-gray-500">{['Mã kiện', 'Mã đơn hàng', 'Ngày giao', 'Khách hàng', 'Giao bởi', 'Tỉnh'].map(h => <th key={h} className="px-2 py-1 font-semibold">{h}</th>)}</tr></thead>
+                  <tbody>{n.notInDttList.map(x => <tr key={x.kien} className="border-t border-gray-100"><td className="px-2 py-1 font-mono">{x.kien}</td><td className="px-2 py-1 font-mono">{x.maDon}</td><td className="px-2 py-1">{dm(x.ngay)}</td><td className="px-2 py-1">{x.kh}</td><td className="px-2 py-1">{x.by}</td><td className="px-2 py-1">{x.tinh}</td></tr>)}</tbody>
+                </table></div>
               </div>
             )}
             {showNgoai && n?.ngoaiDs?.length > 0 && (

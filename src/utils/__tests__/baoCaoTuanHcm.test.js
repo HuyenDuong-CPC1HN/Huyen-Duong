@@ -356,6 +356,21 @@ describe('baoCaoTuanHcm — cảnh báo file cần xuất đúng tuần', () => 
   })
 })
 
+describe('baoCaoTuanHcm — kiện không có trong Bảng check', () => {
+  it('chỉ đếm kiện còn được tính (bỏ đơn website ORD…, người ngoài danh sách), kèm danh sách từng kiện', () => {
+    const dttM = parse([DTT_H, dt('X1', 'Giao hàng Trực Tiếp')])
+    const who = ten => ({ 'Người giao hàng': ten, 'ID giao hàng': '', 'SĐT người giao': '' })
+    const dsM = parse([[...DSGH_H, 'Mã đơn hàng Logistics'],
+      [...tt('X1', who('Lái Xe Chính')), ''], // có trong Bảng check
+      [...tt('X2', who('Lái Xe Chính')), 'DU262/000001'], // kiện tạo trước tuần: không có trong Bảng check, vẫn tính
+      [...tt('X3', who('SPX')), 'ORD20261201-000009'], // đơn website: luồng Đơn SO, không tính
+      [...tt('X4', who('Người Văn Phòng Khác')), 'DU262/000002']]) // văn phòng khác: loại
+    const r = buildBaoCaoTuanHcm({ files: { dsgh: dsM, dtt: dttM }, staff: [{ ten: 'Lái Xe Chính', sdt: '', pt: 'oto' }], boWebSpx: true })
+    expect(r.notes.notInDtt).toBe(1)
+    expect(r.notes.notInDttList).toMatchObject([{ kien: 'X2', maDon: 'DU262/000001', by: 'Ô tô · Lái Xe Chính' }])
+  })
+})
+
 describe('baoCaoTuanHcm — luồng Đơn SO', () => {
   const SO_H = ['Mã kiện hàng', 'Mã vận đơn', 'Đơn vị vận chuyển', 'Mã khách hàng', 'Tên khách hàng', 'Ngày tạo', 'Bốc hàng', 'Đóng hàng']
   const so = (kien, mvd, dv, maKh, boc = KHO, dong = KHO2) => [kien, mvd, dv, maKh, 'Khách hàng website', '01/12/2026', boc, dong]

@@ -475,20 +475,17 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
   for (const r of byKien.values()) {
     if (wk && r.han && (r.han < wk.from || r.han > wk.to)) { notes.ngoaiTuanGiao++; continue }
     const d = dtt.get(r.kien)
-    if (useRoster) {
-      if (!d) notes.notInDtt++
-      else {
-        const cls = classifyRowWarehouse({ 'Bốc hàng': d.boc, 'Đóng hàng': d.dong }, rosterSet)
-        if (cls === 'other') { notes.other++; continue }
-        if (cls === 'mismatch') { notes.mismatch.push({ kien: r.kien, kh: r.kh, boc: d.boc, dong: d.dong }); continue }
-      }
-    } else if (!d) notes.notInDtt++
+    if (useRoster && d) {
+      const cls = classifyRowWarehouse({ 'Bốc hàng': d.boc, 'Đóng hàng': d.dong }, rosterSet)
+      if (cls === 'other') { notes.other++; continue }
+      if (cls === 'mismatch') { notes.mismatch.push({ kien: r.kien, kh: r.kh, boc: d.boc, dong: d.dong }); continue }
+    }
     // Người tạo kiện "online" = đơn website (Đơn SO): luồng Đơn truyền thống không tính, chỉ còn adminIT (Đơn DTP) và 0201… (Đơn C)
     // (kiện không có trong Bảng check kiện hàng thì nhận đơn website qua mã đơn hàng "ORD…")
     if (boWebSpx && (fold(d?.tao) === 'online' || (!d && /^ORD/i.test(r.maDon || '')))) { notes.online++; continue }
     const ng = fold(r.ng)
     if (vtpFromFiles && ng.includes('viettel')) { notes.vtpDsgh++; continue }
-    const o = { kien: r.kien, ngay: r.han, kh: r.kh, nn: r.nn, tinh: cleanTinh(r.tinh), thuHo: r.thuHo, by: '', ten: '', kho: false, quan: quanCuHcm(r) }
+    const o = { kien: r.kien, ngay: r.han, kh: r.kh, nn: r.nn, tinh: cleanTinh(r.tinh), thuHo: r.thuHo, by: '', ten: '', kho: false, quan: quanCuHcm(r), noDtt: !d, ngGoc: r.ng, maDon: r.maDon || '' }
     if (ng.includes('viettel')) {
       const hitC = vtpC.get(r.mvd)
       const hitD = hitC ? null : vtpD.get(r.mvd)
@@ -573,6 +570,11 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
     if (kenh !== 'all' && o.kenh !== kenh) continue
     for (let i = 0; i < o.n; i++) orders.push(i ? { ...o, kien: `${o.kien}#${i}`, dup: true, thuHo: 0 } : o)
   }
+  // Kiện được tính mà không tra được trong Bảng check (chỉ đếm kiện còn lại sau mọi bước lọc: đơn website ORD…, văn phòng
+  // khác, NV hỗ trợ ô tô… đã bỏ thì không tính) — kèm danh sách để anh kiểm tra từng kiện.
+  const missDtt = orders.filter(o => o.noDtt && !o.dup)
+  notes.notInDtt = missDtt.length
+  notes.notInDttList = missDtt.map(o => ({ kien: o.kien, ngay: o.ngay, kh: o.kh, by: o.by || o.ngGoc || '', tinh: o.tinh, maDon: o.maDon }))
 
   // Đơn ViettelPost từ 2 file VTP (logic đếm như bản cũ): bỏ "Shop hủy lấy"; mỗi vận đơn = số kiện khớp trong Bảng check
   // kiện hàng (cột Mã vận đơn), không khớp thì đếm theo Mã đơn hàng (mỗi mã 1 đơn, mã CB = 2), mặc định 1.
