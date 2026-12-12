@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildBaoCaoSo, buildBaoCaoTuanHcm, donDat, parseBctSheet, vtpWeight, weekMismatch, parseStaffPaste, periodOf, stamp, statusDirect, statusSpx, statusVtp, vanDeNhom } from '../baoCaoTuanHcm'
+import { buildBaoCaoSo, buildBaoCaoTuanHcm, countOldStyle, donDat, parseBctSheet, vtpWeight, weekMismatch, parseStaffPaste, periodOf, stamp, statusDirect, statusSpx, statusVtp, vanDeNhom } from '../baoCaoTuanHcm'
 import { parseStaffRoster } from '../warehouseStaffFilter'
 
 // Toàn bộ số liệu dưới đây là giả lập.
@@ -569,6 +569,33 @@ describe('baoCaoTuanHcm — gán tay tuyến cho đơn ở dòng Khác', () => {
   it('giá trị gán không hợp lệ bị bỏ qua', () => {
     const r = build({ U1: 'Tuyến không có thật' })
     expect(khacOf(r)).toMatchObject({ tong: 2 })
+  })
+})
+
+// Thẻ Ô tô / Xe máy tính theo ngày GIAO (Hạn chuyển trong tuần), bảng Số đơn theo ngày TẠO KIỆN trong tuần → 2 số lệch nhau.
+// Ghi chú dưới bảng nêu số đơn lệch do mốc ngày: tạo ngoài tuần giao trong tuần (chỉ ở thẻ) / tạo trong tuần chưa có trong DSGH (chỉ ở bảng).
+describe('baoCaoTuanHcm — ghi chú lệch giữa thẻ (ngày giao) và bảng Số đơn (ngày tạo kiện)', () => {
+  const range = { from: '2026-12-01', to: '2026-12-07' }
+  const dtRow = (kien, tk) => ({ kien, boc: '', dong: '', dt: 'GIAO HÀNG TRỰC TIẾP', tao: '0201trangtt.kho', mvd: '', hd: `HD-${kien}`, maKh: '', kh: '', ngay: tk.slice(0, 10), tk, ng: '' })
+  const dsghRows = parse([DSGH_H, tt('A1'), tt('A2')]) // Hạn chuyển 01/12 → trong tuần
+  const dttRows = { slot: 'dtt', rows: [
+    dtRow('A1', '2026-11-28 08:00:00'), // tạo trước tuần, giao trong tuần → chỉ có ở thẻ
+    dtRow('A2', '2026-12-02 08:00:00'), // tạo + giao trong tuần → có ở cả hai
+    dtRow('B1', '2026-12-03 09:00:00'), // tạo trong tuần nhưng không có trong DSGH → chỉ có ở bảng
+  ] }
+  const r = buildBaoCaoTuanHcm({ files: { dsgh: dsghRows, dtt: dttRows }, range, boWebSpx: true })
+
+  it('đếm đúng 2 nhóm lệch do mốc ngày', () => {
+    expect(r.notes.taoNgoaiTuan).toBe(1)
+    expect(r.dem.notes.chuaCoDsgh).toBe(1)
+    const g = Object.fromEntries(r.groups.map(x => [x.key, x]))
+    expect(g.oto.tong + g.xemay.tong).toBe(2) // thẻ: A1 + A2
+    expect(r.dem.c.tructiep).toBe(2) // bảng: A2 + B1 (A1 tạo ngoài tuần nên không đếm)
+  })
+
+  it('không có file Danh sách giao hàng: không có số "chưa có trong DSGH"', () => {
+    const dem = countOldStyle({ files: { dtt: dttRows }, from: range.from, to: range.to })
+    expect(dem.notes.chuaCoDsgh).toBeNull()
   })
 })
 

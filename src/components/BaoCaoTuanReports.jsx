@@ -348,7 +348,7 @@ export function ReportTT({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit, onG
 
       <section className={section}>
         <SectionHead n={1} title="Đơn theo nhóm giao hàng" />
-        {r.dem && <DemTable dem={r.dem} />}
+        {r.dem && <DemTable dem={r.dem} taoNgoai={r.notes?.taoNgoaiTuan} />}
         <div className={grpLabel}>Giao hàng trực tiếp</div>
         <div className="grid gap-3 sm:grid-cols-3">{['oto', 'xemay'].map(k => <StatusCard key={k} id={`card-${k}`} label={g[k].label} sub={groupSub(g[k])} g={g[k]} />)}<ChanhCard g={g.chanh} dem={r.dem?.c || null} /></div>
         <div className={grpLabel}>Giao qua đối tác vận chuyển</div>
@@ -374,7 +374,7 @@ export function ReportTT({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit, onG
 
 // Số đơn chính thức theo cách bản cũ: đếm theo dòng Bảng check kiện hàng (tạo kiện trong tuần) + VTP; tồn chưa giao / chưa gửi chành ghi riêng. Các thẻ bên dưới (Ô tô, Xe máy,
 // đối tác…) lấy từ Danh sách giao hàng / file VTP để phân tích trạng thái, nên có thể lệch với bảng này.
-function DemTable({ dem }) {
+function DemTable({ dem, taoNgoai }) {
   // Hàng Đơn C nền đỏ, Đơn DTP nền xanh (cùng màu VTP Kho C / Kho DTP); hàng Tổng đơn cộng từng cột
   const rows = [
     { label: 'Đơn C', d: dem.c, row: 'bg-red-100', bar: 'bg-red-600', text: 'text-red-800', chanh: true, spx: false },
@@ -415,6 +415,7 @@ function DemTable({ dem }) {
         </table>
       </div>
       {dem.c.chuaGiao + dem.dtp.chuaGiao > 0 && <div className="px-1 text-[11.5px] text-slate-500" data-noexport="1">Tồn chưa giao trực tiếp cuối tuần (không cộng vào tổng): <b className="text-orange-500">{fmt(dem.c.chuaGiao + dem.dtp.chuaGiao)}</b> — {chuaGiaoText(dem)}</div>}
+      {(taoNgoai > 0 || dem.notes?.chuaCoDsgh > 0) && <div className="px-1 text-[11.5px] text-slate-500" data-noexport="1" data-testid="note-hai-moc">Thẻ Ô tô / Xe máy tính theo <b>ngày giao</b> (Hạn chuyển trong tuần), bảng Số đơn tính theo <b>ngày tạo kiện</b> trong tuần nên 2 số có thể lệch:{taoNgoai > 0 ? <> <b>{fmt(taoNgoai)}</b> đơn tạo kiện ngoài tuần nhưng giao trong tuần (chỉ có ở thẻ)</> : null}{taoNgoai > 0 && dem.notes?.chuaCoDsgh > 0 ? ';' : null}{dem.notes?.chuaCoDsgh > 0 ? <> <b>{fmt(dem.notes.chuaCoDsgh)}</b> đơn tạo kiện trong tuần nhưng chưa có trong Danh sách giao hàng của tuần (chỉ có ở bảng)</> : null}.</div>}
       {dem.c.chuaGui > 0 && <div className="px-1 text-[11.5px] text-slate-500" data-noexport="1">Tồn chưa gửi chành cuối tuần (không cộng vào tổng): <b className="text-amber-600">{fmt(dem.c.chuaGui)}</b> đơn C</div>}
     </div>
   )
