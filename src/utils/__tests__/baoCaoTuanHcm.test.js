@@ -87,6 +87,7 @@ describe('baoCaoTuanHcm — đọc file', () => {
     expect(vanDeNhom('Chuyển khoản sau')).toBe('Thanh toán')
     expect(vanDeNhom('Hàng thất lạc')).toMatch(/Thất lạc/)
     expect(vanDeNhom('')).toMatch(/Chưa rõ/)
+    expect(vanDeNhom('Lấy hàng không thành công — SPX không ghi lý do')).toBe('Lấy hàng không thành công')
   })
 
   it('dán danh sách nhân viên giao hàng', () => {
@@ -342,6 +343,13 @@ describe('baoCaoTuanHcm — luồng Đơn SO', () => {
     expect(r.vanDe).toHaveLength(1)
     expect(r.vanDe[0]).toMatchObject({ nhom: 'Thời gian nhận hàng', tong: 1 })
     expect(r.vanDe[0].web[0]).toMatchObject({ nn: 'Khách Web 1', tinh: 'Đồng Nai', src: 'spx' })
+  })
+
+  it('SPX "Lấy hàng không thành công" không ghi lý do: vào nhóm Lấy hàng không thành công, không vào Chưa rõ lý do', () => {
+    const spx2 = spx.map(r => (r[0] === 'SPXVN001' ? ['SPXVN001', '2026-12-01 09:00', 'Lấy hàng không thành công', 'Khách Web 1', 'Tỉnh Đồng Nai', 100, '-'] : r))
+    const r = buildBaoCaoSo({ files: { ...files, spx: parse(spx2) }, rosterSet: parseStaffRoster(`${KHO}\n${KHO2}`) })
+    expect(r.vanDe.map(v => v.nhom)).toEqual(['Lấy hàng không thành công'])
+    expect(r.vanDe[0].web[0]).toMatchObject({ nn: 'Khách Web 1', ttGoc: 'Lấy hàng không thành công' })
   })
 
   it('đơn website giao qua VTP lấy trạng thái file VTP; giao trực tiếp lấy Danh sách giao hàng, người ngoài danh sách bị loại', () => {

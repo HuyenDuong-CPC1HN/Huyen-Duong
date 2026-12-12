@@ -28,9 +28,12 @@ export const VAN_DE = [
   'Liên hệ KH / Định vị',
   'Thanh toán',
   'Chưa rõ lý do (đối tác để trống)',
+  'Lấy hàng không thành công', // đối tác (SPX / VTP) chưa lấy được hàng ở kho — kể cả khi đối tác không ghi lý do
 ]
 // Thứ tự hiển thị trên báo cáo (khác thứ tự dò từ khoá ở trên)
-export const VAN_DE_SHOW = [3, 2, 0, 4, 1, 5].map(i => VAN_DE[i])
+export const VAN_DE_SHOW = [3, 2, 0, 4, 1, 6, 5].map(i => VAN_DE[i])
+// Trạng thái đối tác "Lấy hàng không thành công": xếp nhóm này dù đối tác để trống lý do
+const layHangLoi = t => /lay (hang )?khong thanh cong/.test(fold(t))
 export const MIN_TUYEN = 10
 
 const str = v => String(v ?? '').replace(/\s+/g, ' ').trim()
@@ -225,6 +228,7 @@ export function statusSpx(s) {
 export function vanDeNhom(reason) {
   const t = fold(reason)
   if (!t) return VAN_DE[5]
+  if (layHangLoi(t)) return VAN_DE[6]
   if (/tu choi|khong nhan|sai thong tin|sai pxk|sai hang|sai don|huy don|khong dat/.test(t)) return VAN_DE[0]
   if (/that lac|hu hong|\bvo\b|mop|\bhoan\b|tra hang/.test(t)) return VAN_DE[1]
   if (/hen|giao lai|phat lai|giao sau|doi ngay|chieu giao|mai giao|thoi gian/.test(t)) return VAN_DE[2]
@@ -723,7 +727,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
   // Vấn đề phát sinh: mọi đơn thất bại (trực tiếp + VTP + SPX), gom nhóm theo từ khoá; khách website gộp 1 dòng / nhóm
   const vdMap = new Map()
   for (const o of orders.filter(x => x.st === 'tb' && !x.dup)) {
-    const nhom = o.lyDoTrong ? VAN_DE[5] : vanDeNhom(o.reason)
+    const nhom = layHangLoi(o.ttGoc) ? VAN_DE[6] : o.lyDoTrong ? VAN_DE[5] : vanDeNhom(o.reason)
     const g = vdMap.get(nhom) || { nhom, rows: [], web: [] }
     const by = o.src === 'vtp' ? groups[o.group].label : o.src === 'spx' ? 'SPX' : o.by
     const row = { kien: o.kien, mvd: o.mvd, ngay: o.ngay, kh: o.kh, nn: o.nn, vanDe: o.reason, src: o.src, by, tinh: o.tinh, ttGoc: o.ttGoc || '', kenh: o.kenh, n: o.n || 1 }
@@ -925,7 +929,7 @@ export function buildBaoCaoSo({ files = {}, rosterSet = new Set(), range = null,
   // Vấn đề: đơn website thất bại, gom nhóm theo lý do SPX (website gộp 1 dòng / nhóm như luồng Đơn truyền thống)
   const vdMap = new Map()
   for (const o of web.filter(x => x.st === 'tb')) {
-    const nhom = o.lyDoTrong ? VAN_DE[5] : vanDeNhom(o.reason)
+    const nhom = layHangLoi(o.ttGoc) ? VAN_DE[6] : o.lyDoTrong ? VAN_DE[5] : vanDeNhom(o.reason)
     const g = vdMap.get(nhom) || { nhom, rows: [], web: [] }
     g.web.push({ kien: o.kien, mvd: o.mvd, ngay: o.ngay, kh: o.kh, nn: o.nn, vanDe: o.reason, src: o.src, by: o.by, tinh: o.tinh, ttGoc: o.ttGoc })
     vdMap.set(nhom, g)

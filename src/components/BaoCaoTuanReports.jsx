@@ -16,6 +16,7 @@ const VD_CLS = {
   'Nhận hàng — Từ chối / Sai thông tin': 'bg-violet-100 text-violet-900',
   'Thanh toán': 'bg-pink-100 text-pink-900',
   'Hàng hoá — Thất lạc / Hoàn': 'bg-sky-100 text-sky-900',
+  'Lấy hàng không thành công': 'bg-orange-100 text-orange-900',
 }
 const SRC = { tt: ['bg-blue-100 text-blue-700', 'Trực tiếp'], chanh: ['bg-slate-200 text-slate-700', 'Chành xe'], vtp: ['bg-red-100 text-red-700', 'VTP'], spx: ['bg-orange-100 text-orange-700', 'SPX'] }
 const tinhText = list => (list.length === 1 ? list[0] : `${list.length} tỉnh`)
@@ -222,7 +223,7 @@ function VanDe({ vanDe, nvkd, onNvkd, edits = {}, onEdit }) {
               <td className={tdV}><SrcChip x={x} /></td>
               <td className={tdV}>{nvkd[x.kien] || <span className="text-slate-300">—</span>}</td>
               <td className={`${tdV} font-bold`}>{x.tinh}</td>
-              <td className={tdV}><span className="rounded-full bg-red-100 text-red-600 text-[12px] font-extrabold px-2 py-0.5 whitespace-nowrap">{x.tt}</span></td>
+              <td className={tdV}><span className="inline-block rounded-xl bg-red-100 text-red-600 text-[12px] font-extrabold px-2 py-0.5 leading-snug">{x.tt}</span></td>
               <td className={tdV} data-noexport="1">{onEdit && <div className="flex gap-1">
                 <button type="button" className={btnV} aria-label={`Sửa ${x.kh}`} onClick={() => setEditing(x.kien)}>✎ Sửa</button>
                 <button type="button" className={`${btnV} text-red-600`} aria-label={`Xoá ${x.kh}`} onClick={() => removeRow(x)}>🗑 Xoá</button>
