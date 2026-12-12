@@ -421,7 +421,8 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
   }
   const vtpC = new Map((files.vtpC?.rows || []).map(r => [r.mvd, r]))
   const vtpD = new Map((files.vtpD?.rows || []).map(r => [r.mvd, r]))
-  const spx = new Map((files.spx?.rows || []).map(r => [r.mvd, r]))
+  // SPX: file cod_SPX (đơn website) + file SPX-U của Kho DTP (tuần nào có gửi mới tải) — tra trạng thái / lý do theo mã vận đơn
+  const spx = new Map([...(files.spx?.rows || []), ...(files.spxD?.rows || [])].map(r => [r.mvd, r]))
   const useRoster = rosterSet && rosterSet.size > 0
   const roster = rosterIndex(rosterSet)
 

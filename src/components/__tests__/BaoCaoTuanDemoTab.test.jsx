@@ -37,7 +37,9 @@ const seed = () => {
 describe('BaoCaoTuanDemoTab', () => {
   it('chưa có file: mỗi luồng có khu tải file riêng, mỗi file 1 ô đánh số', () => {
     render(<BaoCaoTuanDemoTab />)
-    for (const k of ['dsgh', 'dtt', 'vtpC', 'vtpD']) expect(screen.getByTestId(`slot-${k}`)).toBeInTheDocument()
+    for (const k of ['dsgh', 'dtt', 'vtpC', 'vtpD', 'cb', 'spxD']) expect(screen.getByTestId(`slot-${k}`)).toBeInTheDocument()
+    expect(within(screen.getByTestId('slot-spxD')).getByText('SPX-U — Kho DTP')).toBeInTheDocument() // ô 6, không bắt buộc
+    expect(within(screen.getByTestId('slot-spxD')).queryByText('bắt buộc')).toBeNull()
     expect(screen.queryByTestId('slot-so')).toBeNull()
     expect(screen.getByText(/Tải file ① Danh sách giao hàng/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /^Đơn SO/ }))

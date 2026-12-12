@@ -313,6 +313,24 @@ describe('baoCaoTuanHcm — ô tô chỉ tính NV giao ô tô chính', () => {
   })
 })
 
+describe('baoCaoTuanHcm — Đơn DTP giao SPX-U', () => {
+  it('file SPX-U (ô 6) cho trạng thái / lý do đơn DTP giao SPX; không tải thì tạm tính đang giao', () => {
+    const dtt6 = parse([DTT_H, dt('U1', 'SPX', KHO, KHO2, 'adminIT')])
+    const ds6 = parse([DSGH_H, tt('U1', { 'Người giao hàng': 'SPX', 'ID giao hàng': 'SPX', 'SĐT người giao': '', 'Phương tiện': '', 'Trạng thái': 'Mới tạo', 'Mã vận đơn': 'SPXVN9001' })])
+    const spxU = parse([['Report Download Time'], ['Thời gian tải xuống'], ['Tracking No.', 'Create Time', 'Tracking Status', 'Receiver Name', 'Receiver Province', 'COD Amount', 'Delivery failed Reason'],
+      ['Mã vận đơn', 'Thời gian tạo đơn', 'Trạng thái hiện tại', 'Tên người nhận', 'Tỉnh, thành', 'Số tiền COD', 'Giao hàng không thành công Lý do'],
+      ['SPXVN9001', '2026-12-01 09:00', 'Chờ giao lại', 'Nhà thuốc U', 'Tỉnh Long An', 0, 'Người nhận hẹn lại ngày giao']])
+    expect(spxU.slot).toBe('spx')
+    const g = r => Object.fromEntries(r.groups.map(x => [x.key, x]))
+    const no = buildBaoCaoTuanHcm({ files: { dsgh: ds6, dtt: dtt6 } })
+    expect(g(no).spx).toMatchObject({ tong: 1, dang: 1, miss: 1 })
+    const yes = buildBaoCaoTuanHcm({ files: { dsgh: ds6, dtt: dtt6, spxD: spxU } })
+    expect(g(yes).spx).toMatchObject({ tong: 1, tb: 1, miss: 0 })
+    expect(yes.vanDe[0]).toMatchObject({ nhom: 'Thời gian nhận hàng' })
+    expect(yes.all.tong).toBe(1)
+  })
+})
+
 describe('baoCaoTuanHcm — luồng Đơn SO', () => {
   const SO_H = ['Mã kiện hàng', 'Mã vận đơn', 'Đơn vị vận chuyển', 'Mã khách hàng', 'Tên khách hàng', 'Ngày tạo', 'Bốc hàng', 'Đóng hàng']
   const so = (kien, mvd, dv, maKh, boc = KHO, dong = KHO2) => [kien, mvd, dv, maKh, 'Khách hàng website', '01/12/2026', boc, dong]
