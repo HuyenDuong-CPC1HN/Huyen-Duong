@@ -259,7 +259,7 @@ function TuyenTT({ r, g }) {
       {r.notes?.taiLaiDsgh && <div className="text-[11.5px] text-amber-800 bg-amber-50 rounded-md px-2 py-1" data-noexport="1">Danh sách giao hàng đang lưu chưa có cột Xã/Phường — tải lại file để chia tuyến theo quận.</div>}
       <div className="overflow-x-auto">
         <table className="w-full min-w-[640px] text-[13px] border-collapse">
-          <thead><tr>{['Tuyến', 'Số đơn', '', 'Ô tô', 'Xe máy', 'Đã giao', 'Đang', 'Thất bại', 'Tỉ lệ'].map((h, i) => <th key={i} className={`${th} ${i ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr></thead>
+          <thead><tr>{['Tuyến', 'Số đơn', '', 'Ô tô', 'Xe máy', 'Đã giao', 'Đang giao', 'Thất bại', 'Tỉ lệ'].map((h, i) => <th key={i} className={`${th} ${i ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr></thead>
           <tbody>
             {rows.map(t => {
               const best = r.best && t.tuyen === r.best.tuyen
@@ -598,7 +598,7 @@ export function ReportSO({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit }) {
         <SectionHead n={r.dat ? 3 : 2} title="Đơn theo tuyến giao" />
         <div className="min-w-0 overflow-x-auto">
           <table className="w-full text-[13px] border-collapse">
-            <thead><tr>{['Tuyến', 'Đơn', 'Tiến độ', 'Đã giao', 'Đang', 'Thất bại', 'Tỉ lệ'].map((h, i) => <th key={h} className={`${th} ${i && i !== 2 ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr></thead>
+            <thead><tr>{['Tuyến', 'Đơn', 'Tiến độ', 'Đã giao', 'Đang giao', 'Thất bại', 'Tỉ lệ'].map((h, i) => <th key={h} className={`${th} ${i && i !== 2 ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr></thead>
             <tbody>
               {r.tuyen.map(t => (
                 <tr key={t.tuyen}>
