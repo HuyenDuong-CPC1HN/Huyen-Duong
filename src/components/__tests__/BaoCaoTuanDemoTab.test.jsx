@@ -131,6 +131,25 @@ describe('BaoCaoTuanDemoTab', () => {
     expect(seg.every(x => ['rgb(5, 150, 105)', 'rgb(249, 115, 22)', 'rgb(148, 163, 184)', 'rgb(239, 68, 68)'].includes(x.style.background))).toBe(true)
   })
 
+  // Đơn ở dòng "Khác" (chưa rõ quận): cột "Tính vào tuyến" để anh gán 1 tuyến giao trực tiếp hoặc Chành xe, lưu theo mã kiện.
+  it('dòng Khác: gán tuyến cho từng đơn, lưu lại, đơn đã gán vẫn nằm trong danh sách', () => {
+    seed() // K1, K2 giao trực tiếp, không có địa chỉ → chưa rõ quận
+    render(<BaoCaoTuanDemoTab />)
+    fireEvent.click(screen.getByRole('button', { name: 'Khác' }))
+    const list = within(screen.getByTestId('ds-khac'))
+    const sel = list.getByLabelText('Tính vào tuyến — K1')
+    expect(sel.value).toBe('')
+    fireEvent.change(sel, { target: { value: 'Quận 1, 3, Phú Nhuận' } })
+    fireEvent.change(list.getByLabelText('Tính vào tuyến — K2'), { target: { value: 'chanh' } })
+    expect(JSON.parse(store.values.get('bctuan_hcm_tuyen_gan'))).toEqual({ K1: 'Quận 1, 3, Phú Nhuận', K2: 'chanh' })
+    // sau khi gán, 2 đơn rời dòng Khác nhưng vẫn còn trong danh sách với lựa chọn đã chọn
+    expect(within(screen.getByTestId('ds-khac')).getByLabelText('Tính vào tuyến — K1').value).toBe('Quận 1, 3, Phú Nhuận')
+    expect(within(screen.getByTestId('ds-khac')).getByLabelText('Tính vào tuyến — K2').value).toBe('chanh')
+    // gán lại "Chưa gán" thì xoá khỏi bản lưu
+    fireEvent.change(within(screen.getByTestId('ds-khac')).getByLabelText('Tính vào tuyến — K1'), { target: { value: '' } })
+    expect(JSON.parse(store.values.get('bctuan_hcm_tuyen_gan'))).toEqual({ K2: 'chanh' })
+  })
+
   it('luồng Đơn SO: đơn sàn theo shop, đơn website theo trạng thái SPX', () => {
     seed()
     render(<BaoCaoTuanDemoTab />)

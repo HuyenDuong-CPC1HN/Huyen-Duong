@@ -19,6 +19,7 @@ const EDIT_KEY = 'bctuan_vande_edit' // phần anh sửa ở mục Vấn đề p
 const WEEKS_KEY = 'bctuan_hcm_weeks'
 const TITLE_KEY = 'bctuan_hcm_title'
 const RANGE_KEY = 'bctuan_hcm_range'
+const GAN_KEY = 'bctuan_hcm_tuyen_gan' // tuyến anh gán tay cho đơn ở dòng "Khác" của bảng tuyến: { mã kiện: tên khu vực | 'chanh' }
 const MANUAL_KEY = 'bctuan_hcm_manual' // số nhập tay như bản cũ: chưa giao theo khách hàng (Đơn C, Đơn DTP), chưa gửi chành (Đơn C)
 
 const FLOWS = [{ key: 'tt', label: 'Đơn truyền thống' }, { key: 'so', label: 'Đơn SO' }]
@@ -172,6 +173,7 @@ export default function BaoCaoTuanDemoTab() {
   const [title, setTitle] = useState(() => opsStore.getItem(TITLE_KEY) || 'CPC1HN Logistics — Kho HCM')
   const [range, setRange] = useState(() => readJson(RANGE_KEY, { from: '', to: '' }))
   const [manual, setManual] = useState(() => readJson(MANUAL_KEY, {}))
+  const [gan, setGan] = useState(() => readJson(GAN_KEY, {}))
   const [flow, setFlow] = useState('tt')
   const [view, setView] = useState('live')
   const [ym, setYm] = useState('')
@@ -184,7 +186,7 @@ export default function BaoCaoTuanDemoTab() {
   const reportRef = useRef(null)
   const rosterSet = useMemo(() => parseStaffRoster(rosterText), [rosterText])
 
-  const rTT = useMemo(() => (files.dsgh?.rows?.length ? buildBaoCaoTuanHcm({ files, rosterSet, staff, hoTro, range, boWebSpx: true, manual }) : null), [files, rosterSet, staff, hoTro, range, manual])
+  const rTT = useMemo(() => (files.dsgh?.rows?.length ? buildBaoCaoTuanHcm({ files, rosterSet, staff, hoTro, range, boWebSpx: true, manual, tuyenGan: gan }) : null), [files, rosterSet, staff, hoTro, range, manual, gan])
   const rSO = useMemo(() => (files.so?.rows?.length ? buildBaoCaoSo({ files, rosterSet, range, staff, hoTro }) : null), [files, rosterSet, range, staff, hoTro])
   const liveFrom = rTT?.from || rSO?.from || ''
   const liveTo = rTT?.to || rSO?.to || ''
@@ -272,6 +274,8 @@ export default function BaoCaoTuanDemoTab() {
     opsStore.removeItem(RANGE_KEY)
     opsStore.removeItem(MANUAL_KEY)
     setManual({})
+    opsStore.removeItem(GAN_KEY)
+    setGan({})
     setFiles(Object.fromEntries(SLOT_KEYS.map(k => [k, null])))
     setErrs({})
     setRange({ from: '', to: '' })
@@ -311,6 +315,13 @@ export default function BaoCaoTuanDemoTab() {
     delete next[mk === 'cKh' ? 'cChuaGiao' : 'dChuaGiao']
     setManual(next)
     opsStore.setItem(MANUAL_KEY, JSON.stringify(next))
+  }
+  const saveGan = (kien, v) => {
+    const next = { ...gan }
+    if (v) next[kien] = v
+    else delete next[kien]
+    setGan(next)
+    opsStore.setItem(GAN_KEY, JSON.stringify(next))
   }
   const saveManual = (k, v) => { const next = { ...manual, [k]: v === '' ? '' : Math.max(0, Math.floor(Number(v) || 0)) }; setManual(next); opsStore.setItem(MANUAL_KEY, JSON.stringify(next)) }
   const saveImage = async () => {
@@ -442,6 +453,7 @@ export default function BaoCaoTuanDemoTab() {
                 {n.ngoaiDs?.length > 0 && <button type="button" onClick={() => setShowNgoai(v => !v)} className={chip}>Đã loại <b>{fmt(n.ngoaiDs.reduce((t, x) => t + x.n, 0))}</b> đơn giao trực tiếp của {n.ngoaiDs.length} người ngoài danh sách (văn phòng khác) — {showNgoai ? 'ẩn' : 'bấm xem'}</button>}
                 {n.ptGuess > 0 && <span className={chip}>{fmt(n.ptGuess)} đơn trống phương tiện, người giao chưa có trong danh sách — lấy phương tiện người đó hay dùng</span>}
                 {flow === 'tt' && n.ngoaiTuanGiao > 0 && <span className={chip}>{fmt(n.ngoaiTuanGiao)} kiện trong Danh sách giao hàng có hạn chuyển ngoài tuần {dm(rTT.from)}–{dm(rTT.to)} — không tính vào kết quả giao tuần này</span>}
+                {n.tinhChanh > 0 && <span className={chip}>{fmt(n.tinhChanh)} kiện giao đi tỉnh ngoài HCM (theo Địa điểm nhận hàng) — tính vào Chành xe, không vào giao trực tiếp</span>}
                 {n.ngoaiTuan > 0 && <span className={chip}>{fmt(n.ngoaiTuan)} đơn ngoài tuần báo cáo — vẫn tính trong tổng, không vẽ trên biểu đồ</span>}
               </div>
             )}
@@ -500,7 +512,7 @@ export default function BaoCaoTuanDemoTab() {
             </div>
             <div ref={reportRef}>
               {flow === 'tt'
-                ? <ReportTT r={shown} title={title} weekLabel={weekLabel} nvkd={nvkd} onNvkd={saveNvkd} edits={edits} onEdit={saveEdit} />
+                ? <ReportTT r={shown} title={title} weekLabel={weekLabel} nvkd={nvkd} onNvkd={saveNvkd} edits={edits} onEdit={saveEdit} onGan={entry ? undefined : saveGan} />
                 : <ReportSO r={shown} title={title} weekLabel={weekLabel} nvkd={nvkd} onNvkd={saveNvkd} edits={edits} onEdit={saveEdit} />}
             </div>
             {flow === 'so' && shown.dat && <DonDatTracker dat={shown.dat} fileName={`DonChuaDat_${from}_${to}`} />}

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import * as XLSX from 'xlsx'
 import { KH_CHUA_GIAO, VAN_DE_SHOW } from '../utils/baoCaoTuanHcm'
+import { KHU_VUC_HCM } from '../utils/hcmQuanCu'
 
 // Phần báo cáo (đúng mẫu giao ban mới) của tab Báo cáo tuần (Demo): luồng Đơn truyền thống và luồng Đơn SO.
 // Nhận số liệu đã tính sẵn (buildBaoCaoTuanHcm / buildBaoCaoSo hoặc bản đã lưu của tuần cũ).
@@ -245,12 +246,13 @@ const grpLabel = 'text-[11px] font-extrabold tracking-widest uppercase text-slat
 // Tuyến giao trực tiếp: quận / huyện TP.HCM trước sáp nhập (TP Thủ Đức 1 tuyến, Bình Dương cũ 1 tuyến), chỉ đơn Ô tô / Xe máy.
 // Thanh xếp chồng ô tô (xanh dương) / xe máy (xanh lá) so với tuyến nhiều đơn nhất; Tỉnh khác / Chưa rõ quận để xám cuối bảng.
 const ST_TEXT = { da: 'Đã giao', dang: 'Đang giao', chua: 'Chưa giao', tb: 'Thất bại' }
-function TuyenTT({ r, g }) {
+const ganLabel = v => (v === 'chanh' ? 'Chành xe' : v || '—')
+function TuyenTT({ r, g, onGan }) {
   const rows = r.tuyen || []
   const [openDs, setOpenDs] = useState(false)
   const khac = rows.find(t => t.ds?.length)
   const xuatDs = () => {
-    const ws = XLSX.utils.json_to_sheet(khac.ds.map(x => ({ 'Mã kiện': x.kien, 'Số đơn': x.n, 'Ngày giao': x.ngay ? x.ngay.split('-').reverse().join('/') : '', 'Khách hàng': x.kh, 'Giao bởi': x.by, 'Trạng thái': ST_TEXT[x.st] || x.st, 'Phân loại': x.loai, 'Tỉnh/Thành phố': x.tinh, 'Xã/Phường': x.px, 'Địa điểm nhận hàng': x.dc })))
+    const ws = XLSX.utils.json_to_sheet(khac.ds.map(x => ({ 'Mã kiện': x.kien, 'Số đơn': x.n, 'Ngày giao': x.ngay ? x.ngay.split('-').reverse().join('/') : '', 'Khách hàng': x.kh, 'Giao bởi': x.by, 'Trạng thái': ST_TEXT[x.st] || x.st, 'Phân loại': x.loai, 'Tỉnh/Thành phố': x.tinh, 'Xã/Phường': x.px, 'Địa điểm nhận hàng': x.dc, 'Tính vào tuyến': ganLabel(x.gan) })))
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Don_tuyen_Khac'); XLSX.writeFile(wb, 'Don_tuyen_Khac.xlsx')
   }
   const max = Math.max(1, ...rows.map(t => t.tong))
@@ -274,7 +276,7 @@ function TuyenTT({ r, g }) {
               const worst = r.worst && t.tuyen === r.worst.tuyen
               return (
                 <tr key={t.tuyen} className={t.ngoai ? 'bg-slate-50 text-slate-500' : ''}>
-                  <td className={`${td} font-bold whitespace-nowrap`} title={t.khac ? t.khac.join(', ') : undefined}>{t.ds?.length ? <button type="button" onClick={() => setOpenDs(v => !v)} aria-expanded={openDs} className="font-bold underline decoration-dotted">{t.tuyen}</button> : t.tuyen}{t.khac ? <div className="text-[11px] font-normal text-slate-400 whitespace-normal">{t.khac.join(', ')}{t.ds?.length ? <span data-noexport="1"> · bấm để xem từng đơn</span> : null}</div> : null}</td>
+                  <td className={`${td} font-bold whitespace-nowrap`} title={t.khac ? t.khac.join(', ') : undefined}>{t.ds?.length ? <button type="button" onClick={() => setOpenDs(v => !v)} aria-expanded={openDs} className="font-bold underline decoration-dotted">{t.tuyen}</button> : t.tuyen}{t.khac?.length ? <div className="text-[11px] font-normal text-slate-400 whitespace-normal">{t.khac.join(', ')}{t.ds?.length ? <span data-noexport="1"> · bấm để xem từng đơn</span> : null}</div> : null}</td>
                   <td className={`${tdN} font-extrabold`}>{fmt(t.tong)}</td>
                   <td className={`${td} w-[26%]`}><div className="flex h-2.5 rounded-full overflow-hidden bg-slate-100">
                     <i className="block h-full" style={{ width: `${(t.oto / max) * 100}%`, background: COLOR.oto, opacity: t.ngoai ? 0.45 : 1 }} />
@@ -299,11 +301,17 @@ function TuyenTT({ r, g }) {
       </div>
       {openDs && khac && (
         <div className="rounded-lg border border-slate-200 p-2 flex flex-col gap-1.5 text-xs" data-noexport="1" data-testid="ds-khac">
-          <div className="flex flex-wrap items-center gap-2"><b>Đơn ở dòng "Khác" — {fmt(khac.ds.length)} kiện</b><span className="text-slate-500">Tỉnh khác hoặc Danh sách giao hàng không ghi rõ phường / quận. Chỉ hiện trên app, không vào ảnh báo cáo.</span>
+          <div className="flex flex-wrap items-center gap-2"><b>Đơn ở dòng "Khác" — {fmt(khac.ds.length)} kiện</b><span className="text-slate-500">Danh sách giao hàng không ghi rõ phường / quận. Chọn ở cột "Tính vào tuyến" để tính đơn vào 1 tuyến giao trực tiếp hoặc Chành xe; đơn đã gán vẫn nằm trong danh sách để sửa lại. Chỉ hiện trên app, không vào ảnh báo cáo.</span>
             <button type="button" className="sheet-tab-action ml-auto" onClick={xuatDs}>Tải Excel</button></div>
           <div className="overflow-x-auto max-h-80 overflow-y-auto"><table className="w-full border-collapse">
-            <thead className="sticky top-0 bg-white"><tr className="text-left text-slate-500">{['Mã kiện', 'Ngày giao', 'Khách hàng', 'Giao bởi', 'Trạng thái', 'Phân loại', 'Tỉnh', 'Xã/Phường', 'Địa điểm nhận hàng'].map(h => <th key={h} className="px-2 py-1 font-semibold whitespace-nowrap">{h}</th>)}</tr></thead>
-            <tbody>{khac.ds.map(x => <tr key={x.kien} className="border-t border-slate-100 align-top"><td className="px-2 py-1 font-mono">{x.kien}{x.n > 1 ? ` · ${x.n} đơn` : ''}</td><td className="px-2 py-1">{x.ngay ? x.ngay.slice(8, 10) + '/' + x.ngay.slice(5, 7) : ''}</td><td className="px-2 py-1">{x.kh}</td><td className="px-2 py-1 whitespace-nowrap">{x.by}</td><td className="px-2 py-1 whitespace-nowrap">{ST_TEXT[x.st] || x.st}</td><td className="px-2 py-1 whitespace-nowrap">{x.loai}</td><td className="px-2 py-1">{x.tinh || '—'}</td><td className="px-2 py-1">{x.px || '—'}</td><td className="px-2 py-1 min-w-56">{x.dc}</td></tr>)}</tbody>
+            <thead className="sticky top-0 bg-white"><tr className="text-left text-slate-500">{['Mã kiện', 'Ngày giao', 'Khách hàng', 'Giao bởi', 'Trạng thái', 'Phân loại', 'Tỉnh', 'Xã/Phường', 'Địa điểm nhận hàng', 'Tính vào tuyến'].map(h => <th key={h} className="px-2 py-1 font-semibold whitespace-nowrap">{h}</th>)}</tr></thead>
+            <tbody>{khac.ds.map(x => <tr key={x.kien} className="border-t border-slate-100 align-top"><td className="px-2 py-1 font-mono">{x.kien}{x.n > 1 ? ` · ${x.n} đơn` : ''}</td><td className="px-2 py-1">{x.ngay ? x.ngay.slice(8, 10) + '/' + x.ngay.slice(5, 7) : ''}</td><td className="px-2 py-1">{x.kh}</td><td className="px-2 py-1 whitespace-nowrap">{x.by}</td><td className="px-2 py-1 whitespace-nowrap">{ST_TEXT[x.st] || x.st}</td><td className="px-2 py-1 whitespace-nowrap">{x.loai}</td><td className="px-2 py-1">{x.tinh || '—'}</td><td className="px-2 py-1">{x.px || '—'}</td><td className="px-2 py-1 min-w-56">{x.dc}</td><td className="px-2 py-1 whitespace-nowrap">{onGan
+              ? <select value={x.gan || ''} onChange={e => onGan(x.kien, e.target.value)} aria-label={`Tính vào tuyến — ${x.kien}`} className="border border-slate-300 rounded px-1 py-0.5 bg-white max-w-52">
+                <option value="">— Chưa gán (vẫn ở Khác) —</option>
+                {KHU_VUC_HCM.map(k => <option key={k.ten} value={k.ten}>{k.ten}</option>)}
+                <option value="chanh">Chành xe (không tính giao trực tiếp)</option>
+              </select>
+              : ganLabel(x.gan)}</td></tr>)}</tbody>
           </table></div>
         </div>
       )}
@@ -312,7 +320,7 @@ function TuyenTT({ r, g }) {
   )
 }
 
-export function ReportTT({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit }) {
+export function ReportTT({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit, onGan }) {
   const { all, groups } = r
   const g = Object.fromEntries(groups.map(x => [x.key, x]))
   const tt = ['tong', 'da', 'dang', 'chua', 'tb'].reduce((o, f) => ({ ...o, [f]: (g.oto?.[f] || 0) + (g.xemay?.[f] || 0) }), {}) // giao trực tiếp = ô tô + xe máy
@@ -350,7 +358,7 @@ export function ReportTT({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit }) {
       <section className={section}>
         <SectionHead n={2} title="Đơn theo tuyến giao — giao trực tiếp" />
         <div className="flex flex-col gap-4">
-          <TuyenTT r={r} g={g} />
+          <TuyenTT r={r} g={g} onGan={onGan} />
           <div className="w-full max-w-2xl"><DayChart byDay={r.byDay} lastDay={r.lastDay} series={[{ key: 'oto', label: 'Ô TÔ', color: COLOR.oto }, { key: 'xemay', label: 'XE MÁY', color: COLOR.xemay }, { key: 'dt', label: 'ĐỐI TÁC', color: COLOR.dt }]}  fadeKeys={['dt']} /></div>
         </div>
         {['xemay', 'oto'].map(k => <NvDetail key={k} nvG={g[k]} nvRows={r.nv[k] || []} />)}
