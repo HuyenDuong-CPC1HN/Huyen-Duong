@@ -321,7 +321,7 @@ const toDmy = iso => { const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2
 // Đơn khác ngày: Tổng đơn của tuần tính theo NGÀY TẠO KIỆN (from–to) để mỗi đơn chỉ thuộc 1 tuần; Bảng check xuất rộng hơn
 // (về trước 1–2 tuần) thì phần ngoài tuần chỉ dùng để tra (số hoá đơn của kiện / vận đơn), không cộng vào tổng.
 // Tồn chưa giao cuối tuần (nhập tay theo loại khách hàng) và tồn chưa gửi chành ghi riêng, KHÔNG cộng vào tổng để tuần sau không bị đếm trùng.
-export function countOldStyle({ files = {}, rosterSet = new Set(), manual = {}, staff = [], hoTro = [], from = '', to = '' }) {
+export function countOldStyle({ files = {}, rosterSet = new Set(), manual = {}, staff = [], hoTro = [], from = '', to = '', dsKien = null }) {
   const rows = files.dtt?.rows || []
   if (!rows.length) return null
   const useRoster = rosterSet && rosterSet.size > 0
@@ -348,16 +348,19 @@ export function countOldStyle({ files = {}, rosterSet = new Set(), manual = {}, 
   const cbByPhieu = new Map((files.cb?.rows || []).filter(c => c.phieu).map(c => [c.phieu.toUpperCase(), c.n]))
   const vtpFile = { c: files.vtpC, dtp: files.vtpD }
   const out = {}
+  const chuaCoDsAll = { c: 0, dtp: 0 }
   for (const k of ['c', 'dtp']) {
     let tructiep = 0
     let chanhRows = 0
     let vtpRows = 0
     let spxRows = 0
+    let chuaCoDs = 0 // dòng giao trực tiếp (tạo kiện trong tuần) mà kiện chưa có trong Danh sách giao hàng của tuần
     for (const r of ch[k]) {
       const t = partnerType({ 'Đối tác vận chuyển': r.dt, 'Người giao hàng': r.ng || '', 'Ngày tạo kiện': toDmy(r.tk) }, { tanThinh: k === 'c' })
       if (t === 'tructiep') {
         if (nvNames.size && r.ng && !ngParts(r.ng).some(n => nvNames.has(n)) && !isTanThinhDoiTac({ 'Đối tác vận chuyển': r.dt, 'Ngày tạo kiện': toDmy(r.tk) })) { notes.ngoaiDs++; continue }
         tructiep++
+        if (dsKien && !dsKien.has(r.kien)) chuaCoDs++
       } else if (t === 'viettel') vtpRows++
       else if (t === 'spx') spxRows++
       else chanhRows++
@@ -381,8 +384,10 @@ export function countOldStyle({ files = {}, rosterSet = new Set(), manual = {}, 
     const chuaGui = k === 'c' ? Math.max(0, Number(manual.cChuaGui) || 0) : 0
     const chanh = k === 'c' ? chanhRows : 0
     const spx = k === 'dtp' ? spxRows : 0
+    chuaCoDsAll[k] = chuaCoDs
     out[k] = { tructiep, chuaGiao, kh: khObj ? kh : null, chanh, chuaGui, viettel, spx, rows: ch[k].length, total: tructiep + chanh + viettel + spx }
   }
+  notes.chuaCoDsgh = dsKien ? chuaCoDsAll.c + chuaCoDsAll.dtp : null
   return { ...out, total: out.c.total + out.dtp.total, notes, thieuThongTin: rows.some(r => !('ng' in r)) }
 }
 export function addDays(iso, n) {
@@ -492,7 +497,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
     const gan = ganRaw === 'chanh' || KHU_VUC_HCM.some(k => k.ten === ganRaw) ? ganRaw : ''
     const quanAuto = quanCuHcm(r)
     const quan = gan && gan !== 'chanh' ? { tuyen: gan, loai: 'hcm' } : quanAuto
-    const o = { kien: r.kien, ngay: r.han, kh: r.kh, nn: r.nn, tinh: cleanTinh(r.tinh), thuHo: r.thuHo, by: '', ten: '', kho: false, quan, quanAuto, gan, noDtt: !d, ngGoc: r.ng, maDon: r.maDon || '', px: r.px || '', dc: r.dc || '', tinhGoc: r.tinh || '' }
+    const o = { kien: r.kien, ngay: r.han, kh: r.kh, nn: r.nn, tinh: cleanTinh(r.tinh), thuHo: r.thuHo, by: '', ten: '', kho: false, quan, quanAuto, gan, noDtt: !d, tkNgay: d?.tk?.slice(0, 10) || '', ngGoc: r.ng, maDon: r.maDon || '', px: r.px || '', dc: r.dc || '', tinhGoc: r.tinh || '' }
     if (ng.includes('viettel')) {
       const hitC = vtpC.get(r.mvd)
       const hitD = hitC ? null : vtpD.get(r.mvd)
@@ -734,6 +739,8 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
   const byDay = []
   for (let dd = from; dd && to && dd <= to && byDay.length < 31; dd = addDays(dd, 1)) byDay.push(dayMap.get(dd) || { ngay: dd, oto: 0, xemay: 0, dt: 0, dang: 0 })
   notes.ngoaiTuan = allDays.filter(x => x.ngay < from || x.ngay > to).reduce((n, x) => n + x.oto + x.xemay + x.dt, 0)
+  // Thẻ Ô tô / Xe máy tính theo ngày GIAO (Hạn chuyển trong tuần), bảng Số đơn theo ngày TẠO KIỆN: đơn tạo kiện ngoài tuần mà giao trong tuần chỉ có ở thẻ
+  notes.taoNgoaiTuan = from && to ? orders.filter(o => (o.group === 'oto' || o.group === 'xemay') && o.tkNgay && (o.tkNgay < from || o.tkNgay > to)).length : 0
   const days = byDay.map(d => d.ngay)
   const lastDay = days[days.length - 1] || ''
   const checks = ds.map(r => r.check).filter(Boolean).sort()
@@ -800,7 +807,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
 
   return {
     all, groups: groupList, tuyen, best, worst, byDay, days, from, to, lastDay, capNhat,
-    dem: countOldStyle({ files, rosterSet, manual, staff, hoTro, from, to }), // số đơn theo cách bản cũ (Tổng đơn, Đơn C / Đơn DTP, theo nhóm giao)
+    dem: countOldStyle({ files, rosterSet, manual, staff, hoTro, from, to, dsKien: ds.length ? new Set([...byKien.values()].filter(r => !(wk && r.han && (r.han < wk.from || r.han > wk.to))).map(r => r.kien)) : null }), // số đơn theo cách bản cũ (Tổng đơn, Đơn C / Đơn DTP, theo nhóm giao)
     dangLast: byDay.find(d => d.ngay === lastDay)?.dang || 0,
     nv, vanDe, notes: { ...notes, ngoaiDs: [...ngoaiDs.values()].sort((a, b) => b.n - a.n), otoHoTro: { n: otoHoTro.n, people: [...otoHoTro.people].sort((a, b) => a.localeCompare(b, 'vi')) } },
     // gợi ý thêm vào danh sách: có danh sách thì là người bị loại (ngoài danh sách), chưa có thì là người giao trong file

@@ -150,6 +150,19 @@ describe('BaoCaoTuanDemoTab', () => {
     expect(JSON.parse(store.values.get('bctuan_hcm_tuyen_gan'))).toEqual({ K2: 'chanh' })
   })
 
+  it('ghi chú dưới bảng Số đơn nêu số đơn lệch giữa thẻ (ngày giao) và bảng (ngày tạo kiện), chỉ trên app', () => {
+    seed()
+    const r = (kien, tao, tk) => ({ kien, boc: '', dong: '', dt: 'GIAO HÀNG TRỰC TIẾP', tao, mvd: '', hd: `HD-${kien}`, maKh: '', kh: '', ngay: tk.slice(0, 10), tk, ng: '' })
+    // K1, K2 (Danh sách giao hàng, hạn chuyển 01/12): K1 tạo trước tuần, K2 trong tuần; X9 tạo trong tuần nhưng không có trong Danh sách giao hàng
+    put('dtt', [r('K1', '0201.kho', '2026-11-20 08:00:00'), r('K2', '0201.kho', '2026-12-01 08:00:00'), r('X9', '0201.kho', '2026-12-01 10:00:00')])
+    render(<BaoCaoTuanDemoTab />)
+    const note = screen.getByTestId('note-hai-moc')
+    expect(note).toHaveTextContent('ngày giao')
+    expect(note).toHaveTextContent('1 đơn tạo kiện ngoài tuần nhưng giao trong tuần')
+    expect(note).toHaveTextContent('1 đơn tạo kiện trong tuần nhưng chưa có trong Danh sách giao hàng')
+    expect(note.dataset.noexport).toBe('1')
+  })
+
   it('luồng Đơn SO: đơn sàn theo shop, đơn website theo trạng thái SPX', () => {
     seed()
     render(<BaoCaoTuanDemoTab />)
