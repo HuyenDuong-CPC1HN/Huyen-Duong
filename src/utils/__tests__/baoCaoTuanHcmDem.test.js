@@ -171,6 +171,7 @@ describe('countOldStyle — lọc người giao theo danh sách nhân viên kho 
     expect(dem.dtp.tructiep).toBe(2)
     expect(dem.notes.ngoaiDs).toBe(0)
   })
+})
 
 describe('countOldStyle — đơn xuất kho HCM theo người đóng hàng', () => {
   it('bốc hàng người văn phòng nhưng đóng hàng người kho HCM vẫn là đơn xuất kho HCM', () => {
