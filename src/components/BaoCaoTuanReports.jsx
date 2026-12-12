@@ -301,6 +301,10 @@ export function ReportTT({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit }) {
   const tt = ['tong', 'da', 'dang', 'chua', 'tb'].reduce((o, f) => ({ ...o, [f]: (g.oto?.[f] || 0) + (g.xemay?.[f] || 0) }), {}) // giao trực tiếp = ô tô + xe máy
   const doiTac = ['vtpC', 'vtpD', ...(g.spx?.tong ? ['spx'] : [])]
   const kc = r.notes?.kenh
+  // Thất bại (giao trực tiếp) đếm theo đúng mục Các vấn đề phát sinh anh đã sửa: dòng đã Xoá không tính; mỗi dòng tính đủ số đơn
+  const tbRows = (r.vanDe || []).flatMap(v => v.rows || []).filter(x => x.src === 'tt' && !edits?.[x.kien]?.an)
+  const sumN = rows => rows.reduce((t, x) => t + (x.n || 1), 0)
+  const tb = { all: sumN(tbRows), oto: sumN(tbRows.filter(x => String(x.by || '').startsWith('Ô tô'))), xemay: sumN(tbRows.filter(x => String(x.by || '').startsWith('Xe máy'))) }
   return (
     <div className={shell} style={font}>
       <Header eyebrow={`${title} · Đơn truyền thống`} weekLabel={weekLabel} to={r.to} capNhat={r.capNhat} kpis={[
@@ -313,7 +317,7 @@ export function ReportTT({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit }) {
         ['Đã giao trực tiếp', fmt(tt.da), `tỉ lệ ${pct(tt.tong ? tt.da / tt.tong : null)} · ô tô ${fmt(g.oto.da)} · xe máy ${fmt(g.xemay.da)}`, 'text-emerald-400'],
         // Tồn chưa giao trực tiếp cuối tuần: số nhập tay theo loại khách hàng (Đơn C + Đơn DTP), không tính đơn đối tác, KHÔNG cộng vào Tổng đơn
         r.dem ? ['Tồn chưa giao trực tiếp', fmt(r.dem.c.chuaGiao + r.dem.dtp.chuaGiao), chuaGiaoText(r.dem) || 'nhập tồn chưa giao cuối tuần theo loại khách hàng', 'text-orange-400'] : ['Đang giao trực tiếp', fmt(tt.dang + tt.chua), `ô tô ${fmt(g.oto.dang + g.oto.chua)} · xe máy ${fmt(g.xemay.dang + g.xemay.chua)}`, 'text-orange-400'],
-        ['Thất bại', fmt(tt.tb), `giao trực tiếp · ô tô ${fmt(g.oto.tb)} · xe máy ${fmt(g.xemay.tb)}`, 'text-red-400'],
+        ['Thất bại', fmt(tb.all), `giao trực tiếp · ô tô ${fmt(tb.oto)} · xe máy ${fmt(tb.xemay)}`, 'text-red-400'],
         ['Thu hộ', ty(all.thuHo), 'giao trực tiếp đã thu', 'text-teal-300'],
       ]} />
 

@@ -88,8 +88,11 @@ describe('BaoCaoTuanDemoTab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Xoá Nhà thuốc Hai' }))
     expect(screen.queryByText('Nhà thuốc Hai')).toBeNull()
     expect(JSON.parse(store.values.get('bctuan_vande_edit')).K2).toEqual({ an: true })
+    // khung đen Thất bại đếm theo mục Vấn đề đã sửa: dòng đã xoá không tính
+    expect(screen.getByText('giao trực tiếp · ô tô 0 · xe máy 0')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '↺ Hiện lại' }))
     expect(screen.getByText('Nhà thuốc Hai')).toBeInTheDocument()
+    expect(screen.getByText('giao trực tiếp · ô tô 1 · xe máy 0')).toBeInTheDocument()
     expect(JSON.parse(store.values.get('bctuan_vande_edit'))).toEqual({})
     expect(screen.getByText('Thời gian nhận hàng — 1 thất bại')).toBeInTheDocument()
   })
