@@ -487,7 +487,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
     if (boWebSpx && (fold(d?.tao) === 'online' || (!d && /^ORD/i.test(r.maDon || '')))) { notes.online++; continue }
     const ng = fold(r.ng)
     if (vtpFromFiles && ng.includes('viettel')) { notes.vtpDsgh++; continue }
-    const o = { kien: r.kien, ngay: r.han, kh: r.kh, nn: r.nn, tinh: cleanTinh(r.tinh), thuHo: r.thuHo, by: '', ten: '', kho: false, quan: quanCuHcm(r), noDtt: !d, ngGoc: r.ng, maDon: r.maDon || '' }
+    const o = { kien: r.kien, ngay: r.han, kh: r.kh, nn: r.nn, tinh: cleanTinh(r.tinh), thuHo: r.thuHo, by: '', ten: '', kho: false, quan: quanCuHcm(r), noDtt: !d, ngGoc: r.ng, maDon: r.maDon || '', px: r.px || '', dc: r.dc || '', tinhGoc: r.tinh || '' }
     if (ng.includes('viettel')) {
       const hitC = vtpC.get(r.mvd)
       const hitD = hitC ? null : vtpD.get(r.mvd)
@@ -667,9 +667,11 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
   // Tuyến giao trực tiếp (Ô tô / Xe máy): khu vực để hàng của kho (gộp nhiều quận) hoặc quận / huyện TP.HCM cũ chưa có khu vực (TP Thủ Đức 1 tuyến, Bình Dương cũ 1 tuyến);
   // không thống kê chành, đối tác, tỉnh. Tuyến dưới MIN_TUYEN đơn gộp 1 dòng; Tỉnh khác / Chưa rõ quận gộp 1 dòng "Khác" cuối bảng, không xếp hạng.
   const qMap = new Map()
+  const dsKhac = [] // đơn ở dòng "Khác" (tỉnh khác / chưa rõ quận) — liệt kê từng kiện để anh kiểm tra địa chỉ
   for (const o of orders) {
     if (o.group !== 'oto' && o.group !== 'xemay') continue
     const q = o.quan || { tuyen: 'Chưa rõ quận', loai: 'chuaRo' }
+    if ((q.loai === 'khac' || q.loai === 'chuaRo') && !o.dup) dsKhac.push({ kien: o.kien, n: o.n || 1, ngay: o.ngay, kh: o.kh, by: o.by, st: o.st, loai: q.tuyen, tinh: o.tinhGoc, px: o.px, dc: o.dc })
     const ten = khuVucCuaQuan(q.tuyen) || q.tuyen // quận nằm trong khu vực để hàng thì gộp theo khu vực
     const t = qMap.get(ten) || { tuyen: ten, loai: q.loai, tong: 0, oto: 0, xemay: 0, da: 0, dang: 0, tb: 0 }
     t.tong++
@@ -696,7 +698,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
   if (ngoaiTuyen.length) {
     const k = { tuyen: 'Khác', khac: ngoaiTuyen.map(t => t.tuyen), loai: 'khac', ...Object.fromEntries(QF.map(f => [f, 0])) }
     for (const t of ngoaiTuyen) for (const f of QF) k[f] += t[f]
-    tuyen.push({ ...withRate(k), ngoai: true })
+    tuyen.push({ ...withRate(k), ngoai: true, ds: dsKhac.sort((a, b) => a.loai.localeCompare(b.loai) || (a.ngay || '').localeCompare(b.ngay || '')) })
   }
   const ranked = tuyen.filter(t => !t.khac && !t.ngoai && t.tiLe != null)
   const best = ranked.length > 1 ? ranked.reduce((a, b) => (b.tiLe > a.tiLe || (b.tiLe === a.tiLe && b.tong > a.tong) ? b : a)) : null

@@ -140,6 +140,9 @@ describe('baoCaoTuanHcm — dựng báo cáo', () => {
     // tuyến chỉ gồm đơn giao trực tiếp; file không có cột Xã/Phường, địa chỉ: chưa rõ quận; Tây Ninh: tỉnh khác
     expect(r.tuyen.map(t => [t.tuyen, t.tong])).toEqual([['Khác', 4]]) // Chưa rõ quận (3) + Tỉnh khác (1) gộp 1 dòng
     expect(r.tuyen[0]).toMatchObject({ ngoai: true, khac: ['Chưa rõ quận', 'Tỉnh khác'] })
+    // dòng Khác kèm danh sách từng kiện (để kiểm tra địa chỉ), mỗi kiện 1 dòng
+    expect(r.tuyen[0].ds).toHaveLength(4)
+    expect(r.tuyen[0].ds.find(x => x.loai === 'Tỉnh khác')).toMatchObject({ kien: 'K3', tinh: 'Tỉnh Tây Ninh' })
     expect(r.tuyen.every(t => t.ngoai)).toBe(true)
     // người trong danh sách Nhân viên hỗ trợ kho HCM (Kho Một, xe máy) gộp dòng NV hỗ trợ giao
     expect(r.nv.xemay.map(x => x.ten)).toEqual(['Shipper B', 'Shipper Nghỉ', 'NV hỗ trợ giao (1 người)'])
