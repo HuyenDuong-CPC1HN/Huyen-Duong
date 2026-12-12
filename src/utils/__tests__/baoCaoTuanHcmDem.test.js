@@ -132,7 +132,8 @@ describe('countOldStyle — số đơn Demo phải khớp đúng bản cũ (comp
 
   it('đơn website (Người tạo kiện online) và dòng ngoài kho HCM / lệch kho / không người tạo không vào tổng; chưa tải Bảng check thì trả null', () => {
     const dem = countOldStyle({ files, rosterSet })
-    expect(dem.notes).toMatchObject({ online: 1, other: 1, mismatch: 1, khongNguoiTao: 1 })
+    // lọc theo người đóng hàng: K10 (đóng văn phòng) và K11 (bốc kho HCM, đóng văn phòng) đều không phải đơn xuất kho HCM
+    expect(dem.notes).toMatchObject({ online: 1, other: 2, mismatch: 0, khongNguoiTao: 1 })
     expect(countOldStyle({ files: {}, rosterSet })).toBeNull()
   })
 
@@ -169,5 +170,13 @@ describe('countOldStyle — lọc người giao theo danh sách nhân viên kho 
     expect(dem.c.tructiep).toBe(5)
     expect(dem.dtp.tructiep).toBe(2)
     expect(dem.notes.ngoaiDs).toBe(0)
+  })
+
+describe('countOldStyle — đơn xuất kho HCM theo người đóng hàng', () => {
+  it('bốc hàng người văn phòng nhưng đóng hàng người kho HCM vẫn là đơn xuất kho HCM', () => {
+    const dtt = parseBctSheet(toAoa([row('B1', '0201.kho', 'GIAO HÀNG TRỰC TIẾP', { 'Bốc hàng': VP, 'Đóng hàng': KHO2 }), row('B2', '0201.kho', 'GIAO HÀNG TRỰC TIẾP', { 'Bốc hàng': KHO, 'Đóng hàng': VP })]))
+    const dem = countOldStyle({ files: { dtt }, rosterSet: parseStaffRoster(ROSTER) })
+    expect(dem.c.tructiep).toBe(1) // B1
+    expect(dem.notes.other).toBe(1) // B2
   })
 })

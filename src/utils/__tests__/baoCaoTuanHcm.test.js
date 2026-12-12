@@ -105,9 +105,9 @@ describe('baoCaoTuanHcm — dựng báo cáo', () => {
   const r = buildBaoCaoTuanHcm({ files, rosterSet, staff, hoTro })
   const g = Object.fromEntries(r.groups.map(x => [x.key, x]))
 
-  it('lọc kho HCM như bản cũ: loại đơn văn phòng, cảnh báo lệch kho, đơn huỷ không tính', () => {
-    expect(r.notes.other).toBe(1)
-    expect(r.notes.mismatch.map(x => x.kien)).toEqual(['K10'])
+  it('lọc đơn xuất kho HCM theo người đóng hàng (bốc không xét): loại đơn văn phòng / kho khác, đơn huỷ không tính', () => {
+    expect(r.notes.other).toBe(2) // K9 (bốc + đóng văn phòng), K10 (bốc kho HCM nhưng đóng văn phòng)
+    expect(r.notes.mismatch).toEqual([])
     expect(r.notes.huy).toBe(1) // SPXVN002 đã huỷ
     expect(r.all.tong).toBe(8) // K1–K7 + K11
   })

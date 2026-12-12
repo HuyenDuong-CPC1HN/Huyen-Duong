@@ -7,6 +7,8 @@
 // Lọc kho HCM giống bản cũ (warehouseStaffFilter): cả Bốc hàng + Đóng hàng thuộc Nhân sự kho HCM → tính;
 // cả 2 không thuộc → loại hẳn (văn phòng / kho khác); lệch 1 trong 2 → cảnh báo, không tính.
 import { classifyRowWarehouse } from './warehouseStaffFilter'
+// Đơn xuất kho từ HCM = người ĐÓNG HÀNG thuộc Nhân sự kho HCM (người bốc không xét): 'hcm' | 'other' (không còn 'lệch kho')
+const khoOf = (row, rosterSet) => classifyRowWarehouse({ 'Bốc hàng': row.dong, 'Đóng hàng': row.dong }, rosterSet)
 import { partnerType } from './partnerType'
 import { isTanThinhDoiTac } from './deliveryDays'
 import { TMDT_SHOPS } from './unifiedTrialSplit'
@@ -331,7 +333,7 @@ export function countOldStyle({ files = {}, rosterSet = new Set(), manual = {}, 
   const chAll = { c: [], dtp: [] } // kể cả ngoài tuần: chỉ để tra số đơn của vận đơn VTP
   for (const r of rows) {
     if (useRoster) {
-      const cls = classifyRowWarehouse({ 'Bốc hàng': r.boc, 'Đóng hàng': r.dong }, rosterSet)
+      const cls = khoOf(r, rosterSet)
       if (cls !== 'hcm' && r.mvd) boMvd.add(r.mvd.toUpperCase())
       if (cls === 'other') { notes.other++; continue }
       if (cls === 'mismatch') { notes.mismatch++; continue }
@@ -476,7 +478,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
     if (wk && r.han && (r.han < wk.from || r.han > wk.to)) { notes.ngoaiTuanGiao++; continue }
     const d = dtt.get(r.kien)
     if (useRoster && d) {
-      const cls = classifyRowWarehouse({ 'Bốc hàng': d.boc, 'Đóng hàng': d.dong }, rosterSet)
+      const cls = khoOf(d, rosterSet)
       if (cls === 'other') { notes.other++; continue }
       if (cls === 'mismatch') { notes.mismatch.push({ kien: r.kien, kh: r.kh, boc: d.boc, dong: d.dong }); continue }
     }
@@ -603,7 +605,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
         if (!/hcm|ho chi minh/.test(fold(v.gui))) { notes.vtpOther++; continue }
         const m = dttMvd.get(code)
         if (useRoster && m) {
-          const cls = classifyRowWarehouse({ 'Bốc hàng': m.row.boc, 'Đóng hàng': m.row.dong }, rosterSet)
+          const cls = khoOf(m.row, rosterSet)
           if (cls === 'other') { notes.other++; continue }
           if (cls === 'mismatch') { notes.mismatch.push({ kien: m.row.kien, kh: m.row.kh || v.nn, boc: m.row.boc, dong: m.row.dong }); continue }
         }
@@ -866,7 +868,7 @@ export function buildBaoCaoSo({ files = {}, rosterSet = new Set(), range = null,
   let tmdt = 0
   for (const r of byKien.values()) {
     if (useRoster) {
-      const cls = classifyRowWarehouse({ 'Bốc hàng': r.boc, 'Đóng hàng': r.dong }, rosterSet)
+      const cls = khoOf(r, rosterSet)
       if (cls === 'other') { notes.other++; continue }
       if (cls === 'mismatch') { notes.mismatch.push({ kien: r.kien, kh: r.kh, boc: r.boc, dong: r.dong }); continue }
     }
