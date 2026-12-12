@@ -331,6 +331,18 @@ describe('baoCaoTuanHcm — Đơn DTP giao SPX-U', () => {
   })
 })
 
+describe('baoCaoTuanHcm — kết quả giao theo ngày giao trong tuần', () => {
+  it('Danh sách giao hàng xuất rộng: kiện hạn chuyển ngoài tuần không tính; kiện tạo tuần trước giao trong tuần vẫn tính', () => {
+    const dttW = parse([DTT_H, dt('W1', 'Giao hàng Trực Tiếp'), dt('W2', 'Giao hàng Trực Tiếp'), dt('W3', 'Giao hàng Trực Tiếp')])
+    const dsW = parse([DSGH_H, tt('W1', { 'Hạn chuyển': '06/12/2026' }), tt('W2', { 'Hạn chuyển': '28/11/2026' }), tt('W3', { 'Hạn chuyển': '13/12/2026' }), tt('W4', { 'Hạn chuyển': '08/12/2026' })])
+    const r = buildBaoCaoTuanHcm({ files: { dsgh: dsW, dtt: dttW }, range: { from: '2026-12-05', to: '2026-12-11' } })
+    expect(r.notes.ngoaiTuanGiao).toBe(2) // W2 (28/11), W3 (13/12)
+    expect(r.all.tong).toBe(2) // W1 + W4 (W4 không có trong Bảng check: kiện tạo trước tuần, vẫn tính)
+    // chưa chọn tuần, không có file VTP: chưa lọc
+    expect(buildBaoCaoTuanHcm({ files: { dsgh: dsW, dtt: dttW } }).all.tong).toBe(4)
+  })
+})
+
 describe('baoCaoTuanHcm — luồng Đơn SO', () => {
   const SO_H = ['Mã kiện hàng', 'Mã vận đơn', 'Đơn vị vận chuyển', 'Mã khách hàng', 'Tên khách hàng', 'Ngày tạo', 'Bốc hàng', 'Đóng hàng']
   const so = (kien, mvd, dv, maKh, boc = KHO, dong = KHO2) => [kien, mvd, dv, maKh, 'Khách hàng website', '01/12/2026', boc, dong]

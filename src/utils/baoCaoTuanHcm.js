@@ -458,7 +458,12 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
   // Có file VTP: đơn VTP đếm thẳng từ 2 file (Kho C → Đơn C, Kho DTP → Đơn DTP), không đếm dòng VTP trong Danh sách giao hàng
   const vtpFromFiles = vtpC.size > 0 || vtpD.size > 0
   const orders = []
+  // Kết quả giao tính theo NGÀY GIAO trong tuần báo cáo: Danh sách giao hàng xuất rộng (vd 22/11–13/12) thì kiện có Hạn chuyển
+  // ngoài tuần (đã chọn tay, hoặc theo kỳ file VTP) không tính. Đơn tạo kiện tuần trước mà giao trong tuần này vẫn tính.
+  const wk = range?.from && range?.to ? range : periodOf(files.vtpC?.info) || periodOf(files.vtpD?.info) || null
+  notes.ngoaiTuanGiao = 0
   for (const r of byKien.values()) {
+    if (wk && r.han && (r.han < wk.from || r.han > wk.to)) { notes.ngoaiTuanGiao++; continue }
     const d = dtt.get(r.kien)
     if (useRoster) {
       if (!d) notes.notInDtt++
