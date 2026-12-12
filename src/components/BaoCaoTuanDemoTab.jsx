@@ -442,6 +442,7 @@ export default function BaoCaoTuanDemoTab() {
                 {n.ngoaiDs?.length > 0 && <button type="button" onClick={() => setShowNgoai(v => !v)} className={chip}>Đã loại <b>{fmt(n.ngoaiDs.reduce((t, x) => t + x.n, 0))}</b> đơn giao trực tiếp của {n.ngoaiDs.length} người ngoài danh sách (văn phòng khác) — {showNgoai ? 'ẩn' : 'bấm xem'}</button>}
                 {n.ptGuess > 0 && <span className={chip}>{fmt(n.ptGuess)} đơn trống phương tiện, người giao chưa có trong danh sách — lấy phương tiện người đó hay dùng</span>}
                 {flow === 'tt' && n.ngoaiTuanGiao > 0 && <span className={chip}>{fmt(n.ngoaiTuanGiao)} kiện trong Danh sách giao hàng có hạn chuyển ngoài tuần {dm(rTT.from)}–{dm(rTT.to)} — không tính vào kết quả giao tuần này</span>}
+                {n.tinhChanh > 0 && <span className={chip}>{fmt(n.tinhChanh)} kiện giao đi tỉnh ngoài HCM (theo Địa điểm nhận hàng) — tính vào Chành xe, không vào giao trực tiếp</span>}
                 {n.ngoaiTuan > 0 && <span className={chip}>{fmt(n.ngoaiTuan)} đơn ngoài tuần báo cáo — vẫn tính trong tổng, không vẽ trên biểu đồ</span>}
               </div>
             )}

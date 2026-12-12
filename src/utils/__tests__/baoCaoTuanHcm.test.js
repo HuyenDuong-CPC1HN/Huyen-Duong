@@ -20,7 +20,7 @@ const dsghAoa = [DSGH_H,
   tt('K1'),
   tt('K1', { 'Trạng thái': 'Đang thực hiện', 'Thời gian nhận check': '07:00:00 01/12/2026' }), // lần check cũ hơn → bỏ
   tt('K2', { 'Trạng thái': 'Không gặp', 'Người giao hàng': 'Shipper B', 'ID giao hàng': '0900000102', 'SĐT người giao': '0900000102', 'Phương tiện': 'Xe máy', 'Ghi chú giao hàng': 'khách hẹn giao lại' }),
-  tt('K3', { 'Trạng thái': 'Hoàn thành', 'Người giao hàng': 'Shipper B', 'ID giao hàng': '0900000102', 'SĐT người giao': '0900000102', 'Phương tiện': '', 'Hình thức thanh toán': 'Khách từ chối nhận hàng', 'Tỉnh/Thành phố': 'Tỉnh Tây Ninh' }),
+  tt('K3', { 'Trạng thái': 'Hoàn thành', 'Người giao hàng': 'Shipper B', 'ID giao hàng': '0900000102', 'SĐT người giao': '0900000102', 'Phương tiện': '', 'Hình thức thanh toán': 'Khách từ chối nhận hàng' }),
   tt('K4', { 'Trạng thái': 'Mới tạo', 'Người giao hàng': 'CHÀNH XE: Nhà Xe X', 'ID giao hàng': '', 'SĐT người giao': '', 'Phương tiện': '', 'Tỉnh/Thành phố': 'Tỉnh Cà Mau' }),
   tt('K5', { 'Trạng thái': 'Mới tạo', 'Người giao hàng': 'VIETTELPOST', 'ID giao hàng': 'VIETTELPOST', 'Phương tiện': '', 'Mã vận đơn': '111' }),
   tt('K6', { 'Trạng thái': 'Mới tạo', 'Người giao hàng': 'VIETTELPOST', 'ID giao hàng': 'VIETTELPOST', 'Phương tiện': '', 'Mã vận đơn': '222', 'Tỉnh/Thành phố': 'Tỉnh An Giang' }),
@@ -137,12 +137,12 @@ describe('baoCaoTuanHcm — dựng báo cáo', () => {
     expect(r.to).toBe('2026-12-04')
     expect(r.byDay).toHaveLength(7)
     expect(r.byDay.find(d => d.ngay === '2026-12-01')).toMatchObject({ oto: 2, xemay: 2, dt: 4 })
-    // tuyến chỉ gồm đơn giao trực tiếp; file không có cột Xã/Phường, địa chỉ: chưa rõ quận; Tây Ninh: tỉnh khác
-    expect(r.tuyen.map(t => [t.tuyen, t.tong])).toEqual([['Khác', 4]]) // Chưa rõ quận (3) + Tỉnh khác (1) gộp 1 dòng
-    expect(r.tuyen[0]).toMatchObject({ ngoai: true, khac: ['Chưa rõ quận', 'Tỉnh khác'] })
+    // tuyến chỉ gồm đơn giao trực tiếp; file không có cột Xã/Phường, địa chỉ: chưa rõ quận
+    expect(r.tuyen.map(t => [t.tuyen, t.tong])).toEqual([['Khác', 4]])
+    expect(r.tuyen[0]).toMatchObject({ ngoai: true, khac: ['Chưa rõ quận'] })
     // dòng Khác kèm danh sách từng kiện (để kiểm tra địa chỉ), mỗi kiện 1 dòng
     expect(r.tuyen[0].ds).toHaveLength(4)
-    expect(r.tuyen[0].ds.find(x => x.loai === 'Tỉnh khác')).toMatchObject({ kien: 'K3', tinh: 'Tỉnh Tây Ninh' })
+    expect(r.tuyen[0].ds.find(x => x.kien === 'K3')).toMatchObject({ loai: 'Chưa rõ quận', tinh: 'Thành phố Hồ Chí Minh' })
     expect(r.tuyen.every(t => t.ngoai)).toBe(true)
     // người trong danh sách Nhân viên hỗ trợ kho HCM (Kho Một, xe máy) gộp dòng NV hỗ trợ giao
     expect(r.nv.xemay.map(x => x.ten)).toEqual(['Shipper B', 'Shipper Nghỉ', 'NV hỗ trợ giao (1 người)'])
@@ -157,7 +157,7 @@ describe('baoCaoTuanHcm — dựng báo cáo', () => {
     expect(by['Thời gian nhận hàng'].rows[0]).toMatchObject({ kien: 'K2', src: 'tt', by: 'Xe máy · Shipper B' })
     expect(by['Thời gian nhận hàng'].web).toHaveLength(1)
     expect(by['Thời gian nhận hàng'].webSrc).toEqual(['spx'])
-    expect(by['Nhận hàng — Từ chối / Sai thông tin'].rows[0]).toMatchObject({ kien: 'K3', tinh: 'Tây Ninh' })
+    expect(by['Nhận hàng — Từ chối / Sai thông tin'].rows[0]).toMatchObject({ kien: 'K3', tinh: 'Hồ Chí Minh' })
     expect(by['Liên hệ KH / Định vị'].rows[0]).toMatchObject({ kien: 'VTP-111', mvd: '111', kh: 'Nhà thuốc K5', tinh: 'Hồ Chí Minh', src: 'vtp', by: 'ViettelPost · Kho C', ttGoc: 'Chờ phát lại' })
   })
 
@@ -285,8 +285,11 @@ describe('baoCaoTuanHcm — tuyến giao trực tiếp theo quận TP.HCM cũ', 
     add(4, 'Phường Bến Thành', '', { 'Người giao hàng': 'CHÀNH XE: Nhà Xe X', 'Phương tiện': '' }) // chành: không vào tuyến
     const r = buildBaoCaoTuanHcm({ files: { dsgh: parse([H, ...rows]) } })
     // Quận gộp theo khu vực để hàng của kho: Quận 10 + Quận 5 → "Quận 11, 5, 10"; Thủ Đức → "Bình Thạnh, Thủ Đức, Quận 2, 9"
-    expect(r.tuyen.map(t => [t.tuyen, t.tong])).toEqual([['Quận 11, 5, 10', 11], ['Bình Thạnh, Thủ Đức, Quận 2, 9', 11], ['Tuyến khác (1 tuyến)', 2], ['Khác', 3]])
+    expect(r.tuyen.map(t => [t.tuyen, t.tong])).toEqual([['Quận 11, 5, 10', 11], ['Bình Thạnh, Thủ Đức, Quận 2, 9', 11], ['Tuyến khác (1 tuyến)', 2]])
     expect(r.tuyen.find(t => t.khac).khac).toEqual(['Bình Dương (cũ)'])
+    // 3 đơn Đồng Nai (ngoài HCM) + 4 đơn chành: cùng tính vào Chành xe, không vào bảng tuyến giao trực tiếp
+    expect(r.groups.find(g => g.key === 'chanh').tong).toBe(7)
+    expect(r.notes.tinhChanh).toBe(3)
     expect(r.tuyen[1]).toMatchObject({ oto: 11, da: 6, tb: 5 })
     expect(r.best.tuyen).toBe('Quận 11, 5, 10')
     expect(r.worst.tuyen).toBe('Bình Thạnh, Thủ Đức, Quận 2, 9')
@@ -490,5 +493,39 @@ describe('baoCaoTuanHcm — gộp tuyến theo khu vực để hàng của kho',
     expect(r.tuyen.map(t => [t.tuyen, t.tong]).sort((a, b) => a[0].localeCompare(b[0], 'vi'))).toEqual([
       ['Bình Dương (cũ)', 10], ['Gò Vấp, Tân Bình, Quận 12, Hóc Môn, Củ Chi', 15], ['Huyện Cần Giờ', 11],
     ])
+  })
+})
+
+// Đơn ở HCM (địa chỉ trước hoặc sau sáp nhập, quy đổi về quận cũ) là giao trực tiếp, phân tuyến theo địa chỉ nhận hàng; đơn tỉnh ngoài
+// HCM chỉ chở ra chành xe → tính vào Chành xe, không vào bảng tuyến giao trực tiếp. Địa chỉ là căn cứ chính, cột Tỉnh / Xã-Phường hay ghi sai.
+describe('baoCaoTuanHcm — phân tuyến theo địa chỉ nhận hàng', () => {
+  const H = [...DSGH_H, 'Xã/Phường', 'Địa điểm nhận hàng']
+  const mk = (kien, tinh, px, dc, o = {}) => [...tt(kien, { 'Tỉnh/Thành phố': tinh, ...o }), px, dc]
+  const build = rows => buildBaoCaoTuanHcm({ files: { dsgh: parse([H, ...rows]) } })
+  const many = (n, tinh, px, dc, o) => Array.from({ length: n }, (_, i) => mk(`${dc.slice(0, 12)}-${i}`.replace(/\s/g, ''), tinh, px, dc, o))
+
+  it('cột Xã/Phường trống: lấy phường / quận trong địa chỉ; cột Tỉnh ghi sai nhưng địa chỉ HCM vẫn là đơn HCM', () => {
+    const r = build([
+      ...many(11, 'Thành phố Hồ Chí Minh', '', '49 Phạm Phú Thứ, P11, Tân Bình'), // Tân Bình → tuyến 6
+      ...many(11, 'Thành phố Hồ Chí Minh', '', '411 Nguyễn Trọng Tuyển, Phường Tân Sơn Hòa, Hồ Chí Minh'), // Tân Bình → tuyến 6
+      ...many(11, 'Tỉnh Vĩnh Long', '', '31 Hữu Nghị, Bình Thọ, Thủ Đức, Thành phố Hồ Chí Minh, Vietnam'), // tỉnh ghi sai → Thủ Đức
+      ...many(11, 'Thành phố Hà Nội', 'Xã Thường Tín', 'Phường Tân Sơn Nhì, Thành phố Hồ Chí Minh'), // tỉnh + phường ghi sai → Tân Phú
+    ])
+    expect(r.tuyen.map(t => [t.tuyen, t.tong]).sort((a, b) => a[0].localeCompare(b[0], 'vi'))).toEqual([
+      ['Bình Thạnh, Thủ Đức, Quận 2, 9', 11], ['Gò Vấp, Tân Bình, Quận 12, Hóc Môn, Củ Chi', 22], ['Tân Phú, Bình Tân, Quận 6', 11],
+    ])
+    expect(r.groups.find(g => g.key === 'chanh').tong).toBe(0)
+  })
+
+  it('địa chỉ ngoài HCM (kể cả cột Tỉnh trống) → Chành xe; địa chỉ HCM chỉ ghi "Thành phố Hồ Chí Minh" → Chưa rõ quận', () => {
+    const r = build([
+      ...many(3, 'Tỉnh Đồng Nai', 'Phường Long Bình', 'Số 12, Ấp 3, Xã Tam Phước, Biên Hòa, Đồng Nai'),
+      ...many(2, '', '', 'Lô 4 đường số 93, Xã Vĩnh Thái, Thành phố Nha Trang, Tỉnh Khánh Hòa'),
+      ...many(4, 'Thành phố Hồ Chí Minh', '', 'Thành phố Hồ Chí Minh'),
+    ])
+    expect(r.groups.find(g => g.key === 'chanh')).toMatchObject({ tong: 5, kct: 5 })
+    expect(r.notes.tinhChanh).toBe(5)
+    expect(r.tuyen.map(t => [t.tuyen, t.tong])).toEqual([['Khác', 4]])
+    expect(r.tuyen[0].khac).toEqual(['Chưa rõ quận'])
   })
 })

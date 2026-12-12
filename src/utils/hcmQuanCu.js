@@ -57,13 +57,47 @@ function fromAddress(dc) {
   return last
 }
 
+// Địa chỉ ghi rõ TP.HCM ("Thành phố Hồ Chí Minh", "TP.HCM", "HCM") — căn cứ chính để biết đơn ở HCM, ưu tiên hơn cột Tỉnh / Xã-Phường
+// (2 cột này nhập sai khá nhiều: vd địa chỉ Thủ Đức nhưng cột Tỉnh ghi Vĩnh Long, Hà Nội)
+const HCM_RE = /ho chi minh|(?:^|[^a-z])hcm(?![a-z])|tphcm/
+// Tên tỉnh / thành khác — chỉ dò ở đoạn cuối địa chỉ (bỏ chữ Việt Nam) và chỉ khi cột Tỉnh trống (tên tỉnh trùng tên đường, vd đường "Đồng Nai" ở Quận 10)
+const TINH_KHAC_RE = new RegExp(`(?:^|[\\s,.-])(?:${[
+  'ha noi', 'hai phong', 'da nang', 'can tho', 'dong nai', 'dong thap', 'tien giang', 'vinh long', 'lam dong', 'binh thuan', 'an giang', 'tay ninh',
+  'binh phuoc', 'khanh hoa', 'soc trang', 'long an', 'ben tre', 'ba ria', 'vung tau', 'ca mau', 'bac lieu', 'kien giang', 'hau giang', 'tra vinh',
+  'gia lai', 'dak lak', 'dak nong', 'ninh thuan', 'binh dinh', 'quang ngai', 'quang nam', 'quang tri', 'quang binh', 'ha tinh', 'nghe an', 'thanh hoa',
+  'ninh binh', 'nam dinh', 'thai binh', 'hai duong', 'hung yen', 'bac ninh', 'quang ninh', 'lang son', 'cao bang', 'lao cai', 'yen bai', 'phu tho',
+  'thai nguyen', 'bac giang', 'son la', 'dien bien', 'lai chau', 'hoa binh', 'ha nam', 'vinh phuc', 'ha giang', 'tuyen quang', 'kon tum', 'phu yen',
+].join('|')})(?=$|[\\s,.])`)
+
+// Địa chỉ không ghi "quận" / "huyện" mà chỉ ghi tên phường hoặc tên quận trơ trọi ("…, Xuân Thới Thượng, Hóc Môn", "…, P11, Tân Bình",
+// "…, Phường Hòa Hưng, …"): dò từng đoạn địa chỉ từ cuối lên, khớp tên phường mới hoặc tên quận / huyện cũ.
+function fromWards(dc) {
+  const segs = String(dc || '').split(/[,;]/).map(x => x.trim()).filter(Boolean).reverse()
+  for (const seg of segs) {
+    const q = BY_PHUONG.get(stripPrefix(seg)) || fromQuanCu(seg)
+    if (q) return q
+  }
+  return ''
+}
+
 // { px: Xã/Phường, dc: địa chỉ, tinh: Tỉnh/Thành phố } → { tuyen, loai: 'hcm' | 'bd' | 'khac' | 'chuaRo' }
+// Căn cứ chính là địa chỉ nhận hàng: ghi HCM thì là đơn HCM (quy đổi phường mới về quận cũ), không ghi HCM mà thuộc tỉnh khác thì 'khac'.
 export function quanCuHcm({ px = '', dc = '', tinh = '' } = {}) {
   const ft = fold(tinh)
-  // tỉnh khác ghi rõ thì không tra phường (trùng tên, vd Phường Long Bình ở Đồng Nai); Bình Dương ghi theo tỉnh cũ vẫn là tuyến Bình Dương
-  if (/binh duong/.test(ft)) return { tuyen: 'Bình Dương (cũ)', loai: 'bd' }
-  if (ft && !/ho chi minh|hcm/.test(ft)) return { tuyen: 'Tỉnh khác', loai: 'khac' }
-  const q = BY_PHUONG.get(stripPrefix(px)) || fromQuanCu(px) || fromAddress(dc)
+  const fdc = fold(dc)
+  const tinhHcm = /ho chi minh|hcm/.test(ft)
+  if (!HCM_RE.test(fdc)) {
+    // tỉnh khác ghi rõ thì không tra phường (trùng tên, vd Phường Long Bình ở Đồng Nai); Bình Dương ghi theo tỉnh cũ vẫn là tuyến Bình Dương
+    if (/binh duong/.test(ft) || /(?:^|[\s,.-])binh duong(?=$|[\s,.])/.test(fdc)) return { tuyen: 'Bình Dương (cũ)', loai: 'bd' }
+    if (ft && !tinhHcm) return { tuyen: 'Tỉnh khác', loai: 'khac' }
+    if (!ft && !fromAddress(dc)) {
+      const tail = fdc.split(/[,;]/).map(x => x.trim()).filter(x => x && !/^(viet ?nam|vn)$/.test(x)).pop() || ''
+      if (TINH_KHAC_RE.test(tail)) return { tuyen: 'Tỉnh khác', loai: 'khac' }
+    }
+  }
+  // cột Xã/Phường chỉ đáng tin khi cột Tỉnh là HCM hoặc trống; địa chỉ HCM mà cột Tỉnh ghi tỉnh khác thì bỏ qua cột Xã/Phường
+  const pxOk = tinhHcm || !ft
+  const q = (pxOk && (BY_PHUONG.get(stripPrefix(px)) || fromQuanCu(px))) || fromAddress(dc) || fromWards(dc)
   if (q) return { tuyen: q, loai: q === 'Bình Dương (cũ)' ? 'bd' : 'hcm' }
   return { tuyen: 'Chưa rõ quận', loai: 'chuaRo' }
 }

@@ -466,7 +466,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
     ptCount.set(k, c)
   }
 
-  const notes = { other: 0, mismatch: [], notInDtt: 0, vtpMiss: 0, spxMiss: 0, huy: 0, ptStaff: 0, ptGuess: 0, rosterEmpty: !useRoster, dsghRows: ds.length, webSpx: 0, online: 0, kenh: { c: 0, dtp: 0 }, noDtt: !(files.dtt?.rows?.length), vtpOther: 0, vtpDsgh: 0, cbMiss: 0 }
+  const notes = { tinhChanh: 0, other: 0, mismatch: [], notInDtt: 0, vtpMiss: 0, spxMiss: 0, huy: 0, ptStaff: 0, ptGuess: 0, rosterEmpty: !useRoster, dsghRows: ds.length, webSpx: 0, online: 0, kenh: { c: 0, dtp: 0 }, noDtt: !(files.dtt?.rows?.length), vtpOther: 0, vtpDsgh: 0, cbMiss: 0 }
   // Có file VTP: đơn VTP đếm thẳng từ 2 file (Kho C → Đơn C, Kho DTP → Đơn DTP), không đếm dòng VTP trong Danh sách giao hàng
   const vtpFromFiles = vtpC.size > 0 || vtpD.size > 0
   const orders = []
@@ -552,13 +552,24 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
           otoHoTro.people.add(ht.ten)
           continue
         }
-        o.group = pt
-        o.ten = ref?.ten || r.ng
-        o.sdt = ref?.sdt || r.sdt
-        // Có danh sách: người trong danh sách hỗ trợ gộp dòng "NV hỗ trợ giao"; chưa có danh sách nào: gộp nhân sự kho HCM như trước
-        o.khoHcm = isKho(r, ref)
-        o.kho = useLists ? Boolean(ht) : o.khoHcm
-        o.by = `${pt === 'oto' ? 'Ô tô' : 'Xe máy'} · ${o.ten}`
+        if (o.quan.loai === 'khac') {
+          // Địa chỉ nhận hàng ngoài TP.HCM: ô tô / xe máy chỉ chở ra chành xe, không phải giao trực tiếp → tính vào Chành xe như đơn chành
+          o.group = 'chanh'
+          o.src = 'chanh'
+          o.chanh = 'Gửi chành (tỉnh ngoài HCM)'
+          o.by = o.chanh
+          o.gui = o.st === 'da'
+          o.st = 'kct'
+          notes.tinhChanh++
+        } else {
+          o.group = pt
+          o.ten = ref?.ten || r.ng
+          o.sdt = ref?.sdt || r.sdt
+          // Có danh sách: người trong danh sách hỗ trợ gộp dòng "NV hỗ trợ giao"; chưa có danh sách nào: gộp nhân sự kho HCM như trước
+          o.khoHcm = isKho(r, ref)
+          o.kho = useLists ? Boolean(ht) : o.khoHcm
+          o.by = `${pt === 'oto' ? 'Ô tô' : 'Xe máy'} · ${o.ten}`
+        }
       }
     }
     o.web = fold(r.kh).includes('khach hang website')
