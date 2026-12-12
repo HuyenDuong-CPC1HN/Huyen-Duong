@@ -4,7 +4,7 @@ import { toPng } from 'html-to-image'
 import { Download, Pencil, Save, Plus, Trash2, Truck, Upload, UserPlus, Users, X } from 'lucide-react'
 import { opsStore } from '../data/workspace'
 import { parseStaffRoster } from '../utils/warehouseStaffFilter'
-import { KH_CHUA_GIAO, MIN_TUYEN, buildBaoCaoSo, buildBaoCaoTuanHcm, parseBctSheet, parseStaffPaste } from '../utils/baoCaoTuanHcm'
+import { KH_CHUA_GIAO, MIN_TUYEN, buildBaoCaoSo, buildBaoCaoTuanHcm, parseBctSheet, parseStaffPaste, weekMismatch, addDays } from '../utils/baoCaoTuanHcm'
 import { DonDatTracker, ReportSO, ReportTT } from './BaoCaoTuanReports'
 
 // Báo cáo giao ban tuần — mẫu mới (Demo), kho HCM. Chạy song song, không đụng các tab báo cáo cũ.
@@ -30,10 +30,22 @@ const SLOT = {
   cb: { flow: 'tt', n: 5, label: 'Đơn hàng gộp cùng khách hàng (CB)', src: 'Danh sách đơn hàng gộp cùng khách hàng — xuất đúng tuần báo cáo', use: 'Đếm số đơn thực tế trong vận đơn VTP gộp phiếu CB (đối chiếu Mã phiếu / VĐ Viettel)', empty: 'mã CB chưa đối chiếu được, tạm tính 2 đơn' },
   // SPX-U: tài khoản SPX của Upharma (Đơn DTP). Tuần có gửi mới tải, không bắt buộc.
   spxD: { flow: 'tt', n: 6, label: 'SPX-U — Kho DTP', src: 'SPX (tài khoản Upharma) › Xuất danh sách vận đơn — tuần nào có gửi SPX-U mới cần', use: 'Trạng thái, lý do giao không thành công của Đơn DTP giao qua SPX-U', empty: 'không bắt buộc — tuần không gửi SPX-U thì để trống (đơn SPX-U tạm tính đang giao)' },
-  so: { flow: 'so', n: 1, req: true, label: 'Báo cáo đóng gói (Đơn SO)', src: 'Báo cáo đóng gói các kiện hàng — Đơn TMĐT / Đơn Website', use: 'Lọc kho HCM · đếm đơn sàn theo 4 shop · danh sách đơn website', empty: 'chưa dựng được báo cáo' },
+  so: { flow: 'so', n: 1, req: true, label: 'Báo cáo đóng gói (Đơn SO)', src: 'Báo cáo đóng gói các kiện hàng — Đơn TMĐT / Đơn Website — xuất đúng tuần báo cáo', use: 'Lọc kho HCM · đếm đơn sàn theo 4 shop · danh sách đơn website', empty: 'chưa dựng được báo cáo' },
   spx: { flow: 'so', n: 2, label: 'cod_SPX', src: 'SPX › Xuất danh sách vận đơn', use: 'Trạng thái, lý do giao không thành công, tỉnh nhận của đơn website giao qua SPX (đơn website giao VTP / trực tiếp lấy từ file của luồng Đơn truyền thống)', empty: 'đơn website SPX tạm tính đang giao' },
 }
 const SLOT_KEYS = Object.keys(SLOT)
+// Khoảng ngày cần xuất của từng file (để khỏi phải nhớ): rong2 = từ 2 tuần trước → hết tuần · dung = đúng tuần (file đếm thẳng)
+// tra = đúng tuần, rộng hơn cũng được (chỉ để tra) · spx = từ 1 tuần trước → ngày xuất (giờ tải là mốc tính Đơn đạt)
+const XUAT = { dsgh: 'rong2', dtt: 'rong2', vtpC: 'dung', vtpD: 'dung', cb: 'tra', spxD: 'tra', so: 'dung', spx: 'spx' }
+const xuatText = (k, wk) => {
+  const t = XUAT[k]
+  const has = wk?.from && wk?.to
+  const d = iso => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
+  if (t === 'rong2') return has ? `${d(addDays(wk.from, -14))} → ${d(wk.to)} (từ 2 tuần trước → hết tuần; app tự bỏ phần thừa)` : 'từ 2 tuần trước → hết tuần báo cáo (app tự bỏ phần thừa)'
+  if (t === 'dung') return has ? `đúng ${d(wk.from)} → ${d(wk.to)} (file đếm thẳng — không xuất rộng hơn)` : 'đúng tuần báo cáo (file đếm thẳng — không xuất rộng hơn)'
+  if (t === 'tra') return has ? `${d(wk.from)} → ${d(wk.to)}, rộng hơn cũng được (chỉ để tra)` : 'đúng tuần, rộng hơn cũng được (chỉ để tra)'
+  return has ? `${d(addDays(wk.from, -7))} → ngày xuất file (xuất sau khi hết tuần)` : 'từ 1 tuần trước → ngày xuất file (xuất sau khi hết tuần)'
+}
 // Loại file app nhận ra (parseBctSheet) → ô nhận được. Bảng check kiện hàng và Báo cáo đóng gói cùng dạng cột.
 const ACCEPT = { dsgh: 'dsgh', dtt: 'dtt', vtpC: 'vtpC', vtpD: 'vtpD', cb: 'cb', spxD: 'spx', so: 'dtt', spx: 'spx' }
 const KIND_LABEL = { dsgh: 'Danh sách giao hàng', dtt: 'Bảng check kiện hàng / Báo cáo đóng gói', vtpC: 'VTP Kho C (người gửi CPC1)', vtpD: 'VTP Kho DTP (người gửi Upharma)', spx: 'file vận đơn SPX (cod_SPX / SPX-U)', cb: 'Đơn hàng gộp cùng khách hàng (CB)' }
@@ -55,7 +67,7 @@ async function readFile(file) {
   return null
 }
 
-function FileSlot({ k, file, err, onPick, onClear, onMove }) {
+function FileSlot({ k, file, err, warn = '', xuat = '', onPick, onClear, onMove }) {
   const m = SLOT[k]
   const [drag, setDrag] = useState(false)
   const cls = err ? 'border-solid border-red-300 bg-white' : file ? 'border-solid border-green-300 bg-emerald-50/60' : m.req ? 'border-dashed border-amber-300 bg-amber-50' : 'border-dashed border-gray-300 bg-gray-50'
@@ -67,9 +79,11 @@ function FileSlot({ k, file, err, onPick, onClear, onMove }) {
       <div className="flex items-center gap-2 font-extrabold text-[13.5px]"><span className="w-[22px] h-[22px] rounded-full bg-[#1e3a5f] text-white text-xs flex items-center justify-center shrink-0">{m.n}</span><span className="leading-tight">{m.label}</span>{m.req && <span className="shrink-0 text-[10.5px] font-bold text-red-700 bg-red-100 rounded px-1 whitespace-nowrap">bắt buộc</span>}</div>
       <div className="text-[11.5px] text-gray-500">{m.src}</div>
       <div className="text-xs text-gray-700">{m.use}</div>
+      {xuat && <div className="text-[11.5px] text-[#1e3a5f]" data-testid={`xuat-${k}`}>📅 <b>Xuất:</b> {xuat}</div>}
       {err ? <div className="text-xs font-semibold text-red-600">✕ {err.msg}</div>
         : file ? <div className="text-xs font-semibold text-emerald-700 break-all">✓ {file.name} · {fmt(file.rows.length)} dòng · {hm(file.at)}</div>
           : <div className="text-xs font-semibold text-amber-700">⚠ Chưa có file — {m.empty}</div>}
+      {!err && file && warn && <div className={`text-xs font-semibold rounded-md px-2 py-1 border ${warn.startsWith('!') ? 'text-amber-800 bg-amber-50 border-amber-200' : 'text-red-700 bg-red-50 border-red-200'}`} data-testid={`warn-${k}`}>⚠ {warn.replace(/^!/, '')}</div>}
       <div className="flex flex-wrap gap-1.5 mt-0.5">
         {err ? (
           <>
@@ -173,6 +187,21 @@ export default function BaoCaoTuanDemoTab() {
   const rSO = useMemo(() => (files.so?.rows?.length ? buildBaoCaoSo({ files, rosterSet, range, staff, hoTro }) : null), [files, rosterSet, range, staff, hoTro])
   const liveFrom = rTT?.from || rSO?.from || ''
   const liveTo = rTT?.to || rSO?.to || ''
+  // File đếm thẳng (VTP Kho C / Kho DTP, Báo cáo đóng gói) phải xuất đúng tuần báo cáo: lệch kỳ / có dòng ngoài tuần thì cảnh báo ngay ở ô
+  const DUNG_TUAN = { vtpC: 'vận đơn', vtpD: 'vận đơn', so: 'kiện' }
+  const wkOf = () => (range.from && range.to ? range : { from: liveFrom, to: liveTo })
+  const slotWarn = k => {
+    const wk = wkOf()
+    // Bảng check chưa đủ rộng (bắt đầu từ đầu tuần): kiện tạo trước tuần mà giao trong tuần không tra được số đơn — nhắc vàng
+    if (k === 'dtt' && files.dtt?.rows?.length && wk.from) {
+      const first = files.dtt.rows.map(r => r.ngay).filter(Boolean).sort()[0]
+      if (first && first >= wk.from) return `!Bảng check bắt đầu từ ${dm(first)} — nên xuất từ ${dm(addDays(wk.from, -14))} để tra đủ số đơn của kiện tạo trước tuần`
+    }
+    const w = DUNG_TUAN[k] && weekMismatch(files[k], wk)
+    if (!w) return ''
+    const parts = [w.ky ? `Kỳ file ${dm(w.ky.from)}–${dm(w.ky.to)} khác tuần báo cáo ${dm(wk.from)}–${dm(wk.to)}` : `Tuần báo cáo ${dm(wk.from)}–${dm(wk.to)}`, w.out ? `${fmt(w.out)} ${DUNG_TUAN[k]} ngày tạo ngoài tuần` : '']
+    return `${parts.filter(Boolean).join(' · ')} — file này đếm thẳng, cần xuất lại đúng tuần`
+  }
   const liveId = liveFrom && liveTo ? `${liveFrom}_${liveTo}` : ''
   const liveEntry = weeks.find(w => w.id === liveId)
   const lastAt = fl => SLOT_KEYS.filter(k => SLOT[k].flow === fl && files[k]).map(k => files[k].at).sort().pop() || ''
@@ -391,7 +420,7 @@ export default function BaoCaoTuanDemoTab() {
           <div className="rounded-xl border border-gray-200 bg-white p-3 flex flex-col gap-2" aria-label={`Khu tải file ${flow === 'tt' ? 'Đơn truyền thống' : 'Đơn SO'}`}>
             <div className="flex flex-wrap items-baseline justify-between gap-1"><b className="text-sm">Khu tải file — {flow === 'tt' ? 'Đơn truyền thống (Đơn C + Đơn DTP)' : 'Đơn SO (sàn TMĐT + website)'}</b><span className="text-xs text-gray-500">Mỗi ô 1 file · kéo thả hoặc bấm Tải lên · tải nhầm ô app báo ngay</span></div>
             <div className="grid gap-2.5 grid-cols-[repeat(auto-fit,minmax(210px,1fr))]">
-              {SLOT_KEYS.filter(k => SLOT[k].flow === flow).map(k => <FileSlot key={k} k={k} file={files[k]} err={errs[k]} onPick={f => void pick(k, f)} onClear={o => clearSlot(k, o)} onMove={() => moveErr(k)} />)}
+              {SLOT_KEYS.filter(k => SLOT[k].flow === flow).map(k => <FileSlot key={k} k={k} file={files[k]} err={errs[k]} warn={slotWarn(k)} xuat={xuatText(k, wkOf())} onPick={f => void pick(k, f)} onClear={o => clearSlot(k, o)} onMove={() => moveErr(k)} />)}
             </div>
             {n && (
               <div className="flex flex-wrap gap-1.5 text-xs">

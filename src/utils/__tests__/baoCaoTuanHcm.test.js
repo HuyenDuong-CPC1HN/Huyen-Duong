@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildBaoCaoSo, buildBaoCaoTuanHcm, donDat, parseBctSheet, vtpWeight, parseStaffPaste, periodOf, stamp, statusDirect, statusSpx, statusVtp, vanDeNhom } from '../baoCaoTuanHcm'
+import { buildBaoCaoSo, buildBaoCaoTuanHcm, donDat, parseBctSheet, vtpWeight, weekMismatch, parseStaffPaste, periodOf, stamp, statusDirect, statusSpx, statusVtp, vanDeNhom } from '../baoCaoTuanHcm'
 import { parseStaffRoster } from '../warehouseStaffFilter'
 
 // Toàn bộ số liệu dưới đây là giả lập.
@@ -340,6 +340,19 @@ describe('baoCaoTuanHcm — kết quả giao theo ngày giao trong tuần', () =
     expect(r.all.tong).toBe(2) // W1 + W4 (W4 không có trong Bảng check: kiện tạo trước tuần, vẫn tính)
     // chưa chọn tuần, không có file VTP: chưa lọc
     expect(buildBaoCaoTuanHcm({ files: { dsgh: dsW, dtt: dttW } }).all.tong).toBe(4)
+  })
+})
+
+describe('baoCaoTuanHcm — cảnh báo file cần xuất đúng tuần', () => {
+  it('VTP: kỳ ghi trên file khác tuần báo cáo; Báo cáo đóng gói: có kiện ngày tạo ngoài tuần', () => {
+    const wk = { from: '2026-12-05', to: '2026-12-11' }
+    const vtp = parse(vtpC) // kỳ 28/11–04/12
+    expect(weekMismatch(vtp, wk)).toMatchObject({ ky: { from: '2026-11-28', to: '2026-12-04' } })
+    expect(weekMismatch(vtp, { from: '2026-11-28', to: '2026-12-04' })).toBeNull()
+    const so = { rows: [{ ngay: '2026-12-05' }, { ngay: '2026-12-11' }, { ngay: '2026-12-02' }], info: '' }
+    expect(weekMismatch(so, wk)).toEqual({ ky: null, out: 1 })
+    expect(weekMismatch({ rows: so.rows.slice(0, 2), info: '' }, wk)).toBeNull()
+    expect(weekMismatch(so, { from: '', to: '' })).toBeNull() // chưa có tuần báo cáo
   })
 })
 

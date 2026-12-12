@@ -388,6 +388,16 @@ export function addDays(iso, n) {
   d.setUTCDate(d.getUTCDate() + n)
   return d.toISOString().slice(0, 10)
 }
+// File đếm thẳng (VTP Kho C / Kho DTP, Báo cáo đóng gói Đơn SO) phải xuất ĐÚNG tuần báo cáo. Trả về null khi khớp, hoặc
+// { ky: kỳ ghi trên file VTP (nếu có), out: số dòng có ngày tạo ngoài tuần } để cảnh báo.
+export function weekMismatch(file, wk) {
+  const rows = file?.rows || []
+  if (!rows.length || !wk?.from || !wk?.to) return null
+  const out = rows.filter(r => r.ngay && (r.ngay < wk.from || r.ngay > wk.to)).length
+  const ky = periodOf(file.info)
+  if (ky && (ky.from !== wk.from || ky.to !== wk.to)) return { ky, out }
+  return out ? { ky: null, out } : null
+}
 // "Từ ngày 28/11/2026 đến ngày 04/12/2026" → { from, to }
 export function periodOf(info) {
   const m = String(info || '').match(/(\d{1,2}\/\d{1,2}\/\d{4}).*?(\d{1,2}\/\d{1,2}\/\d{4})/)
