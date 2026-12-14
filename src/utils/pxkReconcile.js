@@ -107,8 +107,14 @@ export function readSoPhieu(pdfText) {
 // Dòng thực nhận của 1 kho từ chuyến đã lưu ở tab Nhập hàng. Kho SO là phần hàng có "(SO)" trong tên của bảng Kho
 // C (giống trang Đối soát), cộng các mã trong soMa (hàng SO không ghi "(SO)" trong tên — xem soMaOf).
 // Thực nhận = SL thực tế đã sửa khi kiểm, chưa sửa thì = SL trên biên bản.
-export function receivedRowsOf(batch, kho, soMa = null) {
+// recKho: { [pxkRowKey(mã, lô)]: kho } — anh chỉ định lại kho thực nhận của 1 mã + lô (biên bản nhập hàng ghi nhầm kho,
+// vd hàng Kho SO nằm trong danh sách Kho DTP). Có thì dòng đó tính cho kho được chỉ định thay vì kho theo biên bản.
+export function receivedRowsOf(batch, kho, soMa = null, recKho = null) {
   if (!batch) return []
+  if (recKho && Object.keys(recKho).length) {
+    return PXK_KHO.flatMap(({ key }) => receivedRowsOf(batch, key, soMa).map(r => ({ r, k: recKho[keyOf(r.maHang, r.soLo)] || key })))
+      .filter(x => x.k === kho).map(x => x.r)
+  }
   const isSo = r => /\(SO\)/i.test(r.tenHang || '') || !!soMa?.has(String(r.maHang || '').trim().toUpperCase())
   const src = kho === 'DTP' ? (batch.khoLgt || []) : (batch.khoC || []).filter(r => (kho === 'SO' ? isSo(r) : !isSo(r)))
   return src.filter(r => r.maHang).map(r => {
@@ -572,8 +578,8 @@ export function batchMaHang(batch) {
 
 // Mã hàng thực nhận của đúng 1 kho (Kho C / DTP / SO) trong biên bản nhập hàng — dùng lọc nhiễu file quét của kho đó.
 // Kho không có dòng nào thì lấy mọi mã của chuyến (như trước) để không bỏ nhầm cả file quét.
-export function khoMaHang(batch, kho, soMa = null) {
-  const own = new Set(receivedRowsOf(batch, kho, soMa).map(r => maKey(r.maHang)).filter(Boolean))
+export function khoMaHang(batch, kho, soMa = null, recKho = null) {
+  const own = new Set(receivedRowsOf(batch, kho, soMa, recKho).map(r => maKey(r.maHang)).filter(Boolean))
   return own.size ? own : batchMaHang(batch)
 }
 

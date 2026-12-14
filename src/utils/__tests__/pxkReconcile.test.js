@@ -333,4 +333,15 @@ describe('soMaOf — hàng SO không ghi "(SO)" trong tên', () => {
     expect([...soMaOf(batch, [so, c])]).toEqual(['Z00400'])
     expect([...soMaOf(batch, moved)]).toEqual([])
   })
+
+  it('kho thực nhận chỉ định lại theo mã + lô (biên bản nhập hàng ghi nhầm kho)', () => {
+    const batch = { khoC: [{ maHang: 'C1', tenHang: 'Hàng C', soLo: 'L1', slHoaDon: 5 }], khoLgt: [{ maHang: 'P01597', tenHang: 'Premical', soLo: '09826L01', slHoaDon: 1920 }] }
+    const key = pxkRowKey('P01597', '09826L01')
+    expect(receivedRowsOf(batch, 'DTP').map(r => r.maHang)).toEqual(['P01597'])
+    const rk = { [key]: 'SO' }
+    expect(receivedRowsOf(batch, 'DTP', null, rk)).toEqual([])
+    expect(receivedRowsOf(batch, 'SO', null, rk)).toMatchObject([{ maHang: 'P01597', soLuong: 1920 }])
+    expect(receivedRowsOf(batch, 'C', null, rk).map(r => r.maHang)).toEqual(['C1'])
+    expect([...khoMaHang(batch, 'SO', null, rk)]).toEqual(['P01597'])
+  })
 })

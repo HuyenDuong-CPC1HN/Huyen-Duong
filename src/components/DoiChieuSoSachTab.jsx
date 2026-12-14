@@ -452,7 +452,9 @@ export default function DoiChieuSoSachTab() {
   const upd = (fn, bid = batchId) => { if (bid) setStore(updateSessionOf(bid, fn)) }
   const patch = p => upd(cur => ({ ...cur, ...p }))
   const setPhieu = ph => upd(cur => ({ ...cur, phieus: cur.phieus.map(x => (x.id === ph.id ? ph : x)) }))
-  const align = (k, rows) => alignOcrRows(rows, receivedRowsOf(batch, k))
+  const recKho = session.recKho || {} // kho thực nhận anh chỉ định lại theo mã + lô
+  const recOf = k => receivedRowsOf(batch, k, null, recKho)
+  const align = (k, rows) => alignOcrRows(rows, recOf(k))
   const [zoneNote, setZoneNote] = useState({})
   const inFlight = useRef(new Set())
 
@@ -465,13 +467,13 @@ export default function DoiChieuSoSachTab() {
   const counted = p => !p.excluded && !blocked.has(p.id)
   // File quét: bỏ mã hàng không có trong danh sách thực nhận của kho đó (phát sinh lúc nhập kho, gây nhiễu) — không tính đối chiếu.
   const batchMa = batchMaHang(batch)
-  const scanSplit = Object.fromEntries(PXK_KHO.map(({ key }) => [key, session.scan[key]?.rows ? splitScanByBatch(session.scan[key].rows, khoMaHang(batch, key)) : null]))
+  const scanSplit = Object.fromEntries(PXK_KHO.map(({ key }) => [key, session.scan[key]?.rows ? splitScanByBatch(session.scan[key].rows, khoMaHang(batch, key, null, recKho)) : null]))
   // Dòng chưa khớp anh đã nhập + xác nhận lý do → "Đã kiểm lại" (vẫn là lệch, nhưng ra khỏi Báo đầu nguồn). Lý do chỉ áp
   // khi dòng vẫn lệch đúng như lúc xác nhận; dữ liệu đổi (lệch kiểu khác) thì dòng hiện lại để xem lại.
   const reasons = session.reasons || {}
   const tagSig = tags => [...tags].sort().join(',')
   const results = Object.fromEntries(PXK_KHO.map(({ key }) => [key, reconcilePxk({
-    received: receivedRowsOf(batch, key), scanned: scanSplit[key]?.kept ?? null, phieus: phieusOfKho(session.phieus.filter(counted), key),
+    received: recOf(key), scanned: scanSplit[key]?.kept ?? null, phieus: phieusOfKho(session.phieus.filter(counted), key),
   }).map(r => {
     const rs = reasons[`${key}:${r.key}`]
     return rs && rs.sig === tagSig(r.tags) && !r.tags.includes('ok') ? { ...r, tags: ['daKiem'], reason: rs } : r
@@ -485,7 +487,7 @@ export default function DoiChieuSoSachTab() {
   // Phiếu của kho này xuất chung hàng kho khác (vd phiếu Kho SO có hàng Kho C): chuyển riêng dòng đó sang kho kia.
   // Gợi ý khi mã + lô chỉ có trên phiếu ở kho này mà lại được nhận ở kho kia (hoặc ngược lại).
   const countedPhieus = session.phieus.filter(counted)
-  const recKeys = Object.fromEntries(PXK_KHO.map(({ key }) => [key, new Set(receivedRowsOf(batch, key).map(r => pxkRowKey(r.maHang, r.soLo)))]))
+  const recKeys = Object.fromEntries(PXK_KHO.map(({ key }) => [key, new Set(recOf(key).map(r => pxkRowKey(r.maHang, r.soLo)))]))
   const bookKeys = Object.fromEntries(PXK_KHO.map(({ key }) => [key, new Set(phieusOfKho(countedPhieus, key).flatMap(p => p.rows).filter(r => r.maHang).map(r => pxkRowKey(r.maHang, r.soLo)))]))
   const movedIn = Object.fromEntries(PXK_KHO.map(({ key }) => [key, movedInto(countedPhieus, key)]))
   const khoLabel = k => PXK_KHO.find(x => x.key === k)?.label || k
@@ -502,13 +504,25 @@ export default function DoiChieuSoSachTab() {
     return null
   }
   const moveRow = (key, from, to, opt) => upd(cur => ({ ...cur, phieus: moveRowsToKho(cur.phieus, key, from, to, opt) }))
+  // "Hàng thuộc kho X": đặt cả dòng phiếu lẫn thực nhận của mã + lô này về kho X (biên bản nhập hàng / vùng thả phiếu ghi nhầm kho)
+  const recNatural = key => PXK_KHO.find(({ key: k }) => receivedRowsOf(batch, k).some(r => pxkRowKey(r.maHang, r.soLo) === key))?.key || ''
+  const setKhoOf = (key, target) => upd(cur => {
+    let phieus = cur.phieus
+    for (const { key: k } of PXK_KHO) if (k !== target) phieus = moveRowsToKho(phieus, key, k, target)
+    const rk = { ...(cur.recKho || {}) }
+    const nat = recNatural(key)
+    if (!nat || nat === target) delete rk[key]
+    else rk[key] = target
+    return { ...cur, phieus, recKho: rk }
+  })
+  const undoRecKho = key => upd(cur => { const rk = { ...(cur.recKho || {}) }; delete rk[key]; return { ...cur, recKho: rk } })
 
   // Thả / chụp phiếu: thẻ phiếu hiện ngay ("đang đọc…"), tải lên + đọc chạy ngầm — thả tiếp phiếu khác, xem bảng
   // thoải mái; đọc xong dòng hàng tự điền vào. Ảnh / trang scan đọc song song theo nhóm bộ đọc chữ.
   const addPxkFiles = (k, files) => {
     setError('')
     const bid = batchId
-    const rec = receivedRowsOf(batch, k)
+    const rec = recOf(k)
     const bad = files.filter(f => !isPdf(f) && !isImage(f))
     const jobs = files.filter(f => isPdf(f) || isImage(f)).map(f => ({ f, ph: { ...newPxkPhieu({ kho: k, kind: 'dang', name: f.name }), reading: `Đang tải lên… (${fmtMb(f.size)})` } }))
     setZoneNote(n => ({ ...n, [k]: bad.length ? `Bỏ qua ${bad.map(f => f.name).join(', ')}: chỉ nhận PDF hoặc ảnh.` : '' }))
@@ -651,7 +665,7 @@ export default function DoiChieuSoSachTab() {
     if (!batch) return
     const cur = readPxkStore()[batchId]
     if (!cur?.phieus?.length) return
-    const { phieus, changed } = fixAiThousandRows(cur.phieus, k => receivedRowsOf(batch, k))
+    const { phieus, changed } = fixAiThousandRows(cur.phieus, k => recOf(k))
     if (!changed) return
     const fixed = new Map(phieus.filter((p, i) => p !== cur.phieus[i]).map(p => [p.id, p]))
     upd(s => ({ ...s, phieus: s.phieus.map(p => fixed.get(p.id) || p) }))
@@ -668,7 +682,7 @@ export default function DoiChieuSoSachTab() {
     void (async () => {
       const updated = new Map()
       for (const ph of todo) {
-        try { const raw = await rereadStoredPdf(ph); updated.set(ph.id, { ...raw, rows: alignOcrRows(raw.rows, receivedRowsOf(batch, ph.kho)) }) } catch { updated.set(ph.id, { ...ph, autoRead: true }) }
+        try { const raw = await rereadStoredPdf(ph); updated.set(ph.id, { ...raw, rows: alignOcrRows(raw.rows, recOf(ph.kho)) }) } catch { updated.set(ph.id, { ...ph, autoRead: true }) }
       }
       const cur = { ...emptyPxkSession(), ...(readPxkStore()[batchId] || {}) }
       setStore(writePxkSession(batchId, { ...cur, phieus: cur.phieus.map(p => updated.get(p.id) || p) }))
@@ -1020,6 +1034,16 @@ export default function DoiChieuSoSachTab() {
                         <div key={i} className="text-[11px] text-violet-800 max-w-56">↪ Dòng phiếu {m.soPhieu} chuyển từ {khoLabel(m.fromKho)}
                           <button type="button" onClick={() => moveRow(r.key, kho, m.fromKho, { phieuKho: m.fromKho })} className="ml-1 underline text-gray-500 hover:text-gray-800">Trả về</button></div>
                       ))}
+                      {recKho[r.key] === kho && recNatural(r.key) && recNatural(r.key) !== kho && (
+                        <div className="text-[11px] text-violet-800 max-w-56">↪ Thực nhận chuyển từ {khoLabel(recNatural(r.key))} (biên bản nhập hàng ghi {khoLabel(recNatural(r.key))})
+                          <button type="button" onClick={() => undoRecKho(r.key)} className="ml-1 underline text-gray-500 hover:text-gray-800">Trả về</button></div>
+                      )}
+                      {(r.reason ? r.reason.was : r.tags).some(t => t === 'khongNhan' || t === 'khongPxk') && (
+                        <div className="flex flex-wrap items-center justify-center gap-1 text-[11px] text-gray-500">Hàng thuộc:
+                          {PXK_KHO.map(({ key: k, label }) => <button key={k} type="button" onClick={() => setKhoOf(r.key, k)} aria-label={`Hàng ${r.maHang} lô ${r.soLo} thuộc kho ${k}`}
+                            className="px-1.5 py-0.5 rounded border border-gray-300 bg-white hover:border-violet-400 hover:text-violet-800">{label}</button>)}
+                        </div>
+                      )}
                       {(() => { const mv = moveSuggest(kho, r); return mv && <button type="button" onClick={() => moveRow(r.key, mv.from, mv.to)} className="px-2 py-0.5 rounded border border-violet-300 bg-violet-50 text-violet-800 text-[11px] font-semibold max-w-56">{mv.text}</button> })()}
                       {r.reason ? (
                         <div className="text-[11px] text-gray-600 max-w-56">

@@ -411,4 +411,29 @@ describe('Đối chiếu sổ sách (PXK) — cảnh báo hàng SO thiếu "(SO)
     fireEvent.click(within(row).getByRole('button', { name: 'Trả về' }))
     expect('kho' in JSON.parse(store.values.get('pxk_doi_chieu')).b1.phieus[0].rows[0]).toBe(false)
   })
+
+  it('"Hàng thuộc Kho SO": biên bản nhập hàng ghi Kho DTP nhưng hàng là Kho SO — dòng phiếu và thực nhận cùng về Kho SO, trả về được', () => {
+    const p = { maHang: 'P01597', tenHang: 'Premical D3,K2 - Hộp 4 vỉ x 5 ống 10 ml', dvt: 'ONG', soLo: '09826L01', hanDung: '2028-11-22', slHoaDon: 1920, slThucTe: null }
+    store.values.set('goods_receipt_batches', JSON.stringify([{ ...batch, khoLgt: [...batch.khoLgt, p] }]))
+    const ph = { ...newPxkPhieu({ kho: 'C', kind: 'anh', soPhieu: 'XD2611/05914' }), rows: [newPxkRow({ maHang: 'P01597', tenHang: p.tenHang, dvt: 'ONG', soLuong: 1920, soLo: '09826L01', hanDung: '2028-11-22' })] }
+    store.values.set('pxk_doi_chieu', JSON.stringify({ b1: { phieus: [ph], scan: { C: null, DTP: null, SO: null }, checked: [] } }))
+    render(<DoiChieuSoSachTab />)
+    const result = screen.getByRole('region', { name: 'Kết quả đối chiếu' })
+    fireEvent.click(within(result).getByRole('button', { name: /^Kho C/ }))
+    fireEvent.click(within(result).getByRole('button', { name: 'Hàng P01597 lô 09826L01 thuộc kho SO' }))
+    const saved = JSON.parse(store.values.get('pxk_doi_chieu')).b1
+    expect(saved.phieus[0].rows[0].kho).toBe('SO')
+    expect(Object.values(saved.recKho)).toEqual(['SO'])
+    expect(within(result).queryByText('P01597')).toBeNull() // Kho C hết lệch
+    fireEvent.click(within(result).getByRole('button', { name: /^Kho SO/ }))
+    const row = within(result).getByText('P01597').closest('tr')
+    expect(within(row).getByText('Khớp')).toBeInTheDocument()
+    expect(row.textContent).toMatch(/Thực nhận chuyển từ Kho DTP/)
+    fireEvent.click(within(result).getByRole('button', { name: /^Kho DTP/ }))
+    expect(within(result).queryByText('P01597')).toBeNull() // Kho DTP không còn "Không có trên PXK"
+    fireEvent.click(within(result).getByRole('button', { name: /^Kho SO/ }))
+    const row2 = within(result).getByText('P01597').closest('tr')
+    fireEvent.click(within(within(row2).getByText(/Thực nhận chuyển từ Kho DTP/)).getByRole('button', { name: 'Trả về' }))
+    expect(JSON.parse(store.values.get('pxk_doi_chieu')).b1.recKho).toEqual({})
+  })
 })
