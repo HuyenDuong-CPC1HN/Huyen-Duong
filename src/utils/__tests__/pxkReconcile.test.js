@@ -344,4 +344,10 @@ describe('soMaOf — hàng SO không ghi "(SO)" trong tên', () => {
     expect(receivedRowsOf(batch, 'C', null, rk).map(r => r.maHang)).toEqual(['C1'])
     expect([...khoMaHang(batch, 'SO', null, rk)]).toEqual(['P01597'])
   })
+
+  it('thứ tự dòng như biên bản nhập hàng; dòng chỉ có trên phiếu / file quét xếp sau theo mã', () => {
+    const received = [{ maHang: 'Z9', soLo: 'L1', soLuong: 1 }, { maHang: 'A1', soLo: 'L1', soLuong: 2 }, { maHang: 'M5', soLo: 'L1', soLuong: 3 }]
+    const phieus = [phieu('X1', [{ maHang: 'A1', soLo: 'L1', soLuong: 2 }, { maHang: 'K0', soLo: 'L9', soLuong: 1 }, { maHang: 'B2', soLo: 'L9', soLuong: 1 }])]
+    expect(reconcilePxk({ received, phieus }).map(r => r.maHang)).toEqual(['Z9', 'A1', 'M5', 'B2', 'K0'])
+  })
 })

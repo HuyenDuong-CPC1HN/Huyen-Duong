@@ -192,7 +192,12 @@ export function reconcilePxk({ received = [], scanned = null, phieus = [] }) {
       rows.push({ key: k, maHang: s.maHang, tenHang: s.tenHang, dvt: '', soLo: s.soLo, hanDung: '', a: 0, b: s.soLuong, c: null, phieus: [], pLo: '', pHd: '', tags: ['quet'] })
     }
   }
-  return rows.sort((x, y) => x.maHang.localeCompare(y.maHang) || String(x.soLo).localeCompare(String(y.soLo)))
+  // Thứ tự như biên bản nhập hàng (tab Nhập hàng / file biên bản đã xuất): dòng có thực nhận giữ đúng thứ tự trong biên bản;
+  // dòng chỉ có trên phiếu / chỉ có trong file quét xếp sau, theo mã hàng + lô.
+  const nRec = rows.findIndex(r => r.a === 0 && !rec.has(r.key))
+  const head = nRec < 0 ? rows : rows.slice(0, nRec)
+  const tail = nRec < 0 ? [] : rows.slice(nRec)
+  return [...head, ...tail.sort((x, y) => x.maHang.localeCompare(y.maHang) || String(x.soLo).localeCompare(String(y.soLo)))]
 }
 
 const vn = n => (n === null || n === undefined ? '—' : Number(n).toLocaleString('vi-VN'))
