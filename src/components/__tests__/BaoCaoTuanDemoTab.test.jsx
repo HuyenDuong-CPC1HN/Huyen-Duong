@@ -229,4 +229,25 @@ describe('BaoCaoTuanDemoTab', () => {
     expect(screen.getByTestId('warn-vtpC')).toHaveTextContent('1 vận đơn ngày tạo ngoài tuần')
     expect(screen.getByTestId('warn-dtt')).toHaveTextContent('nên xuất từ 21/11')
   })
+
+  it('Đơn SO: đơn TMĐT không rõ mã khách chọn được shop (từng đơn / tick nhiều đơn), tính vào shop đã chọn, lưu lại', () => {
+    seed()
+    put('so', [
+      { kien: 'S1', boc: '', dong: '', dt: 'Đơn TMĐT', tao: '', mvd: '', maKh: 'L00702', kh: '', ngay: '2026-12-01' },
+      { kien: 'X1', boc: '', dong: '', dt: 'Đơn TMĐT', tao: '', mvd: 'TTVN1', maKh: '', kh: '', ngay: '2026-12-01' },
+      { kien: 'X2', boc: '', dong: '', dt: 'Đơn TMĐT', tao: '', mvd: 'SPXVN9', maKh: '', kh: '', ngay: '2026-12-01' },
+    ])
+    render(<BaoCaoTuanDemoTab />)
+    fireEvent.click(screen.getByRole('button', { name: /^Đơn SO/ }))
+    fireEvent.click(screen.getAllByRole('button', { name: 'Shop khác' })[0])
+    const ds = screen.getByTestId('ds-shop-khac')
+    fireEvent.change(within(ds).getByLabelText('Shop của đơn X1'), { target: { value: 'L00671' } })
+    expect(JSON.parse(store.values.get('bctuan_so_gan_shop'))).toEqual({ X1: 'L00671' })
+    fireEvent.click(within(screen.getByTestId('ds-shop-khac')).getByLabelText('Tick đơn X2'))
+    fireEvent.change(within(screen.getByTestId('ds-shop-khac')).getByLabelText('Shop để gán các đơn đã tick'), { target: { value: 'L00702' } })
+    fireEvent.click(within(screen.getByTestId('ds-shop-khac')).getByRole('button', { name: 'Áp dụng' }))
+    expect(JSON.parse(store.values.get('bctuan_so_gan_shop'))).toEqual({ X1: 'L00671', X2: 'L00702' })
+    expect(within(screen.getByTestId('ds-shop-khac')).getByText(/đã chọn shop 2/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Shop khác' })).toBeNull() // Shop khác hết đơn
+  })
 })

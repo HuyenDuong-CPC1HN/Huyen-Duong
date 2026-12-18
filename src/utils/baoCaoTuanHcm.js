@@ -868,7 +868,8 @@ export function donDat(orders, now = new Date()) {
 // Sàn TMĐT chỉ đếm theo shop (Mã khách hàng); đơn website lấy trạng thái, lý do, tỉnh từ cod_SPX (ghép Mã vận đơn).
 // Đơn website giao qua SPX (file cod_SPX), VTP (file VTP Kho C / Kho DTP) hoặc giao trực tiếp (Danh sách giao hàng, áp danh sách
 // Nhân viên giao hàng / NV hỗ trợ kho HCM như luồng Đơn truyền thống: người ngoài 2 danh sách loại hẳn).
-export function buildBaoCaoSo({ files = {}, rosterSet = new Set(), range = null, staff = [], hoTro = [], now = new Date() }) {
+// ganShop: { [mã kiện]: mã shop } — anh tự chọn shop cho đơn TMĐT không rõ mã khách (Shop khác); đơn đã chọn tính vào shop đó.
+export function buildBaoCaoSo({ files = {}, rosterSet = new Set(), range = null, staff = [], hoTro = [], now = new Date(), ganShop = {} }) {
   const useRoster = rosterSet && rosterSet.size > 0
   const spx = new Map((files.spx?.rows || []).map(r => [r.mvd, r]))
   const vtp = new Map([...(files.vtpC?.rows || []), ...(files.vtpD?.rows || [])].map(r => [r.mvd, r]))
@@ -893,7 +894,8 @@ export function buildBaoCaoSo({ files = {}, rosterSet = new Set(), range = null,
   const notes = { other: 0, mismatch: [], khac: 0, spxMiss: 0, huy: 0, rosterEmpty: !useRoster, ngoaiTuan: 0 }
   const qua = { spx: 0, vtp: 0, tt: 0 }
   const shopMap = new Map(TMDT_SHOPS.map(x => [x.code, { ...x, tong: 0 }]))
-  const shopKhac = { code: '', label: 'Shop khác', tong: 0, ma: {}, ds: [] } // ma: mã khách hàng ngoài 4 shop → { n, kh } để anh biết là shop nào
+  const shopKhac = { code: '', label: 'Shop khác', tong: 0, ma: {}, ds: [] }
+  const shopKhacDs = [] // mọi đơn TMĐT không thuộc mã 4 shop (kể cả đã chọn shop) — để chọn / đổi shop // ma: mã khách hàng ngoài 4 shop → { n, kh } để anh biết là shop nào
   const web = []
   let tmdt = 0
   for (const r of byKien.values()) {
@@ -906,7 +908,10 @@ export function buildBaoCaoSo({ files = {}, rosterSet = new Set(), range = null,
     if (dv.includes('tmdt')) {
       tmdt++
       const sh = shopMap.get(str(r.maKh))
+      const gan = !sh && ganShop[r.kien] && shopMap.get(ganShop[r.kien])
+      if (!sh) shopKhacDs.push({ kien: r.kien, mvd: r.mvd || '', maKh: str(r.maKh), kh: str(r.kh), ngay: r.ngay || '', gan: gan ? gan.code : '' })
       if (sh) sh.tong++
+      else if (gan) gan.tong++
       else {
         shopKhac.tong++
         const m = shopKhac.ma[str(r.maKh) || '(trống)'] ||= { n: 0, kh: str(r.kh) }
@@ -1004,7 +1009,7 @@ export function buildBaoCaoSo({ files = {}, rosterSet = new Set(), range = null,
       // file tải trước khi có Đơn đạt chưa lưu các mốc thời gian → cần tải lại
       taiLai: [...(files.so?.rows?.length && !('taoLuc' in files.so.rows[0]) ? ['so'] : []), ...(files.spx?.rows?.length && !('giao' in files.spx.rows[0]) ? ['spx'] : [])],
     },
-    tong, tmdt, shops, web: w, qua, webTinh: new Set(web.map(o => o.tinh)).size, tuyen, best, worst, byDay, from, to,
+    tong, tmdt, shops, shopKhacDs, web: w, qua, webTinh: new Set(web.map(o => o.tinh)).size, tuyen, best, worst, byDay, from, to,
     lastDay: byDay[byDay.length - 1]?.ngay || '', vanDe, notes: { ...notes, ngoaiDs: [...ngoaiDs.values()].sort((a, b) => b.n - a.n) },
   }
 }

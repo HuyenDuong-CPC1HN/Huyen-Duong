@@ -15,6 +15,7 @@ const ROSTER_KEY = 'unified_trial_hcm_staff_roster' // dùng chung với tab Chi
 const STAFF_KEY = 'bctuan_giaohang_staff'
 const HOTRO_KEY = 'bctuan_hotro_kho_hcm' // Nhân viên hỗ trợ kho HCM: được tính đơn, gộp dòng NV hỗ trợ giao
 const NVKD_KEY = 'bctuan_nvkd'
+const GAN_SHOP_KEY = 'bctuan_so_gan_shop' // { mã kiện: mã shop } — shop anh chọn cho đơn TMĐT không rõ mã khách
 const EDIT_KEY = 'bctuan_vande_edit' // phần anh sửa ở mục Vấn đề phát sinh, theo mã kiện
 const WEEKS_KEY = 'bctuan_hcm_weeks'
 const TITLE_KEY = 'bctuan_hcm_title'
@@ -168,6 +169,8 @@ export default function BaoCaoTuanDemoTab() {
   const [showNgoai, setShowNgoai] = useState(false)
   const [showMiss, setShowMiss] = useState(false)
   const [nvkd, setNvkd] = useState(() => readJson(NVKD_KEY, {}))
+  const [ganShop, setGanShop] = useState(() => readJson(GAN_SHOP_KEY, {}))
+  const saveGanShop = changes => { const next = { ...readJson(GAN_SHOP_KEY, {}) }; for (const [k, v] of Object.entries(changes)) { if (v) next[k] = v; else delete next[k] } setGanShop(next); opsStore.setItem(GAN_SHOP_KEY, JSON.stringify(next)) }
   const [edits, setEdits] = useState(() => readJson(EDIT_KEY, {}))
   const [weeks, setWeeks] = useState(() => readJson(WEEKS_KEY, []))
   const [title, setTitle] = useState(() => opsStore.getItem(TITLE_KEY) || 'CPC1HN Logistics — Kho HCM')
@@ -187,7 +190,7 @@ export default function BaoCaoTuanDemoTab() {
   const rosterSet = useMemo(() => parseStaffRoster(rosterText), [rosterText])
 
   const rTT = useMemo(() => (files.dsgh?.rows?.length ? buildBaoCaoTuanHcm({ files, rosterSet, staff, hoTro, range, boWebSpx: true, manual, tuyenGan: gan }) : null), [files, rosterSet, staff, hoTro, range, manual, gan])
-  const rSO = useMemo(() => (files.so?.rows?.length ? buildBaoCaoSo({ files, rosterSet, range, staff, hoTro }) : null), [files, rosterSet, range, staff, hoTro])
+  const rSO = useMemo(() => (files.so?.rows?.length ? buildBaoCaoSo({ files, rosterSet, range, staff, hoTro, ganShop }) : null), [files, rosterSet, range, staff, hoTro, ganShop])
   const liveFrom = rTT?.from || rSO?.from || ''
   const liveTo = rTT?.to || rSO?.to || ''
   // File đếm thẳng (VTP Kho C / Kho DTP, Báo cáo đóng gói) phải xuất đúng tuần báo cáo: lệch kỳ / có dòng ngoài tuần thì cảnh báo ngay ở ô
@@ -513,7 +516,7 @@ export default function BaoCaoTuanDemoTab() {
             <div ref={reportRef}>
               {flow === 'tt'
                 ? <ReportTT r={shown} title={title} weekLabel={weekLabel} nvkd={nvkd} onNvkd={saveNvkd} edits={edits} onEdit={saveEdit} onGan={entry ? undefined : saveGan} />
-                : <ReportSO r={shown} title={title} weekLabel={weekLabel} nvkd={nvkd} onNvkd={saveNvkd} edits={edits} onEdit={saveEdit} />}
+                : <ReportSO r={shown} title={title} weekLabel={weekLabel} nvkd={nvkd} onNvkd={saveNvkd} edits={edits} onEdit={saveEdit} onGanShop={entry ? null : saveGanShop} />}
             </div>
             {flow === 'so' && shown.dat && <DonDatTracker dat={shown.dat} fileName={`DonChuaDat_${from}_${to}`} />}
             <div className="rounded-xl border border-gray-200 bg-white px-3.5 py-3 text-xs text-gray-600">

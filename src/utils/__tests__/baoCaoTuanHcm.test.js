@@ -398,6 +398,11 @@ describe('baoCaoTuanHcm — luồng Đơn SO', () => {
     expect(r.shops.map(s => [s.label, s.tong])).toEqual([['Zentokid Vietnam Shopee', 1], ['Zentokid Vietnam', 1], ['Dược Phẩm CPC1HN', 0], ['DTP Sức Khỏe', 0], ['Shop khác', 1]])
     expect(r.shops[4].ma).toEqual([{ ma: 'L09999', kh: 'Khách hàng website', n: 1 }]) // Shop khác ghi rõ mã + tên khách
     expect(r.shops[4].ds).toMatchObject([{ kien: 'S3', maKh: 'L09999', ngay: '2026-12-01' }]) // danh sách từng đơn
+    // anh chọn shop cho đơn không rõ mã: tính vào shop đó, Shop khác hết đơn
+    const r2 = buildBaoCaoSo({ files, rosterSet: parseStaffRoster(`${KHO}\n${KHO2}`), ganShop: { S3: 'L00703' } })
+    expect(r2.shops.map(s => [s.label, s.tong])).toEqual([['Zentokid Vietnam Shopee', 1], ['Zentokid Vietnam', 1], ['Dược Phẩm CPC1HN', 1], ['DTP Sức Khỏe', 0]])
+    expect(r2.shopKhacDs).toMatchObject([{ kien: 'S3', gan: 'L00703' }])
+    expect(r2.tmdt).toBe(r.tmdt)
     expect(r.web).toMatchObject({ tong: 2, tb: 1, dang: 1 })
     expect(r.tong).toBe(5)
     expect(r.notes).toMatchObject({ other: 1, khac: 1, huy: 1, spxMiss: 1 })

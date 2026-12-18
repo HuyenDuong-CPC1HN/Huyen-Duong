@@ -564,7 +564,7 @@ function Stack({ n, da, dang, tb, h = 'h-3' }) {
   )
 }
 
-export function ReportSO({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit }) {
+export function ReportSO({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit, onGanShop = null }) {
   const w = r.web
   const tbBy = new Map()
   for (const v of r.vanDe) for (const x of v.web) tbBy.set(x.ttGoc || 'Thất bại', (tbBy.get(x.ttGoc || 'Thất bại') || 0) + 1)
@@ -572,9 +572,15 @@ export function ReportSO({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit }) {
   const shops = [...r.shops].filter(s => s.tong || s.code).sort((a, b) => b.tong - a.tong).map((s, i) => ({ ...s, color: s.code ? SHOP_COLOR[i % 4] : SHOP_COLOR[4] }))
   // Shop khác: bấm tên để xem từng đơn (mã kiện, mã vận đơn, mã + tên khách, ngày), tải Excel — chỉ trên app
   const [openKhac, setOpenKhac] = useState(false)
-  const khacDs = shops.find(s => !s.code && s.ds?.length)?.ds || []
+  const [tick, setTick] = useState([])
+  const [ganTo, setGanTo] = useState('')
+  // Đơn TMĐT không rõ mã khách: chọn shop theo tên (từng đơn, hoặc tick nhiều đơn rồi gán 1 lần); đã chọn thì tính vào shop đó
+  const khacDs = r.shopKhacDs || shops.find(s => !s.code && s.ds?.length)?.ds || []
+  const shopList = r.shops.filter(s => s.code)
+  const shopName = code => shopList.find(s => s.code === code)?.label || ''
+  const nGan = khacDs.filter(x => x.gan).length
   const xuatKhac = () => {
-    const ws = XLSX.utils.json_to_sheet(khacDs.map(x => ({ 'Mã kiện': x.kien, 'Mã vận đơn': x.mvd, 'Mã khách hàng': x.maKh, 'Tên khách hàng': x.kh, 'Ngày tạo': x.ngay ? x.ngay.split('-').reverse().join('/') : '' })))
+    const ws = XLSX.utils.json_to_sheet(khacDs.map(x => ({ 'Mã kiện': x.kien, 'Mã vận đơn': x.mvd, 'Mã khách hàng': x.maKh, 'Tên khách hàng': x.kh, 'Ngày tạo': x.ngay ? x.ngay.split('-').reverse().join('/') : '', 'Shop đã chọn': shopName(x.gan) })))
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Shop_khac'); XLSX.writeFile(wb, 'Don_TMDT_Shop_khac.xlsx')
   }
   const parts = [...shops.filter(s => s.tong).map(s => ({ label: s.label, tong: s.tong, color: s.color })), ...(w.tong ? [{ label: 'Website', tong: w.tong, color: WEB_COLOR }] : [])]
@@ -609,19 +615,40 @@ export function ReportSO({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit }) {
             <div className="flex items-baseline justify-between gap-2"><b className="text-sm">Sàn TMĐT — theo shop</b><span className="text-[26px] font-extrabold tabular-nums">{fmt(r.tmdt)}</span></div>
             <div className="grid grid-cols-[minmax(0,150px)_minmax(0,1fr)_auto_auto] gap-x-2.5 gap-y-2 items-center text-[13px]">
               {shops.map(s => [
-                <div key={`${s.label}-n`} className="font-semibold truncate" title={s.label}>{!s.code && s.ds?.length ? <button type="button" onClick={() => setOpenKhac(v => !v)} aria-expanded={openKhac} className="font-semibold underline decoration-dotted">{s.label}</button> : s.label}<div className="text-[11px] font-normal text-slate-400 whitespace-normal">{s.code || (s.ma?.length ? s.ma.map(m => `${m.ma}${m.kh ? ` ${m.kh}` : ''} (${m.n})`).join(' · ') : 'mã khách khác')}</div></div>,
+                <div key={`${s.label}-n`} className="font-semibold truncate" title={s.label}>{!s.code && khacDs.length ? <button type="button" onClick={() => setOpenKhac(v => !v)} aria-expanded={openKhac} className="font-semibold underline decoration-dotted">{s.label}</button> : s.label}<div className="text-[11px] font-normal text-slate-400 whitespace-normal">{s.code || (s.ma?.length ? s.ma.map(m => `${m.ma}${m.kh ? ` ${m.kh}` : ''} (${m.n})`).join(' · ') : 'mã khách khác')}</div></div>,
                 <div key={`${s.label}-b`} className="h-3 rounded-full bg-slate-100 overflow-hidden"><i className="block h-full rounded-full" style={{ width: `${(s.tong / maxShop) * 100}%`, background: s.color }} /></div>,
                 <div key={`${s.label}-v`} className="text-right font-extrabold tabular-nums">{fmt(s.tong)}</div>,
                 <div key={`${s.label}-p`} className="text-right text-xs text-slate-500 tabular-nums min-w-[44px]">{pct(r.tmdt ? s.tong / r.tmdt : 0)}</div>,
               ])}
             </div>
+            {khacDs.length > 0 && !shops.some(x => !x.code && x.tong) && (
+              <button type="button" onClick={() => setOpenKhac(v => !v)} className="self-start text-[11.5px] text-[#1d6fd1] underline" data-noexport="1">Đơn không rõ mã khách: {fmt(khacDs.length)} (đã chọn shop {fmt(nGan)}) — {openKhac ? 'ẩn' : 'xem / đổi shop'}</button>
+            )}
             {openKhac && khacDs.length > 0 && (
               <div className="rounded-lg border border-slate-200 p-2 flex flex-col gap-1.5 text-xs" data-noexport="1" data-testid="ds-shop-khac">
-                <div className="flex flex-wrap items-center gap-2"><b>Đơn TMĐT của Shop khác — {fmt(khacDs.length)} đơn</b><span className="text-slate-500">Mã khách hàng ngoài 4 shop. Chỉ hiện trên app.</span>
+                <div className="flex flex-wrap items-center gap-2"><b>Đơn TMĐT không rõ mã khách — {fmt(khacDs.length)} đơn · đã chọn shop {fmt(nGan)}</b>
+                  <span className="text-slate-500">Chọn shop cho từng đơn, hoặc tick nhiều đơn rồi gán 1 lần. Đơn đã chọn tính vào shop đó. Chỉ hiện trên app.</span>
                   <button type="button" className="sheet-tab-action ml-auto" onClick={xuatKhac}>Tải Excel</button></div>
+                {onGanShop && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span>Gán {fmt(tick.length)} đơn đã tick vào</span>
+                    <select value={ganTo} onChange={e => setGanTo(e.target.value)} aria-label="Shop để gán các đơn đã tick" className="border border-slate-200 rounded-md px-2 py-1 bg-white">
+                      <option value="">— chọn shop —</option>{shopList.map(x => <option key={x.code} value={x.code}>{x.label}</option>)}<option value="-">Bỏ chọn (về Shop khác)</option>
+                    </select>
+                    <button type="button" className="sheet-tab-action is-primary" disabled={!tick.length || !ganTo} onClick={() => { onGanShop(Object.fromEntries(tick.map(k => [k, ganTo === '-' ? '' : ganTo]))); setTick([]) }}>Áp dụng</button>
+                  </div>
+                )}
                 <div className="overflow-x-auto max-h-72 overflow-y-auto"><table className="w-full border-collapse">
-                  <thead className="sticky top-0 bg-white"><tr className="text-left text-slate-500">{['Mã kiện', 'Mã vận đơn', 'Mã khách hàng', 'Tên khách hàng', 'Ngày tạo'].map(h => <th key={h} className="px-2 py-1 font-semibold whitespace-nowrap">{h}</th>)}</tr></thead>
-                  <tbody>{khacDs.map(x => <tr key={x.kien} className="border-t border-slate-100"><td className="px-2 py-1 font-mono">{x.kien}</td><td className="px-2 py-1 font-mono">{x.mvd || '—'}</td><td className="px-2 py-1 font-mono">{x.maKh || '—'}</td><td className="px-2 py-1">{x.kh}</td><td className="px-2 py-1">{x.ngay ? x.ngay.slice(8, 10) + '/' + x.ngay.slice(5, 7) : ''}</td></tr>)}</tbody>
+                  <thead className="sticky top-0 bg-white"><tr className="text-left text-slate-500">
+                    {onGanShop && <th className="px-2 py-1"><input type="checkbox" aria-label="Tick tất cả đơn không rõ mã khách" checked={tick.length === khacDs.length} onChange={e => setTick(e.target.checked ? khacDs.map(x => x.kien) : [])} /></th>}
+                    {['Mã kiện', 'Mã vận đơn', 'Mã khách hàng', 'Tên khách hàng', 'Ngày tạo', 'Thuộc shop'].map(h => <th key={h} className="px-2 py-1 font-semibold whitespace-nowrap">{h}</th>)}</tr></thead>
+                  <tbody>{khacDs.map(x => <tr key={x.kien} className={`border-t border-slate-100 ${x.gan ? 'bg-emerald-50/60' : ''}`}>
+                    {onGanShop && <td className="px-2 py-1"><input type="checkbox" aria-label={`Tick đơn ${x.kien}`} checked={tick.includes(x.kien)} onChange={() => setTick(t => (t.includes(x.kien) ? t.filter(k => k !== x.kien) : [...t, x.kien]))} /></td>}
+                    <td className="px-2 py-1 font-mono">{x.kien}</td><td className="px-2 py-1 font-mono">{x.mvd || '—'}</td><td className="px-2 py-1 font-mono">{x.maKh || '—'}</td><td className="px-2 py-1">{x.kh}</td><td className="px-2 py-1">{x.ngay ? x.ngay.slice(8, 10) + '/' + x.ngay.slice(5, 7) : ''}</td>
+                    <td className="px-2 py-1">{onGanShop
+                      ? <select value={x.gan || ''} onChange={e => onGanShop({ [x.kien]: e.target.value })} aria-label={`Shop của đơn ${x.kien}`} className="border border-slate-200 rounded-md px-1.5 py-0.5 bg-white"><option value="">— Shop khác —</option>{shopList.map(sh => <option key={sh.code} value={sh.code}>{sh.label}</option>)}</select>
+                      : shopName(x.gan) || '—'}</td>
+                  </tr>)}</tbody>
                 </table></div>
               </div>
             )}
