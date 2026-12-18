@@ -51,7 +51,8 @@ describe('ShipCodTab', () => {
     expect(JSON.parse(store.values.get('shipcod_ledger')).orders.V1.vd).toBe(true)
     const vd2 = screen.getByTestId('cod-vande')
     expect(within(vd2).getByText(/1 đơn đã gắn cờ/)).toBeInTheDocument()
-    expect(within(vd2).getByText('Mã đơn: DH0099')).toBeInTheDocument() // VTP-U hiện thêm Mã đơn hàng
+    expect(within(vd2).getByText('DH0099')).toBeInTheDocument() // VTP-U: cột Mã đơn
+    expect(within(vd2).getAllByRole('columnheader').map(h => h.textContent)).toContain('Mã đơn')
     const flag = within(vd2).getAllByLabelText('Gắn cờ Vấn đề phát sinh — V1')[0]
     expect(flag).toHaveAttribute('aria-pressed', 'true') // cờ đỏ
     vi.spyOn(window, 'confirm').mockReturnValue(true)

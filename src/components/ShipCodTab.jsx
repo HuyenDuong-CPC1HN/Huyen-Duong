@@ -41,7 +41,6 @@ function defaultRange() {
   return { from: addDays(to, -6), to }
 }
 
-const MaDon = ({ o }) => (o.maDon ? <div className="text-[11.5px] font-normal text-slate-500 whitespace-normal break-all">Mã đơn: {o.maDon}</div> : null)
 const Hg = ({ dv }) => <span className={`text-[11px] font-extrabold rounded px-1.5 py-px mr-1.5 ${HG_CLS[dv]}`}>{HANG_NGAN[dv]}</span>
 
 // Cờ ⚑ như mẫu chị gửi: chưa gắn là cờ xám viền, đã gắn là cờ đỏ
@@ -226,10 +225,11 @@ export default function ShipCodTab() {
                 </button>
                 {open[g.k] && (list.length ? (
                   <div className="overflow-x-auto border-t border-slate-100 px-2 pb-2"><table className="w-full text-[13px] border-collapse">
-                    <thead><tr><th className={th}>Mã vận đơn</th><th className={th}>Người nhận · tỉnh</th><th className={th}>Tình trạng</th><th className={th}>Xử lý</th></tr></thead>
+                    <thead><tr><th className={th}>Mã vận đơn</th><th className={th}>Mã đơn</th><th className={th}>Người nhận · tỉnh</th><th className={th}>Tình trạng</th><th className={th}>Xử lý</th></tr></thead>
                     <tbody>{list.map(o => (
                       <tr key={o.mvd} className={done(g.k, o) ? 'opacity-70' : ''}>
-                        <td className={`${td} whitespace-nowrap font-semibold`}><Hg dv={o.dv} />{o.mvd}<MaDon o={o} /></td>
+                        <td className={`${td} whitespace-nowrap font-semibold`}><Hg dv={o.dv} />{o.mvd}</td>
+                  <td className={`${td} text-[12.5px] text-slate-600 break-all`}>{o.maDon || <span className="text-slate-300">—</span>}</td>
                         <td className={td}>{o.nn}<div className="text-xs text-slate-500">{o.tinh}</div></td>
                         <td className={td}>{info(g.k, o)}</td>
                         <td className={td}>{act(g.k, o)}</td>
@@ -284,12 +284,13 @@ export default function ShipCodTab() {
         {vdGroups.length ? vdGroups.map(g => (
           <div key={g.n} className="flex flex-col">
             <div className="rounded-lg bg-slate-100 px-3 py-1.5 text-sm font-bold">{g.n} — {fmt(g.l.length)} đơn</div>
-            <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-[13px] border-collapse">
-              <thead><tr><th className={th}>Ngày tạo</th><th className={th}>Mã vận đơn</th><th className={th}>Vấn đề</th><th className={th}>Nhóm</th><th className={th}>Tỉnh</th><th className={th}>Trạng thái</th><th className={th} /></tr></thead>
+            <div className="overflow-x-auto"><table className="w-full min-w-[860px] text-[13px] border-collapse">
+              <thead><tr><th className={th}>Ngày tạo</th><th className={th}>Mã vận đơn</th><th className={th}>Mã đơn</th><th className={th}>Vấn đề</th><th className={th}>Nhóm</th><th className={th}>Tỉnh</th><th className={th}>Trạng thái</th><th className={th} /></tr></thead>
               <tbody>{g.l.map(o => (
                 <tr key={o.mvd}>
                   <td className={`${td} whitespace-nowrap`}>{dm(o.ngay)}</td>
-                  <td className={`${td} whitespace-nowrap font-semibold`}><Hg dv={o.dv} />{o.mvd}<MaDon o={o} /></td>
+                  <td className={`${td} whitespace-nowrap font-semibold`}><Hg dv={o.dv} />{o.mvd}</td>
+                  <td className={`${td} text-[12.5px] text-slate-600 break-all`}>{o.maDon || <span className="text-slate-300">—</span>}</td>
                   <td className={td}><input key={`${o.mvd}-${vdText(o, TL)}`} defaultValue={vdText(o, TL)} aria-label={`Vấn đề — ${o.mvd}`} className="w-full border border-slate-200 rounded px-1.5 py-0.5"
                     onBlur={e => { if (e.target.value !== vdText(o, TL)) upd(o.mvd, { vdText: e.target.value }) }} /></td>
                   <td className={td}><select value={vdNhom(o, TL)} aria-label={`Nhóm vấn đề — ${o.mvd}`} className="w-full border border-slate-200 rounded px-1 py-0.5 bg-white" onChange={e => upd(o.mvd, { vdNhom: e.target.value })}>{VAN_DE_SHOW.map(n => <option key={n}>{n}</option>)}</select></td>

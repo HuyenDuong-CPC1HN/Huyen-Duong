@@ -105,6 +105,12 @@ describe('baoCaoTuanHcm — dựng báo cáo', () => {
   const r = buildBaoCaoTuanHcm({ files, rosterSet, staff, hoTro })
   const g = Object.fromEntries(r.groups.map(x => [x.key, x]))
 
+  it('Vấn đề phát sinh: vận đơn VTP mang Mã đơn hàng (cột Mã đơn), đơn khác để trống', () => {
+    const rows = r.vanDe.flatMap(v => v.rows)
+    expect(rows.find(x => x.mvd === '111').maDon).toBe('X1')
+    expect(rows.filter(x => x.src !== 'vtp').every(x => x.maDon === '')).toBe(true)
+  })
+
   it('lọc đơn xuất kho HCM theo người đóng hàng (bốc không xét): loại đơn văn phòng / kho khác, đơn huỷ không tính', () => {
     expect(r.notes.other).toBe(2) // K9 (bốc + đóng văn phòng), K10 (bốc kho HCM nhưng đóng văn phòng)
     expect(r.notes.mismatch).toEqual([])

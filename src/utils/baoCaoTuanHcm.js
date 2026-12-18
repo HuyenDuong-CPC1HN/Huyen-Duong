@@ -644,7 +644,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
         if (st === 'huy') { notes.huy++; continue }
         const o = {
           kien: `VTP-${v.mvd}`, mvd: v.mvd, ngay: v.ngay || '', kh: m?.row.kh || v.nn || '', nn: v.nn || '', tinh: cleanTinh(v.tinh), thuHo: 0, by: '', ten: '', kho: false,
-          group, st, ttGoc: v.tt, reason: v.lyDo || `${v.tt} — VTP không ghi lý do`, lyDoTrong: !v.lyDo, src: 'vtp', web: false, kenh: group === 'vtpD' ? 'dtp' : 'c',
+          group, st, ttGoc: v.tt, reason: v.lyDo || `${v.tt} — VTP không ghi lý do`, lyDoTrong: !v.lyDo, src: 'vtp', web: false, kenh: group === 'vtpD' ? 'dtp' : 'c', maDon: v.maDon || '',
         }
         // số đơn: file CB theo mã vận đơn → Bảng check kiện hàng (số hoá đơn cùng mã vận đơn) → Mã đơn hàng của VTP
         let w = cbByMvd.get(code) || (m ? m.don.size : 0)
@@ -785,7 +785,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
     const nhom = layHangLoi(o.ttGoc) ? VAN_DE[6] : o.lyDoTrong ? VAN_DE[5] : vanDeNhom(o.reason)
     const g = vdMap.get(nhom) || { nhom, rows: [], web: [] }
     const by = o.src === 'vtp' ? groups[o.group].label : o.src === 'spx' ? 'SPX' : o.by
-    const row = { kien: o.kien, mvd: o.mvd, ngay: o.ngay, kh: o.kh, nn: o.nn, vanDe: o.reason, src: o.src, by, tinh: o.tinh, ttGoc: o.ttGoc || '', kenh: o.kenh, n: o.n || 1 }
+    const row = { kien: o.kien, mvd: o.mvd, ngay: o.ngay, kh: o.kh, nn: o.nn, vanDe: o.reason, src: o.src, by, tinh: o.tinh, ttGoc: o.ttGoc || '', kenh: o.kenh, n: o.n || 1, maDon: o.src === 'vtp' ? o.maDon || '' : '' } // Mã đơn hàng: chỉ vận đơn VTP
     ;(o.web ? g.web : g.rows).push(row)
     vdMap.set(nhom, g)
   }

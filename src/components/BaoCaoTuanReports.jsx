@@ -145,7 +145,7 @@ export function DayChart({ byDay, lastDay, series, rate, fadeKeys }) {
 
 // Mục "Các vấn đề phát sinh": mỗi đơn thất bại 1 dòng, nút ✎ Sửa để sửa khách hàng, vấn đề, nhóm, NV kinh doanh, tỉnh, trạng thái.
 // Phần sửa lưu theo mã kiện (edits), "↺ Gốc" trả về đúng dữ liệu file. Nút Sửa không đưa vào ảnh báo cáo (data-noexport).
-function EditRow({ x, nvkd, onSave, onCancel, onReset }) {
+function EditRow({ x, nvkd, onSave, onCancel, onReset, showMaDon = false }) {
   const [f, setF] = useState({ kh: x.kh, vanDe: x.vanDe, nhom: x.nhom, nv: nvkd || '', tinh: x.tinh, tt: x.tt })
   const set = k => e => setF(v => ({ ...v, [k]: e.target.value }))
   const inp = 'w-full min-w-[90px] text-[13.5px] border border-blue-300 rounded-md px-1.5 py-0.5 bg-white'
@@ -153,6 +153,7 @@ function EditRow({ x, nvkd, onSave, onCancel, onReset }) {
     <tr className="align-top bg-blue-50/60">
       <td className={`${td} text-slate-500 whitespace-nowrap`}>{dm(x.ngay)}</td>
       <td className={td}><input value={f.kh} onChange={set('kh')} aria-label="Sửa khách hàng" className={inp} /><div className="text-[11px] text-slate-400">{x.mvd ? `Mã vận đơn ${x.mvd}` : `Mã kiện ${x.kien}`}{x.n > 1 ? ` · ${x.n} đơn` : ''}</div></td>
+      {showMaDon && <td className={`${td} text-[12.5px] break-all`}>{x.maDon || <span className="text-slate-300">—</span>}</td>}
       <td className={td}><input value={f.vanDe} onChange={set('vanDe')} aria-label="Sửa vấn đề" className={inp} />
         <select value={f.nhom} onChange={set('nhom')} aria-label="Nhóm vấn đề" className={`${inp} mt-1`}>{VAN_DE_SHOW.map(n => <option key={n} value={n}>{n}</option>)}</select></td>
       <td className={td}><SrcChip x={x} /></td>
@@ -176,11 +177,14 @@ function SrcChip({ x }) {
 
 // Độ rộng cột cố định để các nhóm vấn đề thẳng hàng với nhau
 const VD_COLS = ['6%', '21%', '18%', '13%', '11%', '9%', '9%', '13%']
+// có cột Mã đơn (báo cáo Đơn truyền thống: Mã đơn hàng của vận đơn VTP)
+const VD_COLS_MD = ['6%', '17%', '12%', '16%', '11%', '10%', '8%', '8%', '12%']
 // Dòng thấp, chữ to: đệm dọc nhỏ, nút Sửa / Xoá nằm ngang cùng 1 dòng
 const tdV = 'px-2 py-1.5 border-b border-slate-100'
 const btnV = 'inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[12px] font-semibold whitespace-nowrap hover:bg-slate-50'
 
-function VanDe({ vanDe, nvkd, onNvkd, edits = {}, onEdit }) {
+function VanDe({ vanDe, nvkd, onNvkd, edits = {}, onEdit, showMaDon = false }) {
+  const cols = showMaDon ? VD_COLS_MD : VD_COLS
   const [editing, setEditing] = useState('')
   const items = vanDe.flatMap(v => [...v.rows.map(x => ({ ...x, web: false })), ...v.web.map(x => ({ ...x, web: true, kh: x.nn || x.kh }))].map(x => {
     const base = { ...x, nhom: v.nhom, tt: x.src === 'tt' || x.src === 'chanh' ? 'Thất bại' : x.ttGoc || 'Thất bại' }
@@ -219,18 +223,19 @@ function VanDe({ vanDe, nvkd, onNvkd, edits = {}, onEdit }) {
       <div className={`flex items-center justify-between rounded-lg px-3 py-2 ${VD_CLS[g.nhom] || 'bg-slate-100 text-slate-800'}`}>
         <b className="text-sm">{g.nhom} — {fmt(g.list.length)} thất bại</b><span className="text-xs">{new Set(g.list.filter(x => !x.web).map(x => x.kh)).size} KH · {g.list.filter(x => x.web).length} website</span>
       </div>
-      <div className="overflow-x-auto"><table className="w-full min-w-[900px] table-fixed text-[14px] leading-snug border-collapse">
-        <colgroup>{VD_COLS.map((w, i) => <col key={i} style={{ width: w }} {...(i === VD_COLS.length - 1 ? { 'data-noexport': '1' } : {})} />)}</colgroup>
-        <thead><tr>{['Ngày', 'Khách hàng', 'Vấn đề', 'Giao bởi', 'NV kinh doanh', 'Tỉnh', 'Trạng thái'].map(h => <th key={h} className={`${th} text-left py-1.5`}>{h}</th>)}<th className={th} data-noexport="1" /></tr></thead>
+      <div className="overflow-x-auto"><table className={`w-full ${showMaDon ? 'min-w-[1000px]' : 'min-w-[900px]'} table-fixed text-[14px] leading-snug border-collapse`}>
+        <colgroup>{cols.map((w, i) => <col key={i} style={{ width: w }} {...(i === cols.length - 1 ? { 'data-noexport': '1' } : {})} />)}</colgroup>
+        <thead><tr>{['Ngày', 'Khách hàng', ...(showMaDon ? ['Mã đơn'] : []), 'Vấn đề', 'Giao bởi', 'NV kinh doanh', 'Tỉnh', 'Trạng thái'].map(h => <th key={h} className={`${th} text-left py-1.5`}>{h}</th>)}<th className={th} data-noexport="1" /></tr></thead>
         <tbody>
           {g.list.map(x => (editing === x.kien ? (
-            <EditRow key={x.kien} x={x} nvkd={nvkd[x.kien]} onCancel={() => setEditing('')}
+            <EditRow key={x.kien} x={x} showMaDon={showMaDon} nvkd={nvkd[x.kien]} onCancel={() => setEditing('')}
               onReset={() => { onEdit(x.kien, null); setEditing('') }}
               onSave={f => { const { nv, ...rest } = f; onEdit(x.kien, rest); if (nv !== (nvkd[x.kien] || '')) onNvkd(x.kien, nv); setEditing('') }} />
           ) : (
             <tr key={x.kien} className="align-top">
               <td className={`${tdV} text-slate-500 whitespace-nowrap`}>{dm(x.ngay)}</td>
               <td className={tdV}><b>{x.kh}</b><div className="text-[12px] text-slate-400">{x.mvd ? `Mã vận đơn ${x.mvd}` : `Mã kiện ${x.kien}`}{x.n > 1 ? ` · ${x.n} đơn` : ''}</div></td>
+              {showMaDon && <td className={`${tdV} text-[13px] text-slate-600 break-all`}>{x.maDon || <span className="text-slate-300">—</span>}</td>}
               <td className={`${tdV} text-slate-600`}>{x.vanDe}</td>
               <td className={tdV}><SrcChip x={x} /></td>
               <td className={tdV}>{nvkd[x.kien] || <span className="text-slate-300">—</span>}</td>
@@ -377,7 +382,7 @@ export function ReportTT({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit, onG
 
       <section className={section}>
         <SectionHead n={3} title="Các vấn đề phát sinh" />
-        <VanDe vanDe={r.vanDe} nvkd={nvkd} onNvkd={onNvkd} edits={edits} onEdit={onEdit} />
+        <VanDe vanDe={r.vanDe} nvkd={nvkd} onNvkd={onNvkd} edits={edits} onEdit={onEdit} showMaDon />
       </section>
     </div>
   )

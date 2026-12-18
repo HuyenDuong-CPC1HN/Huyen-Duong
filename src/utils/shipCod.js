@@ -126,7 +126,7 @@ export function applyShipCod(vanDe, ledger, { dv, from, to }) {
         if (!vdOn(o)) return [{ ...x, codAn: true, codSt: o.tt }] // chưa gắn cờ ⚑
         const text = vdText(o, T)
         const nhom = vdNhom(o, T)
-        const nx = { ...x, vanDe: text || x.vanDe, cod: true }
+        const nx = { ...x, vanDe: text || x.vanDe, cod: true, maDon: x.maDon || o.maDon || '' }
         if (nhom === g.nhom) return [nx]
         const tg = groups.get(nhom) || { nhom, rows: [], web: [], tong: 0, kh: 0 }
         groups.set(nhom, tg)
@@ -141,7 +141,7 @@ export function applyShipCod(vanDe, ledger, { dv, from, to }) {
     const nhom = vdNhom(o, T)
     const g = groups.get(nhom) || { nhom, rows: [], web: [], tong: 0, kh: 0 }
     groups.set(nhom, g)
-    g[key].push({ kien: `COD-${o.mvd}`, mvd: o.mvd, ngay: o.ngay, kh: o.nn, nn: o.nn, vanDe: vdText(o, T) || o.tt, src: dv === 'vtp' ? 'vtp' : 'spx', by: dv === 'vtp' ? 'ViettelPost · Kho DTP' : 'SPX', tinh: o.tinh, ttGoc: o.tt, kenh: 'dtp', n: 1, cod: true })
+    g[key].push({ kien: `COD-${o.mvd}`, mvd: o.mvd, ngay: o.ngay, kh: o.nn, nn: o.nn, vanDe: vdText(o, T) || o.tt, src: dv === 'vtp' ? 'vtp' : 'spx', by: dv === 'vtp' ? 'ViettelPost · Kho DTP' : 'SPX', tinh: o.tinh, ttGoc: o.tt, kenh: 'dtp', n: 1, cod: true, maDon: o.maDon || '' })
   }
   return VAN_DE_SHOW.filter(n => groups.has(n)).map(n => groups.get(n)).filter(g => g.rows.length || g.web.length)
 }
