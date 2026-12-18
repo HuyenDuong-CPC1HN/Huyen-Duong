@@ -186,8 +186,10 @@ function VanDe({ vanDe, nvkd, onNvkd, edits = {}, onEdit }) {
     const base = { ...x, nhom: v.nhom, tt: x.src === 'tt' || x.src === 'chanh' ? 'Thất bại' : x.ttGoc || 'Thất bại' }
     return edits[x.kien] ? { ...base, ...edits[x.kien] } : base
   })).filter(x => !x.codAn)
-  // đơn ship COD chị bỏ chọn ⚑ ở mục Theo dõi ship COD: không hiện ở đây (chọn lại ở mục đó)
-  const codAn = vanDe.reduce((n, v) => n + [...v.rows, ...v.web].filter(x => x.codAn).length, 0)
+  // đơn ship COD chưa gắn cờ ở mục Theo dõi ship COD: không hiện ở đây (gắn cờ ở mục đó)
+  const codAnList = vanDe.flatMap(v => [...v.rows, ...v.web].filter(x => x.codAn))
+  const codAn = codAnList.length
+  const [openAn, setOpenAn] = useState(false)
   // Dòng anh/chị bấm Xoá: ẩn khỏi báo cáo (lưu theo mã kiện, hiện lại được); số liệu tổng phía trên không đổi
   const hidden = items.filter(x => x.an)
   const shown = items.filter(x => !x.an)
@@ -204,10 +206,14 @@ function VanDe({ vanDe, nvkd, onNvkd, edits = {}, onEdit }) {
     <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500" data-noexport="1">
       {hidden.length > 0 && onEdit && <>Đã xoá {fmt(hidden.length)} dòng khỏi mục này.
         <button type="button" className="sheet-tab-action" onClick={restore}>↺ Hiện lại</button></>}
-      {codAn > 0 && <span data-testid="cod-an">{fmt(codAn)} đơn ship COD đã bỏ chọn ⚑ ở mục Theo dõi ship COD (đã giao lại thành công hoặc chị bỏ) — không hiện ở đây.</span>}
+      {codAn > 0 && <span data-testid="cod-an">{fmt(codAn)} đơn ship COD chưa gắn cờ ở mục Theo dõi ship COD — không tính vào mục này.
+        <button type="button" className="ml-1 text-[#1d6fd1] hover:underline" onClick={() => setOpenAn(v => !v)}>{openAn ? 'Ẩn danh sách' : 'Xem danh sách'}</button></span>}
+      {codAn > 0 && openAn && <div className="w-full flex flex-col gap-0.5" data-testid="cod-an-list">{codAnList.map(x => (
+        <div key={x.kien}>{x.mvd} · {x.nn || x.kh} · trạng thái hãng: {x.codSt || x.ttGoc || '—'}</div>
+      ))}</div>}
     </div>
   ) : null
-  if (!groups.length) return <><div className="text-sm text-slate-500">{codAn > 0 ? 'Không còn đơn nào trong mục này — các đơn thất bại đã giao lại thành công hoặc đã bỏ chọn ⚑.' : 'Tuần này không có đơn giao thất bại.'}</div>{restoreBar}</>
+  if (!groups.length) return <><div className="text-sm text-slate-500">{codAn > 0 ? 'Chưa có đơn nào được gắn cờ ở mục Theo dõi ship COD.' : 'Tuần này không có đơn giao thất bại.'}</div>{restoreBar}</>
   return <>{groups.map(g => (
     <div key={g.nhom} className="flex flex-col min-w-0">
       <div className={`flex items-center justify-between rounded-lg px-3 py-2 ${VD_CLS[g.nhom] || 'bg-slate-100 text-slate-800'}`}>

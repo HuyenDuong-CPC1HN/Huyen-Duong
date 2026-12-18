@@ -2,7 +2,7 @@
 // và SPX ngoại sàn (file cod_SPX, đơn website — Đơn SO). Chị xuất / tải file lúc nào cũng được: mỗi lần tải là 1 "ảnh chụp"
 // tại giờ xuất file (SPX: dòng Report Download Time; VTP: giờ tải lên). App gộp vào sổ theo mã vận đơn, chỉ ghi lại diễn biến:
 // các lượt thất bại (giờ ghi nhận, lý do hãng ghi), giờ giao thành công, giờ hoàn — nên bỏ ngày không tải vẫn đủ kết quả cuối.
-// Mỗi đơn tính 1 lần theo trạng thái cuối; đơn cuối tuần còn thất bại / hoàn tự vào mục Vấn đề phát sinh (chị bấm ⚑ để bỏ / thêm).
+// Mỗi đơn tính 1 lần theo trạng thái cuối; chỉ đơn chị gắn cờ ⚑ mới vào mục Vấn đề phát sinh của Báo cáo tuần.
 import { fold, statusSpx, statusVtp, vanDeNhom, VAN_DE, VAN_DE_SHOW } from './baoCaoTuanHcm'
 
 export const SHIPCOD_KEY = 'shipcod_ledger'
@@ -91,8 +91,8 @@ export const lastUpTo = (ledger, T) => ledger.ups.filter(u => u.at <= T).map(u =
 export const upsOfDay = (ledger, day) => ledger.ups.filter(u => dayOf(u.at) === day)
 
 // Mục Vấn đề phát sinh
-export const vdAuto = (o, T) => { const s = stAt(o, T); return s === 'fail' || s === 'hoan' }
-export const vdOn = (o, T) => (o.vd === true || o.vd === false ? o.vd : vdAuto(o, T))
+// Chỉ đơn chị gắn cờ ⚑ mới vào mục Vấn đề phát sinh (không chọn sẵn)
+export const vdOn = o => o.vd === true
 export function vdText(o, T) {
   if (o.vdText != null && o.vdText !== '') return o.vdText
   const f = lastFail(o, T) || (o.ev.length ? { ...o.ev[o.ev.length - 1], lan: o.ev.length } : null)
@@ -105,12 +105,12 @@ export function vdNhom(o, T) {
   return vanDeNhom(vdText(o, T))
 }
 export const inRange = (o, from, to) => o.ev.some(e => dayOf(e.t) >= from && dayOf(e.t) <= to)
-// Đơn thuộc tuần ở mục Vấn đề: có lượt thất bại hoặc hoàn trong tuần, hoặc chị chọn ⚑ đơn tạo trong tuần
-export const vdInWeek = (o, from, to) => inRange(o, from, to) || (o.hoan && dayOf(o.hoan) >= from && dayOf(o.hoan) <= to) || (o.vd === true && o.ngay >= from && o.ngay <= to)
+// Đơn thuộc tuần ở mục Vấn đề: có lượt thất bại hoặc hoàn trong tuần, hoặc đơn tạo trong tuần
+export const vdInWeek = (o, from, to) => inRange(o, from, to) || (o.hoan && dayOf(o.hoan) >= from && dayOf(o.hoan) <= to) || (o.ngay >= from && o.ngay <= to)
 
 // Phủ lên mục Vấn đề phát sinh của Báo cáo tuần: chỉ đụng các đơn có trong sổ.
-// Đơn bỏ chọn ⚑ → ẩn khỏi mục (codAn, số liệu tổng không đổi); có kết quả gọi khách / chị sửa → thay lý do + nhóm;
-// đơn đang chọn ⚑ (tự động / chị chọn) thuộc tuần mà báo cáo chưa có → thêm dòng. dv: 'vtp' (báo cáo Đơn truyền thống) | 'spx' (báo cáo Đơn SO).
+// Đơn chưa gắn cờ ⚑ → ẩn khỏi mục (codAn, số liệu tổng không đổi); có kết quả gọi khách / chị sửa → thay lý do + nhóm;
+// đơn gắn cờ ⚑ thuộc tuần mà báo cáo chưa có → thêm dòng. dv: 'vtp' (báo cáo Đơn truyền thống) | 'spx' (báo cáo Đơn SO).
 export function applyShipCod(vanDe, ledger, { dv, from, to }) {
   if (!ledger || !Object.keys(ledger.orders || {}).length || !from || !to) return vanDe
   const T = lastUpTo(ledger, '9999') || `${to} 23:59:59`
@@ -123,7 +123,7 @@ export function applyShipCod(vanDe, ledger, { dv, from, to }) {
         const o = ledger.orders[String(x.mvd || '').toUpperCase()]
         if (!o || o.dv !== dv) return [x]
         has.add(o.mvd)
-        if (!vdOn(o, T)) return [{ ...x, codAn: true }]
+        if (!vdOn(o)) return [{ ...x, codAn: true, codSt: o.tt }] // chưa gắn cờ ⚑
         const text = vdText(o, T)
         const nhom = vdNhom(o, T)
         const nx = { ...x, vanDe: text || x.vanDe, cod: true }
@@ -136,8 +136,8 @@ export function applyShipCod(vanDe, ledger, { dv, from, to }) {
     }
   }
   for (const o of Object.values(ledger.orders)) {
-    // đơn đang chọn ⚑ (tự động hoặc chị chọn) mà báo cáo chưa có dòng — vd đơn hoàn của đơn tạo tuần trước
-    if (o.dv !== dv || has.has(o.mvd) || !vdOn(o, T) || !vdInWeek(o, from, to)) continue
+    // đơn gắn cờ ⚑ mà báo cáo chưa có dòng — vd đơn hoàn của đơn tạo tuần trước
+    if (o.dv !== dv || has.has(o.mvd) || !vdOn(o) || !vdInWeek(o, from, to)) continue
     const nhom = vdNhom(o, T)
     const g = groups.get(nhom) || { nhom, rows: [], web: [], tong: 0, kh: 0 }
     groups.set(nhom, g)

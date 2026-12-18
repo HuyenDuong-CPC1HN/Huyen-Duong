@@ -7,7 +7,7 @@ const store = vi.hoisted(() => {
   return { values, opsStore: { getItem: k => values.get(k) ?? null, setItem: (k, v) => { values.set(k, String(v)) }, removeItem: k => values.delete(k) } }
 })
 vi.mock('../../data/workspace', () => ({ opsStore: store.opsStore }))
-afterEach(() => { cleanup(); store.values.clear() })
+afterEach(() => { cleanup(); store.values.clear(); vi.restoreAllMocks() })
 
 // dữ liệu giả lập
 const ev = (t, ly) => ({ t, ly })
@@ -38,17 +38,25 @@ describe('ShipCodTab', () => {
     expect(within(screen.getByTestId('cod-ok')).getByText('SPXA')).toBeInTheDocument() // đã giao lại thành công từ lần tải trước
   })
 
-  it('cả tuần + Vấn đề phát sinh: đơn còn thất bại tự vào, bấm ⚑ để bỏ; lọc theo luồng', () => {
+  it('cả tuần + Vấn đề phát sinh: chỉ đơn gắn cờ mới vào, cờ đỏ khi đã gắn; lọc theo luồng', () => {
     seed()
     render(<ShipCodTab />)
     const tuan = screen.getByTestId('cod-tuan')
     expect(within(tuan).getByText('Giao lại thành công → tính Đã giao').previousSibling).toHaveTextContent('1')
     const vd = screen.getByTestId('cod-vande')
-    expect(within(vd).getByText(/2 đơn sẽ vào Báo cáo tuần/)).toBeInTheDocument()
-    expect(within(vd).getByText('Mã đơn: DH0099')).toBeInTheDocument() // VTP-U hiện thêm Mã đơn hàng
-    fireEvent.click(within(vd).getByLabelText('Vấn đề phát sinh — V1'))
-    expect(JSON.parse(store.values.get('shipcod_ledger')).orders.V1.vd).toBe(false)
-    expect(within(screen.getByTestId('cod-vande')).getByText(/1 đơn sẽ vào Báo cáo tuần/)).toBeInTheDocument()
+    expect(within(vd).getByText(/0 đơn đã gắn cờ/)).toBeInTheDocument() // không chọn sẵn
+    expect(within(vd).getByTestId('cod-bo')).toHaveTextContent('3 đơn thất bại / hoàn trong tuần chưa gắn cờ') // cả đơn đã giao lại sau thất bại
+    fireEvent.click(within(vd).getByRole('button', { name: 'Xem / gắn cờ' }))
+    fireEvent.click(within(vd).getByLabelText('Gắn cờ Vấn đề phát sinh — V1'))
+    expect(JSON.parse(store.values.get('shipcod_ledger')).orders.V1.vd).toBe(true)
+    const vd2 = screen.getByTestId('cod-vande')
+    expect(within(vd2).getByText(/1 đơn đã gắn cờ/)).toBeInTheDocument()
+    expect(within(vd2).getByText('Mã đơn: DH0099')).toBeInTheDocument() // VTP-U hiện thêm Mã đơn hàng
+    const flag = within(vd2).getAllByLabelText('Gắn cờ Vấn đề phát sinh — V1')[0]
+    expect(flag).toHaveAttribute('aria-pressed', 'true') // cờ đỏ
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    fireEvent.click(flag)
+    expect(JSON.parse(store.values.get('shipcod_ledger')).orders.V1.vd).toBeUndefined()
     fireEvent.click(screen.getByRole('button', { name: /^VTP-U/ }))
     expect(within(screen.getByTestId('cod-tuan')).getByText(/· VTP-U/)).toBeInTheDocument()
   })
