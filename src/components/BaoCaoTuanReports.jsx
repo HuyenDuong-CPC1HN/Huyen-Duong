@@ -445,7 +445,7 @@ function NvDetail({ nvG, nvRows }) {
 
 // ===== Đơn đạt (đơn website SPX) =====
 const ZONE_ROWS = [['noiTinh', 'Nội tỉnh (HCM)', 48], ['noiMien', 'Nội miền', 72], ['lienMien', 'Liên miền', 96], ['khac', 'Chưa rõ vùng', 48]]
-const STAGE_UI = { kho: ['bg-amber-100 text-amber-800', 'Đóng kiện trễ'], bg: ['bg-indigo-100 text-indigo-800', 'Kho bàn giao chậm'], spx: ['bg-orange-100 text-orange-700', 'SPX vận chuyển'] }
+const STAGE_UI = { kho: ['bg-amber-100 text-amber-800', 'Đóng kiện trễ'], bg: ['bg-indigo-100 text-indigo-800', 'SPX lấy hàng trễ'], spx: ['bg-orange-100 text-orange-700', 'SPX vận chuyển'] }
 const hh = v => (v == null ? '—' : `${v.toLocaleString('vi-VN', { maximumFractionDigits: 1 })}h`)
 
 // Trong báo cáo (có trong ảnh): chỉ % đơn đạt tổng + tách theo vùng

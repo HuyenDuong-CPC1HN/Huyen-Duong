@@ -822,7 +822,7 @@ export function buildBaoCaoTuanHcm({ files = {}, rosterSet = new Set(), staff = 
 //   A) Đóng kiện mốc 1→2 đạt ≤ 24h · B) SPX lấy hàng mốc 2→3 nhóm ≤24/48/72h · C) Giao mốc 1→4 trong hạn vùng = Đơn đạt
 //   (Nội tỉnh 48h, Nội miền 72h, Liên miền 96h theo tỉnh gửi / tỉnh nhận; chưa xác định được vùng thì hạn 48h).
 //   Tỉ lệ đơn đạt tính trên đơn đã giao thành công (đạt + trễ) như bản cũ; chưa giao quá hạn và hoàn hàng ghi riêng.
-//   Trễ do: đóng kiện > 24h → kho đóng kiện; đóng kiện → SPX lấy > 8h → kho bàn giao; còn lại → SPX vận chuyển.
+//   Trễ do: đóng kiện > 24h → kho đóng kiện; đóng kiện → SPX lấy > 8h → SPX lấy hàng trễ; còn lại → SPX vận chuyển.
 const toTime = v => (v ? new Date(v.replace(' ', 'T')).getTime() : NaN)
 const hoursBetween = (a, b) => { const x = toTime(a); const y = typeof b === 'number' ? b : toTime(b); return Number.isFinite(x) && Number.isFinite(y) ? (y - x) / 3600000 : null }
 export function donDat(orders, now = new Date()) {
