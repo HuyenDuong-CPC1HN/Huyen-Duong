@@ -5,7 +5,7 @@ import { opsStore } from '../data/workspace'
 import { parseBctSheet, VAN_DE_SHOW } from '../utils/baoCaoTuanHcm'
 import {
   HANG, HANG_NGAN, KET_QUA, SHIPCOD_KEY, emptyLedger, inRange, lastFail, lastUpTo, mergeUpload, nowStamp, shipCodKind, stAt,
-  upsOfDay, vdAuto, vdNhom, vdOn, vdText,
+  upsOfDay, vdAuto, vdInWeek, vdNhom, vdOn, vdText,
 } from '../utils/shipCod'
 
 // Báo cáo giao ban › Theo dõi ship COD: chỉ theo dõi đơn giao không thành công của VTP-U và SPX ngoại sàn.
@@ -148,7 +148,7 @@ export default function ShipCodTab() {
   const xacMinh = failWk.filter(o => Object.values(o.kq || {}).some(Boolean)).length
 
   // ----- Vấn đề phát sinh -----
-  const vdRows = OS.filter(o => (inRange(o, range.from, range.to) || (o.vd === true && o.ngay >= range.from && o.ngay <= range.to)) && vdOn(o, TL))
+  const vdRows = OS.filter(o => vdInWeek(o, range.from, range.to) && vdOn(o, TL))
   const vdGroups = VAN_DE_SHOW.map(n => ({ n, l: vdRows.filter(o => vdNhom(o, TL) === n) })).filter(g => g.l.length)
   const stText = o => ({ fail: 'Thất bại', hoan: 'Hoàn', giao: 'Đã giao', dang: 'Đang giao' }[stAt(o, TL)])
   const found = q.trim().length >= 3 ? OS.filter(o => o.mvd.includes(q.trim().toUpperCase()) || (o.maDon || '').toUpperCase().includes(q.trim().toUpperCase())).slice(0, 8) : []

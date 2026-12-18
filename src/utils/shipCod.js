@@ -105,10 +105,12 @@ export function vdNhom(o, T) {
   return vanDeNhom(vdText(o, T))
 }
 export const inRange = (o, from, to) => o.ev.some(e => dayOf(e.t) >= from && dayOf(e.t) <= to)
+// Đơn thuộc tuần ở mục Vấn đề: có lượt thất bại hoặc hoàn trong tuần, hoặc chị chọn ⚑ đơn tạo trong tuần
+export const vdInWeek = (o, from, to) => inRange(o, from, to) || (o.hoan && dayOf(o.hoan) >= from && dayOf(o.hoan) <= to) || (o.vd === true && o.ngay >= from && o.ngay <= to)
 
 // Phủ lên mục Vấn đề phát sinh của Báo cáo tuần: chỉ đụng các đơn có trong sổ.
 // Đơn bỏ chọn ⚑ → ẩn khỏi mục (codAn, số liệu tổng không đổi); có kết quả gọi khách / chị sửa → thay lý do + nhóm;
-// đơn chị chọn ⚑ thêm mà báo cáo chưa có → thêm dòng. dv: 'vtp' (báo cáo Đơn truyền thống) | 'spx' (báo cáo Đơn SO).
+// đơn đang chọn ⚑ (tự động / chị chọn) thuộc tuần mà báo cáo chưa có → thêm dòng. dv: 'vtp' (báo cáo Đơn truyền thống) | 'spx' (báo cáo Đơn SO).
 export function applyShipCod(vanDe, ledger, { dv, from, to }) {
   if (!ledger || !Object.keys(ledger.orders || {}).length || !from || !to) return vanDe
   const T = lastUpTo(ledger, '9999') || `${to} 23:59:59`
@@ -134,8 +136,8 @@ export function applyShipCod(vanDe, ledger, { dv, from, to }) {
     }
   }
   for (const o of Object.values(ledger.orders)) {
-    if (o.dv !== dv || has.has(o.mvd) || o.vd !== true) continue
-    if (!(inRange(o, from, to) || (o.ngay >= from && o.ngay <= to))) continue
+    // đơn đang chọn ⚑ (tự động hoặc chị chọn) mà báo cáo chưa có dòng — vd đơn hoàn của đơn tạo tuần trước
+    if (o.dv !== dv || has.has(o.mvd) || !vdOn(o, T) || !vdInWeek(o, from, to)) continue
     const nhom = vdNhom(o, T)
     const g = groups.get(nhom) || { nhom, rows: [], web: [], tong: 0, kh: 0 }
     groups.set(nhom, g)

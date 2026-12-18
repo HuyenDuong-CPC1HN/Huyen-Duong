@@ -207,7 +207,7 @@ function VanDe({ vanDe, nvkd, onNvkd, edits = {}, onEdit }) {
       {codAn > 0 && <span data-testid="cod-an">{fmt(codAn)} đơn ship COD đã bỏ chọn ⚑ ở mục Theo dõi ship COD (đã giao lại thành công hoặc chị bỏ) — không hiện ở đây.</span>}
     </div>
   ) : null
-  if (!groups.length) return <><div className="text-sm text-slate-500">Tuần này không có đơn giao thất bại.</div>{restoreBar}</>
+  if (!groups.length) return <><div className="text-sm text-slate-500">{codAn > 0 ? 'Không còn đơn nào trong mục này — các đơn thất bại đã giao lại thành công hoặc đã bỏ chọn ⚑.' : 'Tuần này không có đơn giao thất bại.'}</div>{restoreBar}</>
   return <>{groups.map(g => (
     <div key={g.nhom} className="flex flex-col min-w-0">
       <div className={`flex items-center justify-between rounded-lg px-3 py-2 ${VD_CLS[g.nhom] || 'bg-slate-100 text-slate-800'}`}>

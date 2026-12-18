@@ -41,6 +41,16 @@ describe('shipCod — sổ theo dõi đơn giao không thành công', () => {
     expect(vdOn(L.orders.V1, '2026-12-15 08:00:00')).toBe(true)
   })
 
+  it('đơn hoàn (tự chọn ⚑) của đơn tạo tuần trước, báo cáo chưa có dòng → vẫn thêm vào Vấn đề phát sinh', () => {
+    let L = mergeUpload(emptyLedger(), spx([r('SPXH', 'Chờ giao lại', 'Khách từ chối nhận hàng', { ngay: '2026-12-08' })], '2026-12-10 09:00:00'), { dv: 'spx', at: '2026-12-10 09:00:00' })
+    L = mergeUpload(L, spx([r('SPXH', 'Trả hàng', 'Khách từ chối nhận hàng', { ngay: '2026-12-08' })], '2026-12-14 09:00:00'), { dv: 'spx', at: '2026-12-14 09:00:00' })
+    const out = applyShipCod([], L, { dv: 'spx', from: '2026-12-12', to: '2026-12-18' })
+    expect(out).toHaveLength(1)
+    expect(out[0]).toMatchObject({ nhom: VAN_DE[1] }) // Hàng hoá — Thất lạc / Hoàn
+    expect(out[0].web[0]).toMatchObject({ mvd: 'SPXH', vanDe: 'Khách từ chối nhận hàng' })
+    expect(applyShipCod([], L, { dv: 'spx', from: '2026-12-19', to: '2026-12-25' })).toHaveLength(0) // tuần sau không lặp lại
+  })
+
   it('sổ tự bỏ đơn tạo quá 30 ngày', () => {
     let L = mergeUpload(emptyLedger(), spx([r('SPXOLD', 'Chờ giao lại', 'x', { ngay: '2026-11-14' }), r('SPXNEW', 'Chờ giao lại', 'x', { ngay: '2026-11-16' })], '2026-12-15 08:00:00'), { dv: 'spx', at: '2026-12-15 08:00:00' })
     expect(Object.keys(L.orders)).toEqual(['SPXNEW'])
