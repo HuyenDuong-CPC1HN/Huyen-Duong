@@ -51,6 +51,25 @@ describe('BaoCaoTuanDemoTab', () => {
     expect(screen.queryByTestId('slot-dsgh')).toBeNull()
   })
 
+  it('sổ Theo dõi ship COD phủ lên Vấn đề phát sinh: kết quả gọi khách thay lý do, đơn bỏ ⚑ thì ẩn', () => {
+    seed()
+    const ev = [{ t: '2026-12-02 09:00:00', ly: 'Người nhận hẹn lại ngày giao' }]
+    store.opsStore.setItem('shipcod_ledger', JSON.stringify({ notes: {}, ups: [{ at: '2026-12-03 09:00:00', dv: 'spx', n: 1 }], orders: {
+      SPXVN1: { mvd: 'SPXVN1', dv: 'spx', nn: 'Khách Web', tinh: 'Tỉnh Đồng Nai', ngay: '2026-12-01', ev, giao: '', hoan: '', kq: { 1: 'Khách hẹn giao lại' } },
+    } }))
+    render(<BaoCaoTuanDemoTab />)
+    fireEvent.click(screen.getByRole('button', { name: /^Đơn SO/ }))
+    expect(screen.getByText('Khách hẹn giao lại')).toBeInTheDocument()
+    cleanup()
+    const L = JSON.parse(store.values.get('shipcod_ledger'))
+    L.orders.SPXVN1.vd = false
+    store.opsStore.setItem('shipcod_ledger', JSON.stringify(L))
+    render(<BaoCaoTuanDemoTab />)
+    fireEvent.click(screen.getByRole('button', { name: /^Đơn SO/ }))
+    expect(screen.queryByText('Mã vận đơn SPXVN1')).toBeNull()
+    expect(screen.getByTestId('cod-an')).toHaveTextContent('1 đơn ship COD đã bỏ chọn ⚑')
+  })
+
   it('thả nhiều file 1 lần: app tự xếp vào đúng ô của cả 2 luồng', async () => {
     const XLSX = await import('xlsx')
     const mk = (name, aoa) => {

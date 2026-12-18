@@ -185,7 +185,9 @@ function VanDe({ vanDe, nvkd, onNvkd, edits = {}, onEdit }) {
   const items = vanDe.flatMap(v => [...v.rows.map(x => ({ ...x, web: false })), ...v.web.map(x => ({ ...x, web: true, kh: x.nn || x.kh }))].map(x => {
     const base = { ...x, nhom: v.nhom, tt: x.src === 'tt' || x.src === 'chanh' ? 'Thất bại' : x.ttGoc || 'Thất bại' }
     return edits[x.kien] ? { ...base, ...edits[x.kien] } : base
-  }))
+  })).filter(x => !x.codAn)
+  // đơn ship COD chị bỏ chọn ⚑ ở mục Theo dõi ship COD: không hiện ở đây (chọn lại ở mục đó)
+  const codAn = vanDe.reduce((n, v) => n + [...v.rows, ...v.web].filter(x => x.codAn).length, 0)
   // Dòng anh/chị bấm Xoá: ẩn khỏi báo cáo (lưu theo mã kiện, hiện lại được); số liệu tổng phía trên không đổi
   const hidden = items.filter(x => x.an)
   const shown = items.filter(x => !x.an)
@@ -198,9 +200,12 @@ function VanDe({ vanDe, nvkd, onNvkd, edits = {}, onEdit }) {
     }
   }
   const removeRow = x => { if (window.confirm(`Xoá dòng ${x.kh} khỏi mục Vấn đề phát sinh? (Hiện lại được ở cuối mục)`)) onEdit(x.kien, { ...(edits[x.kien] || {}), an: true }) }
-  const restoreBar = hidden.length > 0 && onEdit ? (
-    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500" data-noexport="1">Đã xoá {fmt(hidden.length)} dòng khỏi mục này.
-      <button type="button" className="sheet-tab-action" onClick={restore}>↺ Hiện lại</button></div>
+  const restoreBar = (hidden.length > 0 && onEdit) || codAn > 0 ? (
+    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500" data-noexport="1">
+      {hidden.length > 0 && onEdit && <>Đã xoá {fmt(hidden.length)} dòng khỏi mục này.
+        <button type="button" className="sheet-tab-action" onClick={restore}>↺ Hiện lại</button></>}
+      {codAn > 0 && <span data-testid="cod-an">{fmt(codAn)} đơn ship COD đã bỏ chọn ⚑ ở mục Theo dõi ship COD (đã giao lại thành công hoặc chị bỏ) — không hiện ở đây.</span>}
+    </div>
   ) : null
   if (!groups.length) return <><div className="text-sm text-slate-500">Tuần này không có đơn giao thất bại.</div>{restoreBar}</>
   return <>{groups.map(g => (

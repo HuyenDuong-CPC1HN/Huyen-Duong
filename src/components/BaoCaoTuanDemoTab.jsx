@@ -6,6 +6,7 @@ import { opsStore } from '../data/workspace'
 import { parseStaffRoster } from '../utils/warehouseStaffFilter'
 import { KH_CHUA_GIAO, MIN_TUYEN, buildBaoCaoSo, buildBaoCaoTuanHcm, parseBctSheet, parseStaffPaste, weekMismatch, addDays } from '../utils/baoCaoTuanHcm'
 import { DonDatTracker, ReportSO, ReportTT } from './BaoCaoTuanReports'
+import { SHIPCOD_KEY, applyShipCod } from '../utils/shipCod'
 
 // Báo cáo giao ban tuần — mẫu mới (Demo), kho HCM. Chạy song song, không đụng các tab báo cáo cũ.
 // 2 luồng đơn tách riêng như bản cũ: Đơn truyền thống (4 file) và Đơn SO (2 file); mỗi file 1 ô đánh số.
@@ -220,8 +221,11 @@ export default function BaoCaoTuanDemoTab() {
   const reportRef = useRef(null)
   const rosterSet = useMemo(() => parseStaffRoster(rosterText), [rosterText])
 
-  const rTT = useMemo(() => (files.dsgh?.rows?.length ? buildBaoCaoTuanHcm({ files, rosterSet, staff, hoTro, range, boWebSpx: true, manual, tuyenGan: gan }) : null), [files, rosterSet, staff, hoTro, range, manual, gan])
-  const rSO = useMemo(() => (files.so?.rows?.length ? buildBaoCaoSo({ files, rosterSet, range, staff, hoTro, ganShop }) : null), [files, rosterSet, range, staff, hoTro, ganShop])
+  // sổ Theo dõi ship COD (VTP-U, SPX ngoại sàn): kết quả gọi khách / chọn ⚑ phủ lên mục Vấn đề phát sinh
+  const [codLedger] = useState(() => readJson(SHIPCOD_KEY, null))
+  const withCod = (r, dv) => (r && codLedger ? { ...r, vanDe: applyShipCod(r.vanDe, codLedger, { dv, from: r.from, to: r.to }) } : r)
+  const rTT = useMemo(() => withCod(files.dsgh?.rows?.length ? buildBaoCaoTuanHcm({ files, rosterSet, staff, hoTro, range, boWebSpx: true, manual, tuyenGan: gan }) : null, 'vtp'), [files, rosterSet, staff, hoTro, range, manual, gan, codLedger]) // eslint-disable-line react-hooks/exhaustive-deps
+  const rSO = useMemo(() => withCod(files.so?.rows?.length ? buildBaoCaoSo({ files, rosterSet, range, staff, hoTro, ganShop }) : null, 'spx'), [files, rosterSet, range, staff, hoTro, ganShop, codLedger]) // eslint-disable-line react-hooks/exhaustive-deps
   const liveFrom = rTT?.from || rSO?.from || ''
   const liveTo = rTT?.to || rSO?.to || ''
   // File đếm thẳng (VTP Kho C / Kho DTP, Báo cáo đóng gói) phải xuất đúng tuần báo cáo: lệch kỳ / có dòng ngoài tuần thì cảnh báo ngay ở ô

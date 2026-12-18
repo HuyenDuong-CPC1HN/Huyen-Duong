@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { Home, Menu, X, ChevronRight, ChevronDown, FileBarChart2, LayoutGrid, Search, FolderOpen, RefreshCw, LogOut, PanelLeftClose, CalendarClock, PackagePlus, RotateCcw, ListChecks, Layers, Hourglass, Warehouse, History, Workflow, ClipboardCheck, GraduationCap, ShoppingCart, Package } from 'lucide-react'
+import { Home, Menu, X, ChevronRight, ChevronDown, FileBarChart2, LayoutGrid, Search, FolderOpen, RefreshCw, LogOut, PanelLeftClose, CalendarClock, PackagePlus, RotateCcw, ListChecks, Layers, Hourglass, Warehouse, History, Workflow, ClipboardCheck, GraduationCap, ShoppingCart, Package, Truck } from 'lucide-react'
 import { assertCloudAvailable, supabase, supabaseConfigReady, supabaseMissingEnv } from './supabase'
 import { loadWorkspace } from './data/workspace'
 import { getCachedActiveTab, setCachedActiveTab } from './utils/activeTabCache'
@@ -25,6 +25,7 @@ const LoTrinhHocTab = lazy(() => import('./components/LoTrinhHocTab'))
 const DuTruHangTab = lazy(() => import('./components/DuTruHangTab'))
 const QuyCachTab = lazy(() => import('./components/QuyCachTab'))
 const BaoCaoTuanDemoTab = lazy(() => import('./components/BaoCaoTuanDemoTab'))
+const ShipCodTab = lazy(() => import('./components/ShipCodTab'))
 
 const NAV = [
   { id: 'home', label: 'Trang chủ', icon: Home },
@@ -36,6 +37,7 @@ const NAV = [
       { id: 'tongdon', label: 'Phân tích giao hàng',           icon: LayoutGrid },
       { id: 'gopKenh', label: 'Chi tiết giao hàng theo kênh', icon: Layers },
       { id: 'bcTuanDemo', label: 'Báo cáo tuần (Demo)', icon: FileBarChart2 },
+      { id: 'shipCod', label: 'Theo dõi ship COD', icon: Truck },
     ],
   },
   {
@@ -85,6 +87,7 @@ const BREADCRUMB = {
   tongdon:  ['Trang chủ', 'Báo cáo giao ban', 'Phân tích giao hàng'],
   gopKenh:  ['Trang chủ', 'Báo cáo giao ban', 'Chi tiết giao hàng theo kênh'],
   bcTuanDemo: ['Trang chủ', 'Báo cáo giao ban', 'Báo cáo tuần (Demo)'],
+  shipCod: ['Trang chủ', 'Báo cáo giao ban', 'Theo dõi ship COD'],
   tonkhocandate: ['Trang chủ', 'Quản lý tồn kho', 'Hàng cận date'],
   hangchamluanchuyen: ['Trang chủ', 'Quản lý tồn kho', 'Hàng chậm luân chuyển'],
   duTruHang: ['Trang chủ', 'Quản lý tồn kho', 'Dự trù hàng'],
@@ -516,6 +519,7 @@ function AppContent({ user }) {
           {active === 'hangHuyA'   && <DamagedGoodsTrackingTab />}
           {active === 'doiTra'     && <SwapReturnHub key={`swap-${openTarget}`} initialOpenRecordId={openTarget} />}
           {active === 'bcTuanDemo' && <Suspense fallback={tabLoadingState}><BaoCaoTuanDemoTab /></Suspense>}
+          {active === 'shipCod' && <Suspense fallback={tabLoadingState}><ShipCodTab /></Suspense>}
           {active === 'flowV2'     && <Suspense fallback={tabLoadingState}><FlowV2Tab key={`v2-${openTarget?.id || ''}`} initialOpen={openTarget?.v2 ? openTarget : null} /></Suspense>}
           {active === 'loTrinhHoc' && <Suspense fallback={tabLoadingState}><LoTrinhHocTab /></Suspense>}
         </main>
