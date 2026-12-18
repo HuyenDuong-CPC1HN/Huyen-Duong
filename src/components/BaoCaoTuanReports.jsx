@@ -491,6 +491,7 @@ function DonDatSection({ dat }) {
   )
 }
 
+const moc = v => (v ? `${v.slice(8, 10)}/${v.slice(5, 7)} ${v.slice(11, 16)}` : '')
 // Khung theo dõi riêng (không nằm trong ảnh báo cáo): đóng kiện, SPX lấy hàng, danh sách đơn chưa đạt lọc theo khâu / vùng
 export function DonDatTracker({ dat, fileName = 'DonChuaDat' }) {
   const [stage, setStage] = useState('')
@@ -501,7 +502,8 @@ export function DonDatTracker({ dat, fileName = 'DonChuaDat' }) {
   const zoneLabel = Object.fromEntries(ZONE_ROWS.map(([k, l]) => [k, l]))
   const chipBtn = on => `rounded-full border-[1.5px] px-3 py-1 text-[12.5px] font-bold ${on ? 'border-[#1e3a5f] bg-[#1e3a5f] text-white' : 'border-slate-200 bg-white text-slate-700'}`
   const exportXlsx = () => {
-    const ws = XLSX.utils.json_to_sheet(list.map(x => ({ 'Mã vận đơn': x.mvd, 'Tạo đơn': x.tao, 'Tỉnh nhận': x.tinh, Vùng: zoneLabel[x.zone], 'Hạn (giờ)': x.sla, 'Đóng kiện (giờ)': x.a == null ? '' : Math.round(x.a * 10) / 10, 'Đóng → SPX lấy (giờ)': x.b == null ? '' : Math.round(x.b * 10) / 10, 'SPX lấy lúc': x.lay ? `${x.lay.slice(8, 10)}/${x.lay.slice(5, 7)}/${x.lay.slice(0, 4)} ${x.lay.slice(11, 16)}` : 'Chưa lấy', 'Đến giao (giờ)': Math.round(x.c * 10) / 10, 'Vượt hạn (giờ)': Math.round(x.over * 10) / 10, 'Đã giao': x.giao ? 'Có' : 'Chưa', 'Trễ do': STAGE_UI[x.stage][1] })))
+    const full = v => (v ? `${v.slice(8, 10)}/${v.slice(5, 7)}/${v.slice(0, 4)} ${v.slice(11, 16)}` : '')
+    const ws = XLSX.utils.json_to_sheet(list.map(x => ({ 'Mã vận đơn': x.mvd, 'Tỉnh nhận': x.tinh, Vùng: zoneLabel[x.zone], 'Hạn (giờ)': x.sla, 'Tạo đơn': full(x.tao), 'Đóng kiện lúc': full(x.dong) || 'Chưa đóng', 'Đóng kiện (giờ)': x.a == null ? '' : Math.round(x.a * 10) / 10, 'SPX lấy lúc': full(x.lay) || 'Chưa lấy', 'Đóng → SPX lấy (giờ)': x.b == null ? '' : Math.round(x.b * 10) / 10, 'Đến giao (giờ)': Math.round(x.c * 10) / 10, 'Vượt hạn (giờ)': Math.round(x.over * 10) / 10, 'Đã giao': x.giao ? 'Có' : 'Chưa', 'Trễ do': STAGE_UI[x.stage][1] })))
     const wb = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(wb, ws, 'Đơn chưa đạt')
     XLSX.writeFile(wb, `${fileName}.xlsx`)
@@ -531,16 +533,17 @@ export function DonDatTracker({ dat, fileName = 'DonChuaDat' }) {
       </div>
       {list.length ? (
         <div className="overflow-x-auto max-h-[480px] overflow-y-auto"><table className="w-full text-[13px] border-collapse">
-          <thead className="sticky top-0 bg-white"><tr>{['Mã vận đơn', 'Tạo đơn', 'Tỉnh nhận', 'Vùng · hạn', 'Đóng kiện', 'Đóng → SPX lấy', 'SPX lấy lúc', 'Đến giao', 'Vượt hạn', 'Trễ do'].map((h, i) => <th key={h} className={`${th} ${i >= 4 && i <= 8 ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr></thead>
+          <thead className="sticky top-0 bg-white"><tr>{['Mã vận đơn', 'Tỉnh nhận', 'Vùng · hạn', 'Tạo đơn', 'Đóng kiện lúc', 'Đóng kiện', 'SPX lấy lúc', 'Đóng → SPX lấy', 'Đến giao', 'Vượt hạn', 'Trễ do'].map((h, i) => <th key={h} className={`${th} ${i >= 3 && i <= 9 ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr></thead>
           <tbody>{list.map(x => (
             <tr key={x.kien}>
               <td className={`${td} whitespace-nowrap`}>{x.mvd}</td>
-              <td className={`${td} whitespace-nowrap text-slate-500`}>{x.tao ? `${x.tao.slice(8, 10)}/${x.tao.slice(5, 7)} ${x.tao.slice(11, 16)}` : ''}</td>
               <td className={td}>{x.tinh}</td>
               <td className={`${td} whitespace-nowrap`}>{zoneLabel[x.zone]} · {x.sla}h</td>
+              <td className={`${td} text-right whitespace-nowrap tabular-nums text-slate-500`}>{moc(x.tao)}</td>
+              <td className={`${td} text-right whitespace-nowrap tabular-nums`}>{x.dong ? moc(x.dong) : <span className="text-[11px] text-slate-400">chưa đóng</span>}</td>
               <td className={`${td} text-right tabular-nums ${x.a != null && x.a > 24 ? 'text-red-500 font-bold' : ''}`}>{hh(x.a)}</td>
+              <td className={`${td} text-right whitespace-nowrap tabular-nums`}>{x.lay ? moc(x.lay) : <span className="text-[11px] text-slate-400">chưa lấy</span>}</td>
               <td className={`${td} text-right tabular-nums ${x.b != null && x.b > 8 ? 'text-red-500 font-bold' : ''}`}>{hh(x.b)}</td>
-              <td className={`${td} text-right whitespace-nowrap tabular-nums`}>{x.lay ? `${x.lay.slice(8, 10)}/${x.lay.slice(5, 7)} ${x.lay.slice(11, 16)}` : <span className="text-[11px] text-slate-400">chưa lấy</span>}</td>
               <td className={`${td} text-right tabular-nums`}>{hh(x.c)}{x.giao ? '' : <span className="text-[11px] text-slate-400"> chưa giao</span>}</td>
               <td className={`${td} text-right tabular-nums font-bold text-red-500`}>+{hh(x.over)}</td>
               <td className={td}><span className={`text-[11px] font-extrabold rounded-full px-2 py-0.5 whitespace-nowrap ${STAGE_UI[x.stage][0]}`}>{STAGE_UI[x.stage][1]}</span></td>

@@ -462,7 +462,7 @@ describe('baoCaoTuanHcm — Đơn đạt (đơn website SPX, như bản cũ)', (
     expect(d.B).toMatchObject({ h24: 7, chuaLay: 1 })
     expect(Object.fromEntries(d.list.map(x => [x.kien, x.stage]))).toEqual({ 2: 'kho', 4: 'bg', 7: 'spx' })
     expect(d.list[0].kien).toBe('7') // vượt hạn nhiều nhất lên đầu
-    expect(d.list.find(x => x.kien === '4').lay).toBe('2026-12-01 21:00:00') // giờ SPX lấy để đối chất với SPX
+    expect(d.list.find(x => x.kien === '4')).toMatchObject({ dong: '2026-12-01 09:00:00', lay: '2026-12-01 21:00:00' }) // giờ SPX lấy để đối chất với SPX
   })
 
   it('file Đơn SO có mốc 1 / mốc 2, file SPX có mốc 3 / mốc 4, tỉnh gửi và giờ tải file', () => {
