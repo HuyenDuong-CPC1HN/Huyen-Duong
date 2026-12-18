@@ -65,7 +65,6 @@ export default function ShipCodTab() {
   const [result, setResult] = useState(null)
   const [drag, setDrag] = useState(false)
   const [q, setQ] = useState('')
-  const [openBo, setOpenBo] = useState(false)
   const [note, setNote] = useState('')
   const [nowMs] = useState(() => Date.now())
 
@@ -155,8 +154,9 @@ export default function ShipCodTab() {
   const xacMinh = failWk.filter(o => Object.values(o.kq || {}).some(Boolean)).length
 
   // ----- Vấn đề phát sinh -----
-  const vdRows = OS.filter(o => vdInWeek(o, range.from, range.to) && vdOn(o))
-  const boRows = OS.filter(o => (inRange(o, range.from, range.to) || (o.hoan && o.hoan.slice(0, 10) >= range.from && o.hoan.slice(0, 10) <= range.to)) && !vdOn(o)) // đơn thất bại / hoàn trong tuần chưa gắn cờ
+  // Danh sách như cũ: đơn còn thất bại / hoàn trong tuần + đơn chị đã gắn cờ; chỉ đơn gắn cờ (cờ đỏ) mới vào Báo cáo tuần
+  const vdRows = OS.filter(o => vdInWeek(o, range.from, range.to) && (vdOn(o) || ['fail', 'hoan'].includes(stAt(o, TL))))
+  const vdCo = vdRows.filter(o => vdOn(o)).length
   const vdGroups = VAN_DE_SHOW.map(n => ({ n, l: vdRows.filter(o => vdNhom(o, TL) === n) })).filter(g => g.l.length)
   const stText = o => ({ fail: 'Thất bại', hoan: 'Hoàn', giao: 'Đã giao', dang: 'Đang giao' }[stAt(o, TL)])
   const found = q.trim().length >= 3 ? OS.filter(o => o.mvd.includes(q.trim().toUpperCase()) || (o.maDon || '').toUpperCase().includes(q.trim().toUpperCase())).slice(0, 8) : []
@@ -277,8 +277,8 @@ export default function ShipCodTab() {
       )}
 
       <div className="rounded-xl border border-amber-200 bg-white p-3 flex flex-col gap-2" data-testid="cod-vande">
-        <b>⚑ Các vấn đề phát sinh — {fmt(vdRows.length)} đơn đã gắn cờ, sẽ vào Báo cáo tuần</b>
-        <div className="text-xs text-slate-500">Chỉ đơn chị <b>gắn cờ</b> (cờ chuyển đỏ) mới vào mục này; đơn không gắn cờ không tính. Gắn cờ ở danh sách theo ngày phía trên, ở danh sách "chưa gắn cờ" bên dưới, hoặc tìm mã vận đơn. VTP-U vào báo cáo Đơn truyền thống, SPX ngoại sàn vào báo cáo Đơn SO.</div>
+        <b>⚑ Các vấn đề phát sinh — {fmt(vdCo)} đơn gắn cờ sẽ vào Báo cáo tuần</b>
+        <div className="text-xs text-slate-500">Danh sách đơn còn <b>thất bại</b> hoặc <b>hoàn</b> trong tuần. Chỉ đơn chị <b>gắn cờ</b> (cờ đỏ) mới vào Báo cáo tuần; đơn không gắn cờ không tính. Đơn khác muốn đưa vào: tìm mã vận đơn rồi gắn cờ. VTP-U vào báo cáo Đơn truyền thống, SPX ngoại sàn vào báo cáo Đơn SO.</div>
         <input value={q} onChange={e => setQ(e.target.value)} placeholder="Tìm mã vận đơn / mã đơn hàng (ít nhất 3 ký tự) để thêm…" aria-label="Tìm mã vận đơn" className="border border-slate-200 rounded-md px-2 py-1 text-sm max-w-[320px]" />
         {found.length > 0 && <div className="flex flex-col gap-1">{found.map(o => <div key={o.mvd} className="flex flex-wrap items-center gap-2 text-[13px]"><span className="font-semibold"><Hg dv={o.dv} />{o.mvd}{o.maDon ? <span className="font-normal text-slate-500"> · Mã đơn: {o.maDon}</span> : null}</span><span className="text-slate-500">{o.nn} · {o.tinh} · {stText(o)}</span><VdBtn on={vdOn(o)} mvd={o.mvd} onClick={() => toggleVd(o)} /></div>)}</div>}
         {vdGroups.length ? vdGroups.map(g => (
@@ -287,7 +287,7 @@ export default function ShipCodTab() {
             <div className="overflow-x-auto"><table className="w-full min-w-[860px] text-[13px] border-collapse">
               <thead><tr><th className={th}>Ngày tạo</th><th className={th}>Mã vận đơn</th><th className={th}>Mã đơn</th><th className={th}>Vấn đề</th><th className={th}>Nhóm</th><th className={th}>Tỉnh</th><th className={th}>Trạng thái</th><th className={th} /></tr></thead>
               <tbody>{g.l.map(o => (
-                <tr key={o.mvd}>
+                <tr key={o.mvd} className={vdOn(o) ? 'bg-red-50/40' : ''}>
                   <td className={`${td} whitespace-nowrap`}>{dm(o.ngay)}</td>
                   <td className={`${td} whitespace-nowrap font-semibold`}><Hg dv={o.dv} />{o.mvd}</td>
                   <td className={`${td} text-[12.5px] text-slate-600 break-all`}>{o.maDon || <span className="text-slate-300">—</span>}</td>
@@ -296,16 +296,12 @@ export default function ShipCodTab() {
                   <td className={td}><select value={vdNhom(o, TL)} aria-label={`Nhóm vấn đề — ${o.mvd}`} className="w-full border border-slate-200 rounded px-1 py-0.5 bg-white" onChange={e => upd(o.mvd, { vdNhom: e.target.value })}>{VAN_DE_SHOW.map(n => <option key={n}>{n}</option>)}</select></td>
                   <td className={td}>{o.tinh}</td>
                   <td className={td}>{stText(o)}</td>
-                  <td className={td}><VdBtn on mvd={o.mvd} onClick={() => toggleVd(o)} /></td>
+                  <td className={td}><VdBtn on={vdOn(o)} mvd={o.mvd} onClick={() => toggleVd(o)} /></td>
                 </tr>
               ))}</tbody>
             </table></div>
           </div>
         )) : <div className="text-sm text-slate-500">Chưa có đơn nào.</div>}
-        {boRows.length > 0 && <div className="text-xs text-slate-500" data-testid="cod-bo">{fmt(boRows.length)} đơn thất bại / hoàn trong tuần chưa gắn cờ — không tính vào mục này.
-          <button type="button" className="ml-1 text-[#1d6fd1] hover:underline" onClick={() => setOpenBo(v => !v)}>{openBo ? 'Ẩn' : 'Xem / gắn cờ'}</button>
-          {openBo && <div className="flex flex-col gap-1 mt-1">{boRows.map(o => <div key={o.mvd} className="flex flex-wrap items-center gap-2 text-[13px] text-slate-700"><span className="font-semibold"><Hg dv={o.dv} />{o.mvd}</span><span className="text-slate-500">{o.nn} · {stText(o)}</span><VdBtn on={false} mvd={o.mvd} onClick={() => toggleVd(o)} /></div>)}</div>}
-        </div>}
       </div>
     </div>
   )

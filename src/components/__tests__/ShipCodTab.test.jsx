@@ -44,13 +44,14 @@ describe('ShipCodTab', () => {
     const tuan = screen.getByTestId('cod-tuan')
     expect(within(tuan).getByText('Giao lại thành công → tính Đã giao').previousSibling).toHaveTextContent('1')
     const vd = screen.getByTestId('cod-vande')
-    expect(within(vd).getByText(/0 đơn đã gắn cờ/)).toBeInTheDocument() // không chọn sẵn
-    expect(within(vd).getByTestId('cod-bo')).toHaveTextContent('3 đơn thất bại / hoàn trong tuần chưa gắn cờ') // cả đơn đã giao lại sau thất bại
-    fireEvent.click(within(vd).getByRole('button', { name: 'Xem / gắn cờ' }))
+    expect(within(vd).getByText(/0 đơn gắn cờ sẽ vào Báo cáo tuần/)).toBeInTheDocument() // không chọn sẵn
+    // danh sách như cũ: đơn còn thất bại (SPXB, V1) hiện trong bảng, cờ xám
+    expect(within(vd).getByLabelText('Gắn cờ Vấn đề phát sinh — SPXB')).toHaveAttribute('aria-pressed', 'false')
+    expect(within(vd).queryByLabelText('Gắn cờ Vấn đề phát sinh — SPXA')).toBeNull() // đã giao lại thành công: không trong danh sách
     fireEvent.click(within(vd).getByLabelText('Gắn cờ Vấn đề phát sinh — V1'))
     expect(JSON.parse(store.values.get('shipcod_ledger')).orders.V1.vd).toBe(true)
     const vd2 = screen.getByTestId('cod-vande')
-    expect(within(vd2).getByText(/1 đơn đã gắn cờ/)).toBeInTheDocument()
+    expect(within(vd2).getByText(/1 đơn gắn cờ sẽ vào Báo cáo tuần/)).toBeInTheDocument()
     expect(within(vd2).getByText('DH0099')).toBeInTheDocument() // VTP-U: cột Mã đơn
     expect(within(vd2).getAllByRole('columnheader').map(h => h.textContent)).toContain('Mã đơn')
     const flag = within(vd2).getAllByLabelText('Gắn cờ Vấn đề phát sinh — V1')[0]
