@@ -9,7 +9,7 @@ export const SHIPCOD_KEY = 'shipcod_ledger'
 export const HANG = { vtp: 'VTP-U', spx: 'SPX ngoại sàn' }
 export const HANG_NGAN = { vtp: 'VTP', spx: 'SPX' }
 export const KET_QUA = ['Khách hẹn giao lại', 'Đã sửa địa chỉ / SĐT', 'Khách từ chối nhận', 'Không liên lạc được']
-const GIU_NGAY = 75 // sổ chỉ giữ đơn tạo trong 75 ngày gần nhất
+const GIU_NGAY = 30 // sổ chỉ giữ đơn tạo trong 30 ngày gần nhất
 
 const pad = n => String(n).padStart(2, '0')
 export const nowStamp = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
@@ -59,6 +59,7 @@ export function mergeUpload(ledger, parsed, { dv, at, name = '' }) {
     o.tinh = r.tinh || o.tinh || ''
     o.nn = r.nn || o.nn || ''
     o.ngay = r.ngay || o.ngay || ''
+    o.maDon = r.maDon || o.maDon || '' // VTP: Mã đơn hàng (phiếu / hoá đơn nội bộ)
     if (!o.seen || at >= o.seen) { // file cũ hơn lần đã ghi thì không đổi diễn biến
       o.tt = r.tt || ''
       o.seen = at

@@ -19,7 +19,7 @@ const seed = () => {
     orders: {
       SPXA: { mvd: 'SPXA', dv: 'spx', nn: 'Khách A', tinh: 'Tỉnh A', ngay: '2026-12-12', ev: [ev('2026-12-13 09:00:00', 'Khách hẹn lại ngày giao')], giao: '2026-12-14 10:00:00', hoan: '' },
       SPXB: { mvd: 'SPXB', dv: 'spx', nn: 'Khách B', tinh: 'Tỉnh B', ngay: '2026-12-12', ev: [ev('2026-12-13 09:00:00', 'Không liên lạc được người nhận')], giao: '', hoan: '' },
-      V1: { mvd: 'V1', dv: 'vtp', nn: 'Khách C', tinh: 'Tỉnh C', ngay: '2026-12-12', ev: [ev('2026-12-14 18:00:00', 'Sai địa chỉ')], giao: '', hoan: '' },
+      V1: { mvd: 'V1', dv: 'vtp', maDon: 'DH0099', nn: 'Khách C', tinh: 'Tỉnh C', ngay: '2026-12-12', ev: [ev('2026-12-14 18:00:00', 'Sai địa chỉ')], giao: '', hoan: '' },
     },
   }))
 }
@@ -45,6 +45,7 @@ describe('ShipCodTab', () => {
     expect(within(tuan).getByText('Giao lại thành công → tính Đã giao').previousSibling).toHaveTextContent('1')
     const vd = screen.getByTestId('cod-vande')
     expect(within(vd).getByText(/2 đơn sẽ vào Báo cáo tuần/)).toBeInTheDocument()
+    expect(within(vd).getByText('Mã đơn: DH0099')).toBeInTheDocument() // VTP-U hiện thêm Mã đơn hàng
     fireEvent.click(within(vd).getByLabelText('Vấn đề phát sinh — V1'))
     expect(JSON.parse(store.values.get('shipcod_ledger')).orders.V1.vd).toBe(false)
     expect(within(screen.getByTestId('cod-vande')).getByText(/1 đơn sẽ vào Báo cáo tuần/)).toBeInTheDocument()

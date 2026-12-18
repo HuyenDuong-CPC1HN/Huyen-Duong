@@ -41,6 +41,7 @@ function defaultRange() {
   return { from: addDays(to, -6), to }
 }
 
+const MaDon = ({ o }) => (o.maDon ? <div className="text-[11.5px] font-normal text-slate-500 whitespace-normal break-all">Mã đơn: {o.maDon}</div> : null)
 const Hg = ({ dv }) => <span className={`text-[11px] font-extrabold rounded px-1.5 py-px mr-1.5 ${HG_CLS[dv]}`}>{HANG_NGAN[dv]}</span>
 
 function VdBtn({ on, onClick, mvd }) {
@@ -150,7 +151,7 @@ export default function ShipCodTab() {
   const vdRows = OS.filter(o => (inRange(o, range.from, range.to) || (o.vd === true && o.ngay >= range.from && o.ngay <= range.to)) && vdOn(o, TL))
   const vdGroups = VAN_DE_SHOW.map(n => ({ n, l: vdRows.filter(o => vdNhom(o, TL) === n) })).filter(g => g.l.length)
   const stText = o => ({ fail: 'Thất bại', hoan: 'Hoàn', giao: 'Đã giao', dang: 'Đang giao' }[stAt(o, TL)])
-  const found = q.trim().length >= 3 ? OS.filter(o => o.mvd.includes(q.trim().toUpperCase())).slice(0, 8) : []
+  const found = q.trim().length >= 3 ? OS.filter(o => o.mvd.includes(q.trim().toUpperCase()) || (o.maDon || '').toUpperCase().includes(q.trim().toUpperCase())).slice(0, 8) : []
 
   const noteDay = day === 'tuan' ? '' : day
   const stale = latest && (nowMs - new Date(latest.replace(' ', 'T')).getTime()) / 3600000
@@ -219,7 +220,7 @@ export default function ShipCodTab() {
                     <thead><tr><th className={th}>Mã vận đơn</th><th className={th}>Người nhận · tỉnh</th><th className={th}>Tình trạng</th><th className={th}>Xử lý</th></tr></thead>
                     <tbody>{list.map(o => (
                       <tr key={o.mvd} className={done(g.k, o) ? 'opacity-70' : ''}>
-                        <td className={`${td} whitespace-nowrap font-semibold`}><Hg dv={o.dv} />{o.mvd}</td>
+                        <td className={`${td} whitespace-nowrap font-semibold`}><Hg dv={o.dv} />{o.mvd}<MaDon o={o} /></td>
                         <td className={td}>{o.nn}<div className="text-xs text-slate-500">{o.tinh}</div></td>
                         <td className={td}>{info(g.k, o)}</td>
                         <td className={td}>{act(g.k, o)}</td>
@@ -269,8 +270,8 @@ export default function ShipCodTab() {
       <div className="rounded-xl border border-amber-200 bg-white p-3 flex flex-col gap-2" data-testid="cod-vande">
         <b>⚑ Các vấn đề phát sinh — {fmt(vdRows.length)} đơn sẽ vào Báo cáo tuần</b>
         <div className="text-xs text-slate-500">Tự động có sẵn đơn còn <b>thất bại</b> hoặc <b>hoàn</b> theo lần tải mới nhất (nhãn "tự động", bấm ⚑ để bỏ). Đơn khác muốn đưa vào: bấm ⚑ ở danh sách trên hoặc tìm mã vận đơn. VTP-U vào báo cáo Đơn truyền thống, SPX ngoại sàn vào báo cáo Đơn SO.</div>
-        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Tìm mã vận đơn (ít nhất 3 ký tự) để thêm…" aria-label="Tìm mã vận đơn" className="border border-slate-200 rounded-md px-2 py-1 text-sm max-w-[320px]" />
-        {found.length > 0 && <div className="flex flex-col gap-1">{found.map(o => <div key={o.mvd} className="flex flex-wrap items-center gap-2 text-[13px]"><span className="font-semibold"><Hg dv={o.dv} />{o.mvd}</span><span className="text-slate-500">{o.nn} · {o.tinh} · {stText(o)}</span><VdBtn on={vdOn(o, TL)} mvd={o.mvd} onClick={() => toggleVd(o, TL)} /></div>)}</div>}
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder="Tìm mã vận đơn / mã đơn hàng (ít nhất 3 ký tự) để thêm…" aria-label="Tìm mã vận đơn" className="border border-slate-200 rounded-md px-2 py-1 text-sm max-w-[320px]" />
+        {found.length > 0 && <div className="flex flex-col gap-1">{found.map(o => <div key={o.mvd} className="flex flex-wrap items-center gap-2 text-[13px]"><span className="font-semibold"><Hg dv={o.dv} />{o.mvd}{o.maDon ? <span className="font-normal text-slate-500"> · Mã đơn: {o.maDon}</span> : null}</span><span className="text-slate-500">{o.nn} · {o.tinh} · {stText(o)}</span><VdBtn on={vdOn(o, TL)} mvd={o.mvd} onClick={() => toggleVd(o, TL)} /></div>)}</div>}
         {vdGroups.length ? vdGroups.map(g => (
           <div key={g.n} className="flex flex-col">
             <div className="rounded-lg bg-slate-100 px-3 py-1.5 text-sm font-bold">{g.n} — {fmt(g.l.length)} đơn</div>
@@ -279,7 +280,7 @@ export default function ShipCodTab() {
               <tbody>{g.l.map(o => (
                 <tr key={o.mvd}>
                   <td className={`${td} whitespace-nowrap`}>{dm(o.ngay)}</td>
-                  <td className={`${td} whitespace-nowrap font-semibold`}><Hg dv={o.dv} />{o.mvd}<div><span className={`text-[11px] font-bold rounded-full px-1.5 ${o.vd === true ? 'bg-amber-100 text-amber-700' : 'bg-indigo-100 text-indigo-700'}`}>{o.vd === true ? 'chị chọn' : 'tự động'}</span></div></td>
+                  <td className={`${td} whitespace-nowrap font-semibold`}><Hg dv={o.dv} />{o.mvd}<MaDon o={o} /><div><span className={`text-[11px] font-bold rounded-full px-1.5 ${o.vd === true ? 'bg-amber-100 text-amber-700' : 'bg-indigo-100 text-indigo-700'}`}>{o.vd === true ? 'chị chọn' : 'tự động'}</span></div></td>
                   <td className={td}><input key={`${o.mvd}-${vdText(o, TL)}`} defaultValue={vdText(o, TL)} aria-label={`Vấn đề — ${o.mvd}`} className="w-full border border-slate-200 rounded px-1.5 py-0.5"
                     onBlur={e => { if (e.target.value !== vdText(o, TL)) upd(o.mvd, { vdText: e.target.value }) }} /></td>
                   <td className={td}><select value={vdNhom(o, TL)} aria-label={`Nhóm vấn đề — ${o.mvd}`} className="w-full border border-slate-200 rounded px-1 py-0.5 bg-white" onChange={e => upd(o.mvd, { vdNhom: e.target.value })}>{VAN_DE_SHOW.map(n => <option key={n}>{n}</option>)}</select></td>

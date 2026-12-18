@@ -31,13 +31,21 @@ describe('shipCod — sổ theo dõi đơn giao không thành công', () => {
 
   it('VTP-U: chỉ vận đơn người gửi HCM; hoàn ghi riêng và tự vào Vấn đề', () => {
     const L = mergeUpload(emptyLedger(), vtp([
-      r('V1', 'Chờ phát lại', 'Không liên lạc được', { gui: 'Upharma - HCM' }),
+      r('V1', 'Chờ phát lại', 'Không liên lạc được', { gui: 'Upharma - HCM', maDon: 'DH001' }),
       r('V2', 'Duyệt hoàn', 'Khách từ chối', { gui: 'Upharma - HCM' }),
       r('V3', 'Chờ phát lại', 'x', { gui: 'Upharma - Hà Nội' }),
     ]), { dv: 'vtp', at: '2026-12-15 08:00:00' })
     expect(Object.keys(L.orders).sort()).toEqual(['V1', 'V2'])
+    expect(L.orders.V1.maDon).toBe('DH001')
     expect(stAt(L.orders.V2, '2026-12-15 08:00:00')).toBe('hoan')
     expect(vdOn(L.orders.V1, '2026-12-15 08:00:00')).toBe(true)
+  })
+
+  it('sổ tự bỏ đơn tạo quá 30 ngày', () => {
+    let L = mergeUpload(emptyLedger(), spx([r('SPXOLD', 'Chờ giao lại', 'x', { ngay: '2026-11-14' }), r('SPXNEW', 'Chờ giao lại', 'x', { ngay: '2026-11-16' })], '2026-12-15 08:00:00'), { dv: 'spx', at: '2026-12-15 08:00:00' })
+    expect(Object.keys(L.orders)).toEqual(['SPXNEW'])
+    L = mergeUpload(L, spx([], '2026-12-17 08:00:00'), { dv: 'spx', at: '2026-12-17 08:00:00' })
+    expect(Object.keys(L.orders)).toEqual([])
   })
 
   it('phủ lên Vấn đề phát sinh: đổi lý do theo kết quả gọi khách, ẩn đơn bỏ ⚑, thêm đơn chị chọn', () => {
