@@ -855,7 +855,7 @@ export function donDat(orders, now = new Date()) {
     else { C.quaHan++; zones[zone].quaHan++; tre = true }
     if (tre) {
       const stage = a != null && a > 24 ? 'kho' : b != null && b > 8 ? 'bg' : 'spx'
-      list.push({ kien: o.kien, mvd: o.mvd, tao: o.m1, tinh: o.tinh, zone, sla, a, b, c, over: c - sla, stage, giao: Boolean(o.m4) })
+      list.push({ kien: o.kien, mvd: o.mvd, tao: o.m1, lay: o.m3 || '', tinh: o.tinh, zone, sla, a, b, c, over: c - sla, stage, giao: Boolean(o.m4) })
     }
   }
   list.sort((x, y) => y.over - x.over)
