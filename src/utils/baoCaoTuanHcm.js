@@ -893,7 +893,7 @@ export function buildBaoCaoSo({ files = {}, rosterSet = new Set(), range = null,
   const notes = { other: 0, mismatch: [], khac: 0, spxMiss: 0, huy: 0, rosterEmpty: !useRoster, ngoaiTuan: 0 }
   const qua = { spx: 0, vtp: 0, tt: 0 }
   const shopMap = new Map(TMDT_SHOPS.map(x => [x.code, { ...x, tong: 0 }]))
-  const shopKhac = { code: '', label: 'Shop khác', tong: 0, ma: {} } // ma: mã khách hàng ngoài 4 shop → { n, kh } để anh biết là shop nào
+  const shopKhac = { code: '', label: 'Shop khác', tong: 0, ma: {}, ds: [] } // ma: mã khách hàng ngoài 4 shop → { n, kh } để anh biết là shop nào
   const web = []
   let tmdt = 0
   for (const r of byKien.values()) {
@@ -911,6 +911,7 @@ export function buildBaoCaoSo({ files = {}, rosterSet = new Set(), range = null,
         shopKhac.tong++
         const m = shopKhac.ma[str(r.maKh) || '(trống)'] ||= { n: 0, kh: str(r.kh) }
         m.n++
+        shopKhac.ds.push({ kien: r.kien, mvd: r.mvd || '', maKh: str(r.maKh), kh: str(r.kh), ngay: r.ngay || '' })
       }
       continue
     }

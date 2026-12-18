@@ -397,6 +397,7 @@ describe('baoCaoTuanHcm — luồng Đơn SO', () => {
     expect(r.tmdt).toBe(3)
     expect(r.shops.map(s => [s.label, s.tong])).toEqual([['Zentokid Vietnam Shopee', 1], ['Zentokid Vietnam', 1], ['Dược Phẩm CPC1HN', 0], ['DTP Sức Khỏe', 0], ['Shop khác', 1]])
     expect(r.shops[4].ma).toEqual([{ ma: 'L09999', kh: 'Khách hàng website', n: 1 }]) // Shop khác ghi rõ mã + tên khách
+    expect(r.shops[4].ds).toMatchObject([{ kien: 'S3', maKh: 'L09999', ngay: '2026-12-01' }]) // danh sách từng đơn
     expect(r.web).toMatchObject({ tong: 2, tb: 1, dang: 1 })
     expect(r.tong).toBe(5)
     expect(r.notes).toMatchObject({ other: 1, khac: 1, huy: 1, spxMiss: 1 })
