@@ -143,7 +143,9 @@ export function parseBctSheet(aoa) {
         ng: str(g('Người giao hàng')), tk: stamp(g('Ngày tạo kiện')), // phân loại đối tác + quy tắc Tân Thịnh như bản cũ (countOldStyle)
       })
     }
-    return { slot: 'dtt', rows, info: '' }
+    // gợi ý ô khi thả nhiều file 1 lần: Báo cáo đóng gói (Đơn SO) có Đơn vị vận chuyển "Đơn TMĐT" / "Đơn Website …"
+    const soRows = rows.filter(r => /tmdt|website/.test(fold(r.dt))).length
+    return { slot: 'dtt', rows, info: '', hint: rows.length && soRows * 2 > rows.length ? 'so' : 'dtt' }
   }
   // ViettelPost — danh sách vận đơn đầy đủ (header ở khoảng dòng 9)
   h = findRow(aoa, c => c.includes('Mã Vận Đơn') && c.includes('Người gửi'))
@@ -179,7 +181,9 @@ export function parseBctSheet(aoa) {
       giao: cols.get(en ? 'Delivered Time' : 'Thời gian giao hàng'),
       nn: cols.get(en ? 'Receiver Name' : 'Tên người nhận'),
       tao: cols.get(en ? 'Create Time' : 'Thời gian tạo đơn'),
+      gui: cols.get(en ? 'Sender Name' : 'Tên người gửi'), acc: cols.get(en ? 'Account ID' : 'ID tài khoản'),
     }
+    let up = 0 // vận đơn người gửi Upharma → file SPX-U (Kho DTP)
     const at = (r, k) => (ci[k] == null ? '' : str(r[ci[k]]))
     const rows = []
     for (const r of aoa.slice(h + 1)) {
@@ -187,10 +191,11 @@ export function parseBctSheet(aoa) {
       if (!mvd || !/^SPX/i.test(mvd)) continue // bỏ dòng tiêu đề tiếng Việt
       const lyDo = ci.lyDo == null ? '' : str(r[ci.lyDo])
       rows.push({ mvd, tt: str(r[ci.tt]), lyDo: lyDo === '-' ? '' : lyDo, tinh: at(r, 'tinh'), nn: at(r, 'nn'), ngay: day(at(r, 'tao')), tinhGui: ci.tinhGui >= 0 ? at(r, 'tinhGui') : '', lay: stamp(at(r, 'lay')), giao: stamp(at(r, 'giao')) })
+      if (/UPHARMA/i.test(`${ci.gui == null ? '' : str(r[ci.gui])} ${ci.acc == null ? '' : str(r[ci.acc])}`)) up++
     }
     // giờ tải file SPX ("Report Download Time: 2026-12-03 16:17") = thời điểm trạng thái được chốt, dùng làm mốc "hiện tại" cho Đơn đạt
     const dl = aoa.slice(0, h).flat().map(str).find(x => /download time|thời gian tải xuống/i.test(x)) || ''
-    return { slot: 'spx', rows, info: stamp(dl.replace(/^[^:]*:\s*/, '')) }
+    return { slot: 'spx', rows, info: stamp(dl.replace(/^[^:]*:\s*/, '')), hint: rows.length && up * 2 > rows.length ? 'spxD' : 'spx' }
   }
   return null
 }

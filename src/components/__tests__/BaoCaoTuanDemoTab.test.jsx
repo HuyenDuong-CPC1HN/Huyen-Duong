@@ -51,6 +51,35 @@ describe('BaoCaoTuanDemoTab', () => {
     expect(screen.queryByTestId('slot-dsgh')).toBeNull()
   })
 
+  it('thả nhiều file 1 lần: app tự xếp vào đúng ô của cả 2 luồng', async () => {
+    const XLSX = await import('xlsx')
+    const mk = (name, aoa) => {
+      const wb = XLSX.utils.book_new()
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'S')
+      const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' })
+      const f = new File([buf], name)
+      f.arrayBuffer = async () => buf
+      return f
+    }
+    const KH = ['Mã kiện hàng', 'Đơn vị vận chuyển', 'Bốc hàng', 'Đóng hàng', 'Ngày tạo']
+    const files = [
+      mk('bang-check.xlsx', [KH, ['A1', 'Viettel Post', '', '', '']]),
+      mk('dong-goi.xlsx', [KH, ['S1', 'Đơn TMĐT', '', '', '']]),
+      mk('cod.xlsx', [['Tracking No.', 'Tracking Status', 'Sender Name'], ['SPXVN1', 'Đã giao', 'Công ty Dược A']]),
+      mk('la.xlsx', [['abc'], ['1']]),
+    ]
+    render(<BaoCaoTuanDemoTab />)
+    fireEvent.change(screen.getByLabelText('Chọn nhiều file cùng lúc'), { target: { files } })
+    const res = await screen.findByTestId('bulk-result')
+    expect(res).toHaveTextContent('bang-check.xlsx → ô 2 Bảng check kiện hàng (Đơn truyền thống)')
+    expect(res).toHaveTextContent('dong-goi.xlsx → ô 1 Báo cáo đóng gói (Đơn SO) (Đơn SO)')
+    expect(res).toHaveTextContent('cod.xlsx → ô 2 cod_SPX (Đơn SO)')
+    expect(res).toHaveTextContent('la.xlsx — không nhận ra loại file')
+    expect(JSON.parse(store.values.get('bctuan_hcm_f_so')).name).toBe('dong-goi.xlsx')
+    expect(JSON.parse(store.values.get('bctuan_hcm_f_dtt')).name).toBe('bang-check.xlsx')
+    expect(JSON.parse(store.values.get('bctuan_hcm_f_spx')).name).toBe('cod.xlsx')
+  })
+
   it('luồng Đơn truyền thống: báo cáo, đơn website SPX chuyển sang Đơn SO, NV kinh doanh được lưu', () => {
     seed()
     render(<BaoCaoTuanDemoTab />)

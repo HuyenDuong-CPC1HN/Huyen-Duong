@@ -69,7 +69,7 @@ async function readFile(file) {
   return null
 }
 
-function FileSlot({ k, file, err, warn = '', xuat = '', onPick, onClear, onMove }) {
+function FileSlot({ k, file, err, warn = '', xuat = '', onPick, onPickMany, onClear, onMove }) {
   const m = SLOT[k]
   const [drag, setDrag] = useState(false)
   const cls = err ? 'border-solid border-red-300 bg-white' : file ? 'border-solid border-green-300 bg-emerald-50/60' : m.req ? 'border-dashed border-amber-300 bg-amber-50' : 'border-dashed border-gray-300 bg-gray-50'
@@ -77,7 +77,7 @@ function FileSlot({ k, file, err, warn = '', xuat = '', onPick, onClear, onMove 
   return (
     <div data-testid={`slot-${k}`} className={`rounded-xl border-[1.5px] p-3 flex flex-col gap-1 min-w-0 ${cls} ${drag ? 'ring-2 ring-[#1e3a5f]' : ''}`}
       onDragOver={e => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)}
-      onDrop={e => { e.preventDefault(); setDrag(false); const f = e.dataTransfer?.files?.[0]; if (f) onPick(f) }}>
+      onDrop={e => { e.preventDefault(); setDrag(false); const fs = [...(e.dataTransfer?.files || [])]; if (fs.length > 1 && onPickMany) onPickMany(fs); else if (fs[0]) onPick(fs[0]) }}>
       <div className="flex items-center gap-2 font-extrabold text-[13.5px]"><span className="w-[22px] h-[22px] rounded-full bg-[#1e3a5f] text-white text-xs flex items-center justify-center shrink-0">{m.n}</span><span className="leading-tight">{m.label}</span>{m.req && <span className="shrink-0 text-[10.5px] font-bold text-red-700 bg-red-100 rounded px-1 whitespace-nowrap">bắt buộc</span>}</div>
       <div className="text-[11.5px] text-gray-500">{m.src}</div>
       <div className="text-xs text-gray-700">{m.use}</div>
@@ -100,6 +100,37 @@ function FileSlot({ k, file, err, warn = '', xuat = '', onPick, onClear, onMove 
           </>
         )}
       </div>
+    </div>
+  )
+}
+
+// Thả nhiều file 1 lần: app tự xếp vào ô. Bảng check / Báo cáo đóng gói và cod_SPX / SPX-U cùng dạng cột → dùng gợi ý của parseBctSheet.
+const slotOfParsed = (parsed, flow) => (parsed.slot === 'dtt' ? parsed.hint || (flow === 'so' ? 'so' : 'dtt') : parsed.slot === 'spx' ? parsed.hint || (flow === 'so' ? 'spx' : 'spxD') : parsed.slot)
+
+function BulkDrop({ busy, result, onFiles, onClose }) {
+  const [drag, setDrag] = useState(false)
+  return (
+    <div data-testid="bulk-drop" className={`rounded-xl border-[1.5px] border-dashed px-3 py-2.5 flex flex-col gap-1.5 ${drag ? 'border-[#1e3a5f] bg-blue-50' : 'border-blue-300 bg-blue-50/50'}`}
+      onDragOver={e => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)}
+      onDrop={e => { e.preventDefault(); setDrag(false); const fs = [...(e.dataTransfer?.files || [])]; if (fs.length) onFiles(fs) }}>
+      <div className="flex flex-wrap items-center gap-2">
+        <Upload size={16} className="text-[#1e3a5f] shrink-0" />
+        <span className="text-[13px] flex-1 min-w-[220px]"><b>Thả cùng lúc tất cả file của tuần vào đây</b> <span className="text-gray-500">— app tự nhận file nào vào ô nào, cả Đơn truyền thống và Đơn SO</span></span>
+        <label className="sheet-tab-action is-primary cursor-pointer"><Upload size={12} /> Chọn nhiều file
+          <input type="file" accept=".xlsx,.xls" multiple hidden aria-label="Chọn nhiều file cùng lúc" onChange={e => { const fs = [...(e.target.files || [])]; e.target.value = ''; if (fs.length) onFiles(fs) }} /></label>
+      </div>
+      {busy && <div className="text-xs text-gray-500">Đang đọc file…</div>}
+      {result && (
+        <div className="flex flex-col gap-0.5 text-xs" data-testid="bulk-result">
+          {result.map((x, i) => (
+            <div key={i} className={x.slot ? (x.boDe ? 'text-amber-700' : 'text-emerald-700') : 'text-red-600'}>
+              {x.slot ? (x.boDe ? '⚠' : '✓') : '✕'} <span className="break-all">{x.name}</span>
+              {x.slot ? <> → ô {SLOT[x.slot].n} <b>{SLOT[x.slot].label}</b> ({FLOWS.find(f => f.key === SLOT[x.slot].flow).label}){x.boDe ? ' — bị file sau cùng ô thay thế' : x.thay ? ' — thay file cũ' : ''}</> : <> — {x.msg}</>}
+            </div>
+          ))}
+          <button type="button" className="self-start text-gray-500 hover:underline" onClick={onClose}>Ẩn kết quả</button>
+        </div>
+      )}
     </div>
   )
 }
@@ -240,6 +271,25 @@ export default function BaoCaoTuanDemoTab() {
       const target = SLOT_KEYS.find(k => ACCEPT[k] === parsed.slot && SLOT[k].flow === SLOT[slot].flow) || SLOT_KEYS.find(k => ACCEPT[k] === parsed.slot) || null
       setErrs(x => ({ ...x, [slot]: { msg: `File vừa tải là ${KIND_LABEL[parsed.slot]}, không phải ${SLOT[slot].label}`, parsed, name: file.name, target } }))
     } catch (err) { setErrs(x => ({ ...x, [slot]: { msg: `${file.name}: ${err.message}` } })) }
+  }
+  const [bulk, setBulk] = useState(null)
+  const [bulkBusy, setBulkBusy] = useState(false)
+  const pickMany = async list => {
+    setMsg('')
+    setBulkBusy(true)
+    const out = []
+    for (const file of list) {
+      try {
+        const parsed = await readFile(file)
+        if (!parsed) { out.push({ name: file.name, msg: 'không nhận ra loại file — kiểm tra lại file xuất' }); continue }
+        const slot = slotOfParsed(parsed, flow)
+        out.forEach(x => { if (x.slot === slot) x.boDe = true })
+        out.push({ name: file.name, slot, thay: Boolean(files[slot]) })
+        putFile(slot, parsed, file.name)
+      } catch (err) { out.push({ name: file.name, msg: err.message }) }
+    }
+    setBulkBusy(false)
+    setBulk(out)
   }
   const clearSlot = (slot, onlyErr) => {
     setErrs(x => ({ ...x, [slot]: null }))
@@ -433,9 +483,10 @@ export default function BaoCaoTuanDemoTab() {
 
         {!entry && (
           <div className="rounded-xl border border-gray-200 bg-white p-3 flex flex-col gap-2" aria-label={`Khu tải file ${flow === 'tt' ? 'Đơn truyền thống' : 'Đơn SO'}`}>
-            <div className="flex flex-wrap items-baseline justify-between gap-1"><b className="text-sm">Khu tải file — {flow === 'tt' ? 'Đơn truyền thống (Đơn C + Đơn DTP)' : 'Đơn SO (sàn TMĐT + website)'}</b><span className="text-xs text-gray-500">Mỗi ô 1 file · kéo thả hoặc bấm Tải lên · tải nhầm ô app báo ngay</span></div>
+            <div className="flex flex-wrap items-baseline justify-between gap-1"><b className="text-sm">Khu tải file — {flow === 'tt' ? 'Đơn truyền thống (Đơn C + Đơn DTP)' : 'Đơn SO (sàn TMĐT + website)'}</b><span className="text-xs text-gray-500">Thả nhiều file 1 lần, hoặc tải từng ô · tải nhầm ô app báo ngay</span></div>
+            <BulkDrop busy={bulkBusy} result={bulk} onFiles={fs => void pickMany(fs)} onClose={() => setBulk(null)} />
             <div className="grid gap-2.5 grid-cols-[repeat(auto-fit,minmax(210px,1fr))]">
-              {SLOT_KEYS.filter(k => SLOT[k].flow === flow).map(k => <FileSlot key={k} k={k} file={files[k]} err={errs[k]} warn={slotWarn(k)} xuat={xuatText(k, wkOf())} onPick={f => void pick(k, f)} onClear={o => clearSlot(k, o)} onMove={() => moveErr(k)} />)}
+              {SLOT_KEYS.filter(k => SLOT[k].flow === flow).map(k => <FileSlot key={k} k={k} file={files[k]} err={errs[k]} warn={slotWarn(k)} xuat={xuatText(k, wkOf())} onPick={f => void pick(k, f)} onPickMany={fs => void pickMany(fs)} onClear={o => clearSlot(k, o)} onMove={() => moveErr(k)} />)}
             </div>
             {n && (
               <div className="flex flex-wrap gap-1.5 text-xs">

@@ -607,3 +607,16 @@ describe('baoCaoTuanHcm — ghi chú lệch giữa thẻ (ngày giao) và bảng
   })
 })
 
+
+describe('baoCaoTuanHcm — gợi ý ô khi thả nhiều file', () => {
+  const KH = ['Mã kiện hàng', 'Đơn vị vận chuyển', 'Bốc hàng', 'Đóng hàng', 'Ngày tạo']
+  it('Báo cáo đóng gói (Đơn TMĐT / Website) → ô Đơn SO, Bảng check → ô Bảng check', () => {
+    expect(parseBctSheet([KH, ['A', 'Đơn TMĐT', '', '', ''], ['B', 'Đơn Website CPC1HN Shop', '', '', '']]).hint).toBe('so')
+    expect(parseBctSheet([KH, ['A', 'Viettel Post', '', '', ''], ['B', 'Chành xe', '', '', '']]).hint).toBe('dtt')
+  })
+  it('file SPX người gửi Upharma → ô SPX-U, còn lại → cod_SPX', () => {
+    const H = ['Tracking No.', 'Tracking Status', 'Sender Name']
+    expect(parseBctSheet([H, ['SPXVN1', 'Đã giao', 'Công ty Upharma'], ['SPXVN2', 'Đã giao', 'UPHARMA HCM']]).hint).toBe('spxD')
+    expect(parseBctSheet([H, ['SPXVN1', 'Đã giao', 'Công ty Dược A'], ['SPXVN2', 'Đã giao', 'Công ty Upharma']]).hint).toBe('spx')
+  })
+})
