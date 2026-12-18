@@ -37,11 +37,11 @@ function Header({ eyebrow, weekLabel, to, capNhat, kpis }) {
         {to && <div className="text-xs text-slate-400">Tháng {to.slice(5, 7)}/{to.slice(0, 4)}{capNhat ? ` · Cập nhật: ${dmy(capNhat)}` : ''}</div>}
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-5 border-t border-white/10">
-        {kpis.map(([l, v, s, c]) => (
+        {kpis.map(([l, v, s, c, hint]) => (
           <div key={l} className="px-4 py-3 bg-white/5 border-r border-white/10 last:border-r-0">
             <div className="text-[11px] uppercase tracking-wider text-slate-400">{l}</div>
             <div className={`text-2xl font-extrabold tabular-nums ${c}`}>{v}</div>
-            <div className="text-[11px] text-slate-400">{s}</div>
+            <div className="text-[11px] text-slate-400" {...(hint ? { 'data-noexport': '1' } : {})}>{s}</div>
           </div>
         ))}
       </div>
@@ -86,7 +86,7 @@ function ChanhCard({ g, dem = null }) {
           <div className="rounded-lg bg-amber-50 px-2.5 py-1.5"><div className="text-[11px] text-amber-700">Chưa gửi chành</div><div className="text-lg font-extrabold tabular-nums text-amber-700">{fmt(chuaGui)}</div></div>
         </div>
       )}
-      <div className="text-[11px] text-slate-400">{dem ? 'Đếm theo Bảng check kiện hàng như bản cũ · ' : ''}Không theo dõi trạng thái giao · không tính vào tỉ lệ</div>
+      <div className="text-[11px] text-slate-400" data-noexport="1">{dem ? 'Đếm theo Bảng check kiện hàng như bản cũ · ' : ''}Không theo dõi trạng thái giao · không tính vào tỉ lệ</div>
     </div>
   )
 }
@@ -280,7 +280,7 @@ function TuyenTT({ r, g, onGan }) {
       <div className="flex flex-wrap gap-3 text-[11.5px] text-slate-500">
         <span className="inline-flex items-center gap-1.5"><i className="w-2.5 h-2.5 rounded-sm inline-block" style={{ background: COLOR.oto }} />Ô tô</span>
         <span className="inline-flex items-center gap-1.5"><i className="w-2.5 h-2.5 rounded-sm inline-block" style={{ background: COLOR.xemay }} />Xe máy</span>
-        <span>Quận / huyện TP.HCM trước sáp nhập · không tính chành xe, đối tác</span>
+        <span data-noexport="1">Quận / huyện TP.HCM trước sáp nhập · không tính chành xe, đối tác</span>
       </div>
       {r.notes?.taiLaiDsgh && <div className="text-[11.5px] text-amber-800 bg-amber-50 rounded-md px-2 py-1" data-noexport="1">Danh sách giao hàng đang lưu chưa có cột Xã/Phường — tải lại file để chia tuyến theo quận.</div>}
       <div className="overflow-x-auto">
@@ -331,7 +331,7 @@ function TuyenTT({ r, g, onGan }) {
           </table></div>
         </div>
       )}
-      {r.best && <div className="text-[11px] italic text-slate-400">★ {r.best.tuyen} tốt nhất {pct(r.best.tiLe)}{r.worst && r.worst.tuyen !== r.best.tuyen ? ` · ↓ ${r.worst.tuyen} thấp nhất ${pct(r.worst.tiLe)}` : ''}{r.lastDay ? ` — còn ${fmt((g.oto?.dang || 0) + (g.xemay?.dang || 0))} đơn đang giao trực tiếp` : ''}</div>}
+      {r.best && <div className="text-[11px] italic text-slate-400" data-noexport="1">★ {r.best.tuyen} tốt nhất {pct(r.best.tiLe)}{r.worst && r.worst.tuyen !== r.best.tuyen ? ` · ↓ ${r.worst.tuyen} thấp nhất ${pct(r.worst.tiLe)}` : ''}{r.lastDay ? ` — còn ${fmt((g.oto?.dang || 0) + (g.xemay?.dang || 0))} đơn đang giao trực tiếp` : ''}</div>}
     </div>
   )
 }
@@ -357,7 +357,7 @@ export function ReportTT({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit, onG
         // Đã giao / Thất bại / Thu hộ: chỉ đơn giao trực tiếp (ô tô + xe máy), không tính đối tác, chành
         ['Đã giao trực tiếp', fmt(tt.da), `tỉ lệ ${pct(tt.tong ? tt.da / tt.tong : null)} · ô tô ${fmt(g.oto.da)} · xe máy ${fmt(g.xemay.da)}`, 'text-emerald-400'],
         // Tồn chưa giao trực tiếp cuối tuần: số nhập tay theo loại khách hàng (Đơn C + Đơn DTP), không tính đơn đối tác, KHÔNG cộng vào Tổng đơn
-        r.dem ? ['Tồn chưa giao trực tiếp', fmt(r.dem.c.chuaGiao + r.dem.dtp.chuaGiao), chuaGiaoText(r.dem) || 'nhập tồn chưa giao cuối tuần theo loại khách hàng', 'text-orange-400'] : ['Đang giao trực tiếp', fmt(tt.dang + tt.chua), `ô tô ${fmt(g.oto.dang + g.oto.chua)} · xe máy ${fmt(g.xemay.dang + g.xemay.chua)}`, 'text-orange-400'],
+        r.dem ? ['Tồn chưa giao trực tiếp', fmt(r.dem.c.chuaGiao + r.dem.dtp.chuaGiao), chuaGiaoText(r.dem) || 'nhập tồn chưa giao cuối tuần theo loại khách hàng', 'text-orange-400', !chuaGiaoText(r.dem)] : ['Đang giao trực tiếp', fmt(tt.dang + tt.chua), `ô tô ${fmt(g.oto.dang + g.oto.chua)} · xe máy ${fmt(g.xemay.dang + g.xemay.chua)}`, 'text-orange-400'],
         ['Thất bại', fmt(tb.all), `giao trực tiếp · ô tô ${fmt(tb.oto)} · xe máy ${fmt(tb.xemay)}`, 'text-red-400'],
         ['Thu hộ', ty(all.thuHo), 'giao trực tiếp đã thu', 'text-teal-300'],
       ]} />
@@ -635,7 +635,7 @@ export function ReportSO({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit, onG
             <div className="flex items-baseline justify-between gap-2"><b className="text-sm">Sàn TMĐT — theo shop</b><span className="text-[26px] font-extrabold tabular-nums">{fmt(r.tmdt)}</span></div>
             <div className="grid grid-cols-[minmax(0,150px)_minmax(0,1fr)_auto_auto] gap-x-2.5 gap-y-2 items-center text-[13px]">
               {shops.map(s => [
-                <div key={`${s.label}-n`} className="font-semibold truncate" title={s.label}>{!s.code && khacDs.length ? <button type="button" onClick={() => setOpenKhac(v => !v)} aria-expanded={openKhac} className="font-semibold underline decoration-dotted">{s.label}</button> : s.label}<div className="text-[11px] font-normal text-slate-400 whitespace-normal">{s.code || (s.ma?.length ? s.ma.map(m => `${m.ma}${m.kh ? ` ${m.kh}` : ''} (${m.n})`).join(' · ') : 'mã khách khác')}</div></div>,
+                <div key={`${s.label}-n`} className="font-semibold truncate" title={s.label}>{!s.code && khacDs.length ? <button type="button" onClick={() => setOpenKhac(v => !v)} aria-expanded={openKhac} className="font-semibold underline decoration-dotted">{s.label}</button> : s.label}<div className="text-[11px] font-normal text-slate-400 whitespace-normal" {...(s.code ? {} : { 'data-noexport': '1' })}>{s.code || (s.ma?.length ? s.ma.map(m => `${m.ma}${m.kh ? ` ${m.kh}` : ''} (${m.n})`).join(' · ') : 'mã khách khác')}</div></div>,
                 <div key={`${s.label}-b`} className="h-3 rounded-full bg-slate-100 overflow-hidden"><i className="block h-full rounded-full" style={{ width: `${(s.tong / maxShop) * 100}%`, background: s.color }} /></div>,
                 <div key={`${s.label}-v`} className="text-right font-extrabold tabular-nums">{fmt(s.tong)}</div>,
                 <div key={`${s.label}-p`} className="text-right text-xs text-slate-500 tabular-nums min-w-[44px]">{pct(r.tmdt ? s.tong / r.tmdt : 0)}</div>,
@@ -682,7 +682,7 @@ export function ReportSO({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit, onG
                 <div key={l} className="rounded-xl bg-slate-100 px-2.5 py-2 min-w-0"><div className="text-[11.5px] text-slate-500">{l}</div><div className={`text-xl font-extrabold tabular-nums ${c}`}>{fmt(v)}</div><div className="text-[11px] text-slate-500">{d}</div></div>
               ))}
             </div>
-            {r.notes.spxMiss > 0 && <div className="text-xs text-amber-800 bg-amber-50 rounded-lg px-2 py-1">{fmt(r.notes.spxMiss)} đơn chưa có trạng thái trong file SPX / VTP — tạm tính đang giao</div>}
+            {r.notes.spxMiss > 0 && <div className="text-xs text-amber-800 bg-amber-50 rounded-lg px-2 py-1" data-noexport="1">{fmt(r.notes.spxMiss)} đơn chưa có trạng thái trong file SPX / VTP — tạm tính đang giao</div>}
           </div>
         </div>
       </section>
@@ -712,7 +712,7 @@ export function ReportSO({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit, onG
                 <td className={`${td} text-right tabular-nums`}>{pct(w.tiLe)}</td></tr>
             </tbody>
           </table>
-          <div className="text-[11px] italic text-slate-400 mt-1.5">{r.best ? `★ ${r.best} tốt nhất ${pct(tiLeOf(r.best))}${r.worst && r.worst !== r.best ? ` · ${r.worst} thấp nhất ${pct(tiLeOf(r.worst))}` : ''} — ` : ''}màu tỉ lệ: xanh ≥ 80%, vàng 60–80%, đỏ dưới 60%</div>
+          <div className="text-[11px] italic text-slate-400 mt-1.5" data-noexport="1">{r.best ? `★ ${r.best} tốt nhất ${pct(tiLeOf(r.best))}${r.worst && r.worst !== r.best ? ` · ${r.worst} thấp nhất ${pct(tiLeOf(r.worst))}` : ''} — ` : ''}màu tỉ lệ: xanh ≥ 80%, vàng 60–80%, đỏ dưới 60%</div>
         </div>
         {r.byDay.length > 0 && <div className="w-full max-w-2xl"><DayChart byDay={r.byDay} lastDay={r.lastDay} series={[{ key: 'web', label: 'WEBSITE', color: COLOR.web }, { key: 'da', label: 'ĐÃ GIAO', color: COLOR.da }]} rate={{ num: 'da', den: 'web', label: 'TỈ LỆ = ĐÃ GIAO / WEBSITE' }} /></div>}
       </section>

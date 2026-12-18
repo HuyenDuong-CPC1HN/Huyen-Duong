@@ -386,7 +386,14 @@ export default function BaoCaoTuanDemoTab() {
     if (!reportRef.current) return
     setBusy(true)
     try {
-      const url = await toPng(reportRef.current, { backgroundColor: '#eef1f5', pixelRatio: 2, filter: node => !node.dataset?.noexport })
+      // Ảnh xuất: khổ cố định 1200px (màn hình rộng hay hẹp đều như nhau), chữ to hơn, dòng bảng sát hơn (CSS .rpt-export)
+      const el = reportRef.current
+      el.classList.add('rpt-export')
+      await new Promise(res => requestAnimationFrame(() => requestAnimationFrame(res)))
+      let url
+      try {
+        url = await toPng(el, { backgroundColor: '#eef1f5', pixelRatio: 2, filter: node => !node.dataset?.noexport })
+      } finally { el.classList.remove('rpt-export') }
       const a = document.createElement('a')
       a.href = url
       a.download = `BaoCaoTuan_HCM_${flow === 'tt' ? 'DonTruyenThong' : 'DonSO'}_${from}_${to}.png`

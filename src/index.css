@@ -2433,3 +2433,17 @@ body {
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
 }
+/* Ảnh xuất Báo cáo tuần (Demo): khổ cố định 1200px, chữ to hơn, dòng bảng sát hơn; ghi chú (data-noexport) không vào ảnh.
+   Chỉ bật trong lúc tạo ảnh — màn hình app giữ nguyên. */
+.rpt-export { width: 1200px !important; }
+.rpt-export [data-noexport] { display: none !important; }
+.rpt-export table { min-width: 0 !important; }
+.rpt-export td { padding-top: 3px !important; padding-bottom: 3px !important; font-size: 15px !important; }
+.rpt-export th { padding-top: 5px !important; padding-bottom: 5px !important; font-size: 12px !important; }
+.rpt-export .text-xs { font-size: 13.5px !important; }
+.rpt-export .text-\[11px\], .rpt-export .text-\[11\.5px\] { font-size: 12.5px !important; }
+.rpt-export .text-\[12px\], .rpt-export .text-\[12\.5px\] { font-size: 13.5px !important; }
+.rpt-export .text-sm, .rpt-export .text-\[13px\], .rpt-export .text-\[13\.5px\] { font-size: 15px !important; }
+.rpt-export .p-3 { padding: 10px !important; }
+.rpt-export .gap-3 { gap: 8px !important; }
+.rpt-export .gap-2 { gap: 6px !important; }
