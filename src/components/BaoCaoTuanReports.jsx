@@ -602,7 +602,7 @@ export function ReportSO({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit }) {
             <div className="flex items-baseline justify-between gap-2"><b className="text-sm">Sàn TMĐT — theo shop</b><span className="text-[26px] font-extrabold tabular-nums">{fmt(r.tmdt)}</span></div>
             <div className="grid grid-cols-[minmax(0,150px)_minmax(0,1fr)_auto_auto] gap-x-2.5 gap-y-2 items-center text-[13px]">
               {shops.map(s => [
-                <div key={`${s.label}-n`} className="font-semibold truncate" title={s.label}>{s.label}<div className="text-[11px] font-normal text-slate-400">{s.code || 'mã khách khác'}</div></div>,
+                <div key={`${s.label}-n`} className="font-semibold truncate" title={s.label}>{s.label}<div className="text-[11px] font-normal text-slate-400 whitespace-normal">{s.code || (s.ma?.length ? s.ma.map(m => `${m.ma}${m.kh ? ` ${m.kh}` : ''} (${m.n})`).join(' · ') : 'mã khách khác')}</div></div>,
                 <div key={`${s.label}-b`} className="h-3 rounded-full bg-slate-100 overflow-hidden"><i className="block h-full rounded-full" style={{ width: `${(s.tong / maxShop) * 100}%`, background: s.color }} /></div>,
                 <div key={`${s.label}-v`} className="text-right font-extrabold tabular-nums">{fmt(s.tong)}</div>,
                 <div key={`${s.label}-p`} className="text-right text-xs text-slate-500 tabular-nums min-w-[44px]">{pct(r.tmdt ? s.tong / r.tmdt : 0)}</div>,

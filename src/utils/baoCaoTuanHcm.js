@@ -893,7 +893,7 @@ export function buildBaoCaoSo({ files = {}, rosterSet = new Set(), range = null,
   const notes = { other: 0, mismatch: [], khac: 0, spxMiss: 0, huy: 0, rosterEmpty: !useRoster, ngoaiTuan: 0 }
   const qua = { spx: 0, vtp: 0, tt: 0 }
   const shopMap = new Map(TMDT_SHOPS.map(x => [x.code, { ...x, tong: 0 }]))
-  const shopKhac = { code: '', label: 'Shop khác', tong: 0 }
+  const shopKhac = { code: '', label: 'Shop khác', tong: 0, ma: {} } // ma: mã khách hàng ngoài 4 shop → { n, kh } để anh biết là shop nào
   const web = []
   let tmdt = 0
   for (const r of byKien.values()) {
@@ -905,7 +905,13 @@ export function buildBaoCaoSo({ files = {}, rosterSet = new Set(), range = null,
     const dv = fold(r.dt)
     if (dv.includes('tmdt')) {
       tmdt++
-      ;(shopMap.get(str(r.maKh)) || shopKhac).tong++
+      const sh = shopMap.get(str(r.maKh))
+      if (sh) sh.tong++
+      else {
+        shopKhac.tong++
+        const m = shopKhac.ma[str(r.maKh) || '(trống)'] ||= { n: 0, kh: str(r.kh) }
+        m.n++
+      }
       continue
     }
     if (!dv.includes('website')) { notes.khac++; continue }
@@ -939,7 +945,7 @@ export function buildBaoCaoSo({ files = {}, rosterSet = new Set(), range = null,
   const w = blank()
   for (const o of web) add(w, o.st)
   w.tiLe = w.tong ? w.da / w.tong : 0
-  const shops = [...shopMap.values(), ...(shopKhac.tong ? [shopKhac] : [])]
+  const shops = [...shopMap.values(), ...(shopKhac.tong ? [{ ...shopKhac, ma: Object.entries(shopKhac.ma).map(([ma, v]) => ({ ma, ...v })).sort((a, b) => b.n - a.n) }] : [])]
   const tong = tmdt + web.length
   // Tuyến (đơn website)
   const tm = new Map()
