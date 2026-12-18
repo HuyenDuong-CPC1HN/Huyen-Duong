@@ -40,6 +40,8 @@ describe('BaoCaoTuanDemoTab', () => {
     for (const k of ['dsgh', 'dtt', 'vtpC', 'vtpD', 'cb', 'spxD']) expect(screen.getByTestId(`slot-${k}`)).toBeInTheDocument()
     expect(within(screen.getByTestId('slot-spxD')).getByText('SPX-U — Kho DTP')).toBeInTheDocument() // ô 6, không bắt buộc
     expect(within(screen.getByTestId('slot-spxD')).queryByText('bắt buộc')).toBeNull()
+    expect(within(screen.getByTestId('slot-cb')).getByText(/Không bắt buộc — app đếm số đơn vận đơn gộp CB theo Bảng check/)).toBeInTheDocument() // ô 5 không bắt buộc
+    expect(within(screen.getByTestId('slot-cb')).queryByText(/Chưa có file/)).toBeNull()
     expect(screen.queryByTestId('slot-so')).toBeNull()
     expect(screen.getByText(/Tải file ① Danh sách giao hàng/)).toBeInTheDocument()
     // mỗi ô ghi sẵn cần xuất khoảng ngày nào (chưa chọn tuần thì ghi quy tắc)

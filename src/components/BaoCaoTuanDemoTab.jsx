@@ -30,9 +30,9 @@ const SLOT = {
   dtt: { flow: 'tt', n: 2, label: 'Bảng check kiện hàng', src: 'Đơn truyền thống › Bảng check kiện hàng', use: 'Người đóng hàng để lọc đơn xuất kho HCM · tách Đơn C / Đơn DTP · đối tác (chành xe)', empty: 'chưa lọc được kho HCM, chưa tách Đơn C / Đơn DTP' },
   vtpC: { flow: 'tt', n: 3, label: 'ViettelPost — Kho C', src: 'VTP › Danh sách vận đơn đầy đủ (CPC1 – CN HCM) — xuất đúng tuần báo cáo', use: 'Đếm đơn VTP của Đơn C (chỉ vận đơn người gửi CN HCM) + trạng thái, lý do giao không thành công', empty: 'chưa đếm được đơn VTP Kho C' },
   vtpD: { flow: 'tt', n: 4, label: 'ViettelPost — Kho DTP', src: 'VTP › Danh sách vận đơn đầy đủ (Upharma – HCM) — xuất đúng tuần báo cáo', use: 'Đếm đơn VTP của Đơn DTP (chỉ vận đơn người gửi Upharma – HCM) + trạng thái, lý do giao không thành công', empty: 'chưa đếm được đơn VTP Kho DTP' },
-  cb: { flow: 'tt', n: 5, label: 'Đơn hàng gộp cùng khách hàng (CB)', src: 'Danh sách đơn hàng gộp cùng khách hàng — xuất đúng tuần báo cáo', use: 'Đếm số đơn thực tế trong vận đơn VTP gộp phiếu CB (đối chiếu Mã phiếu / VĐ Viettel)', empty: 'mã CB chưa đối chiếu được, tạm tính 2 đơn' },
+  cb: { flow: 'tt', n: 5, label: 'Đơn hàng gộp cùng khách hàng (CB)', src: 'Danh sách đơn hàng gộp cùng khách hàng — xuất đúng tuần báo cáo', use: 'Chỉ cần khi vận đơn VTP gộp phiếu CB không có trong Bảng check kiện hàng — app đã đếm số đơn theo Bảng check (số hoá đơn cùng Mã vận đơn)', empty: 'app đếm số đơn vận đơn gộp CB theo Bảng check kiện hàng (ô 2)', opt: true },
   // SPX-U: tài khoản SPX của Upharma (Đơn DTP). Tuần có gửi mới tải, không bắt buộc.
-  spxD: { flow: 'tt', n: 6, label: 'SPX-U — Kho DTP', src: 'SPX (tài khoản Upharma) › Xuất danh sách vận đơn — tuần nào có gửi SPX-U mới cần', use: 'Trạng thái, lý do giao không thành công của Đơn DTP giao qua SPX-U', empty: 'không bắt buộc — tuần không gửi SPX-U thì để trống (đơn SPX-U tạm tính đang giao)' },
+  spxD: { flow: 'tt', n: 6, label: 'SPX-U — Kho DTP', src: 'SPX (tài khoản Upharma) › Xuất danh sách vận đơn — tuần nào có gửi SPX-U mới cần', use: 'Trạng thái, lý do giao không thành công của Đơn DTP giao qua SPX-U', empty: 'tuần không gửi SPX-U thì để trống (đơn SPX-U tạm tính đang giao)', opt: true },
   so: { flow: 'so', n: 1, req: true, label: 'Báo cáo đóng gói (Đơn SO)', src: 'Báo cáo đóng gói các kiện hàng — Đơn TMĐT / Đơn Website — xuất đúng tuần báo cáo', use: 'Lọc kho HCM · đếm đơn sàn theo 4 shop · danh sách đơn website', empty: 'chưa dựng được báo cáo' },
   spx: { flow: 'so', n: 2, label: 'cod_SPX', src: 'SPX › Xuất danh sách vận đơn', use: 'Trạng thái, lý do giao không thành công, tỉnh nhận của đơn website giao qua SPX (đơn website giao VTP / trực tiếp lấy từ file của luồng Đơn truyền thống)', empty: 'đơn website SPX tạm tính đang giao' },
 }
@@ -85,7 +85,8 @@ function FileSlot({ k, file, err, warn = '', xuat = '', onPick, onPickMany, onCl
       {xuat && <div className="text-[11.5px] text-[#1e3a5f]" data-testid={`xuat-${k}`}>📅 <b>Xuất:</b> {xuat}</div>}
       {err ? <div className="text-xs font-semibold text-red-600">✕ {err.msg}</div>
         : file ? <div className="text-xs font-semibold text-emerald-700 break-all">✓ {file.name} · {fmt(file.rows.length)} dòng · {hm(file.at)}</div>
-          : <div className="text-xs font-semibold text-amber-700">⚠ Chưa có file — {m.empty}</div>}
+          : m.opt ? <div className="text-xs text-gray-500">Không bắt buộc — {m.empty}</div>
+            : <div className="text-xs font-semibold text-amber-700">⚠ Chưa có file — {m.empty}</div>}
       {!err && file && warn && <div className={`text-xs font-semibold rounded-md px-2 py-1 border ${warn.startsWith('!') ? 'text-amber-800 bg-amber-50 border-amber-200' : 'text-red-700 bg-red-50 border-red-200'}`} data-testid={`warn-${k}`}>⚠ {warn.replace(/^!/, '')}</div>}
       <div className="flex flex-wrap gap-1.5 mt-0.5">
         {err ? (
@@ -503,7 +504,7 @@ export default function BaoCaoTuanDemoTab() {
                 {(n.webSpx || 0) + (n.online || 0) > 0 && <span className={chip}>{fmt((n.webSpx || 0) + (n.online || 0))} đơn website (người tạo kiện online) — tính ở luồng Đơn SO</span>}
                 {n.khac > 0 && <span className={chip}>{fmt(n.khac)} kiện không phải Đơn TMĐT / Đơn Website — không tính</span>}
                 {n.vtpOther > 0 && <span className={chip}>Đã loại <b>{fmt(n.vtpOther)}</b> vận đơn VTP của văn phòng khác (người gửi không phải chi nhánh HCM)</span>}
-                {n.cbMiss > 0 && <span className={chipW}>⚠ {fmt(n.cbMiss)} mã gộp CB trong file VTP chưa có trong file Đơn hàng gộp (ô 5) — tạm tính 2 đơn / mã</span>}
+                {n.cbMiss > 0 && <span className={chipW}>⚠ {fmt(n.cbMiss)} mã gộp CB trong file VTP không có trong Bảng check kiện hàng (ô 2) — tạm tính 2 đơn / mã; xuất Bảng check rộng hơn hoặc tải file Đơn hàng gộp (ô 5) để đếm đúng</span>}
                 {n.vtpDsgh > 0 && <span className={chip}>{fmt(n.vtpDsgh)} dòng VTP trong Danh sách giao hàng bỏ qua — đơn VTP đếm từ file VTP</span>}
                 {rTT?.dem && flow === 'tt' && rTT.dem.notes.ngoaiDs > 0 && <span className={chip}>Bảng check kiện hàng: đã loại <b>{fmt(rTT.dem.notes.ngoaiDs)}</b> đơn giao trực tiếp của người ngoài danh sách nhân viên kho HCM</span>}
                 {rTT?.dem && flow === 'tt' && rTT.dem.notes.vtpOther > 0 && <span className={chip}>Bảng số đơn: đã loại <b>{fmt(rTT.dem.notes.vtpOther)}</b> vận đơn VTP không phải kho HCM</span>}
