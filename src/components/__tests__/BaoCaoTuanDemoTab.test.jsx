@@ -133,6 +133,13 @@ describe('BaoCaoTuanDemoTab', () => {
     expect(screen.getByText('Liên hệ KH / Định vị — 1 thất bại')).toBeInTheDocument()
     expect(screen.getByText('Khách đóng cửa')).toBeInTheDocument()
     expect(screen.queryByText(/đã sửa/)).toBeNull()
+    // sửa Trạng thái thành "Giao lại thành công": ô xanh, không tính vào khung Thất bại, dòng vẫn ở mục Vấn đề
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa Nhà thuốc Hai' }))
+    fireEvent.change(screen.getByLabelText('Sửa trạng thái'), { target: { value: 'Giao lại thành công' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu' }))
+    expect(screen.getByText('Giao lại thành công')).toHaveClass('bg-emerald-100')
+    expect(screen.getByText('Liên hệ KH / Định vị — 0 thất bại · 1 giao lại thành công')).toBeInTheDocument()
+    expect(screen.getByText('giao trực tiếp · ô tô 0 · xe máy 0')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Sửa Nhà thuốc Hai' }))
     fireEvent.click(screen.getByRole('button', { name: '↺ Gốc' }))
     expect(JSON.parse(store.values.get('bctuan_vande_edit'))).toEqual({})

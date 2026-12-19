@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import * as XLSX from 'xlsx'
-import { KH_CHUA_GIAO, VAN_DE_SHOW } from '../utils/baoCaoTuanHcm'
+import { KH_CHUA_GIAO, VAN_DE_SHOW, fold } from '../utils/baoCaoTuanHcm'
 import { KHU_VUC_HCM } from '../utils/hcmQuanCu'
 
 // Phần báo cáo (đúng mẫu giao ban mới) của tab Báo cáo tuần (Demo): luồng Đơn truyền thống và luồng Đơn SO.
@@ -176,6 +176,8 @@ function SrcChip({ x }) {
 }
 
 // Độ rộng cột cố định để các nhóm vấn đề thẳng hàng với nhau
+// Trạng thái chị sửa thành "… thành công" (vd giao lại thành công): ô xanh, không tính vào Thất bại
+const daThanhCong = tt => fold(tt).includes('thanh cong')
 const VD_COLS = ['6%', '21%', '18%', '13%', '11%', '9%', '9%', '13%']
 // có cột Mã đơn (báo cáo Đơn truyền thống: Mã đơn hàng của vận đơn VTP)
 const VD_COLS_MD = ['6%', '17%', '12%', '16%', '11%', '10%', '8%', '8%', '12%']
@@ -221,7 +223,7 @@ function VanDe({ vanDe, nvkd, onNvkd, edits = {}, onEdit, showMaDon = false }) {
   return <>{groups.map(g => (
     <div key={g.nhom} className="flex flex-col min-w-0">
       <div className={`flex items-center justify-between rounded-lg px-3 py-2 ${VD_CLS[g.nhom] || 'bg-slate-100 text-slate-800'}`}>
-        <b className="text-sm">{g.nhom} — {fmt(g.list.length)} thất bại</b><span className="text-xs">{new Set(g.list.filter(x => !x.web).map(x => x.kh)).size} KH · {g.list.filter(x => x.web).length} website</span>
+        <b className="text-sm">{g.nhom} — {fmt(g.list.filter(x => !daThanhCong(x.tt)).length)} thất bại{g.list.some(x => daThanhCong(x.tt)) ? ` · ${fmt(g.list.filter(x => daThanhCong(x.tt)).length)} giao lại thành công` : ''}</b><span className="text-xs">{new Set(g.list.filter(x => !x.web).map(x => x.kh)).size} KH · {g.list.filter(x => x.web).length} website</span>
       </div>
       <div className="overflow-x-auto"><table className={`w-full ${showMaDon ? 'min-w-[1000px]' : 'min-w-[900px]'} table-fixed text-[14px] leading-snug border-collapse`}>
         <colgroup>{cols.map((w, i) => <col key={i} style={{ width: w }} {...(i === cols.length - 1 ? { 'data-noexport': '1' } : {})} />)}</colgroup>
@@ -240,7 +242,7 @@ function VanDe({ vanDe, nvkd, onNvkd, edits = {}, onEdit, showMaDon = false }) {
               <td className={tdV}><SrcChip x={x} /></td>
               <td className={tdV}>{nvkd[x.kien] || <span className="text-slate-300">—</span>}</td>
               <td className={`${tdV} font-bold`}>{x.tinh}</td>
-              <td className={tdV}><span className="inline-block rounded-xl bg-red-100 text-red-600 text-[12px] font-extrabold px-2 py-0.5 leading-snug">{x.tt}</span></td>
+              <td className={tdV}><span className={`inline-block rounded-xl text-[12px] font-extrabold px-2 py-0.5 leading-snug ${daThanhCong(x.tt) ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-600'}`}>{x.tt}</span></td>
               <td className={tdV} data-noexport="1">{onEdit && <div className="flex gap-1">
                 <button type="button" className={btnV} aria-label={`Sửa ${x.kh}`} onClick={() => setEditing(x.kien)}>✎ Sửa</button>
                 <button type="button" className={`${btnV} text-red-600`} aria-label={`Xoá ${x.kh}`} onClick={() => removeRow(x)}>🗑 Xoá</button>
@@ -342,8 +344,8 @@ export function ReportTT({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit, onG
   const tt = ['tong', 'da', 'dang', 'chua', 'tb'].reduce((o, f) => ({ ...o, [f]: (g.oto?.[f] || 0) + (g.xemay?.[f] || 0) }), {}) // giao trực tiếp = ô tô + xe máy
   const doiTac = ['vtpC', 'vtpD', ...(g.spx?.tong ? ['spx'] : [])]
   const kc = r.notes?.kenh
-  // Thất bại (giao trực tiếp) đếm theo đúng mục Các vấn đề phát sinh anh đã sửa: dòng đã Xoá không tính; mỗi dòng tính đủ số đơn
-  const tbRows = (r.vanDe || []).flatMap(v => v.rows || []).filter(x => x.src === 'tt' && !edits?.[x.kien]?.an)
+  // Thất bại (giao trực tiếp) đếm theo đúng mục Các vấn đề phát sinh anh đã sửa: dòng đã Xoá hoặc sửa Trạng thái thành "… thành công" không tính; mỗi dòng tính đủ số đơn
+  const tbRows = (r.vanDe || []).flatMap(v => v.rows || []).filter(x => x.src === 'tt' && !edits?.[x.kien]?.an && !daThanhCong(edits?.[x.kien]?.tt))
   const sumN = rows => rows.reduce((t, x) => t + (x.n || 1), 0)
   const tb = { all: sumN(tbRows), oto: sumN(tbRows.filter(x => String(x.by || '').startsWith('Ô tô'))), xemay: sumN(tbRows.filter(x => String(x.by || '').startsWith('Xe máy'))) }
   return (
