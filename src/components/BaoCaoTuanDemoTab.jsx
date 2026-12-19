@@ -30,16 +30,15 @@ const SLOT = {
   dtt: { flow: 'tt', n: 2, label: 'Bảng check kiện hàng', src: 'Đơn truyền thống › Bảng check kiện hàng', use: 'Người đóng hàng để lọc đơn xuất kho HCM · tách Đơn C / Đơn DTP · đối tác (chành xe)', empty: 'chưa lọc được kho HCM, chưa tách Đơn C / Đơn DTP' },
   vtpC: { flow: 'tt', n: 3, label: 'ViettelPost — Kho C', src: 'VTP › Danh sách vận đơn đầy đủ (CPC1 – CN HCM) — xuất đúng tuần báo cáo', use: 'Đếm đơn VTP của Đơn C (chỉ vận đơn người gửi CN HCM) + trạng thái, lý do giao không thành công', empty: 'chưa đếm được đơn VTP Kho C' },
   vtpD: { flow: 'tt', n: 4, label: 'ViettelPost — Kho DTP', src: 'VTP › Danh sách vận đơn đầy đủ (Upharma – HCM) — xuất đúng tuần báo cáo', use: 'Đếm đơn VTP của Đơn DTP (chỉ vận đơn người gửi Upharma – HCM) + trạng thái, lý do giao không thành công', empty: 'chưa đếm được đơn VTP Kho DTP' },
-  cb: { flow: 'tt', n: 5, label: 'Đơn hàng gộp cùng khách hàng (CB)', src: 'Danh sách đơn hàng gộp cùng khách hàng — xuất đúng tuần báo cáo', use: 'Chỉ cần khi vận đơn VTP gộp phiếu CB không có trong Bảng check kiện hàng — app đã đếm số đơn theo Bảng check (số hoá đơn cùng Mã vận đơn)', empty: 'app đếm số đơn vận đơn gộp CB theo Bảng check kiện hàng (ô 2)', opt: true },
   // SPX-U: tài khoản SPX của Upharma (Đơn DTP). Tuần có gửi mới tải, không bắt buộc.
-  spxD: { flow: 'tt', n: 6, label: 'SPX-U — Kho DTP', src: 'SPX (tài khoản Upharma) › Xuất danh sách vận đơn — tuần nào có gửi SPX-U mới cần', use: 'Trạng thái, lý do giao không thành công của Đơn DTP giao qua SPX-U', empty: 'tuần không gửi SPX-U thì để trống (đơn SPX-U tạm tính đang giao)', opt: true },
+  spxD: { flow: 'tt', n: 5, label: 'SPX-U — Kho DTP', src: 'SPX (tài khoản Upharma) › Xuất danh sách vận đơn — tuần nào có gửi SPX-U mới cần', use: 'Trạng thái, lý do giao không thành công của Đơn DTP giao qua SPX-U', empty: 'tuần không gửi SPX-U thì để trống (đơn SPX-U tạm tính đang giao)', opt: true },
   so: { flow: 'so', n: 1, req: true, label: 'Báo cáo đóng gói (Đơn SO)', src: 'Báo cáo đóng gói các kiện hàng — Đơn TMĐT / Đơn Website — xuất đúng tuần báo cáo', use: 'Lọc kho HCM · đếm đơn sàn theo 4 shop · danh sách đơn website', empty: 'chưa dựng được báo cáo' },
   spx: { flow: 'so', n: 2, label: 'cod_SPX', src: 'SPX › Xuất danh sách vận đơn', use: 'Trạng thái, lý do giao không thành công, tỉnh nhận của đơn website giao qua SPX (đơn website giao VTP / trực tiếp lấy từ file của luồng Đơn truyền thống)', empty: 'đơn website SPX tạm tính đang giao' },
 }
 const SLOT_KEYS = Object.keys(SLOT)
 // Khoảng ngày cần xuất của từng file (để khỏi phải nhớ): rong2 = từ 2 tuần trước → hết tuần · dung = đúng tuần (file đếm thẳng)
 // tra = đúng tuần, rộng hơn cũng được (chỉ để tra) · spx = từ 1 tuần trước → ngày xuất (giờ tải là mốc tính Đơn đạt)
-const XUAT = { dsgh: 'rong2', dtt: 'rong2', vtpC: 'dung', vtpD: 'dung', cb: 'tra', spxD: 'tra', so: 'dung', spx: 'spx' }
+const XUAT = { dsgh: 'rong2', dtt: 'rong2', vtpC: 'dung', vtpD: 'dung', spxD: 'tra', so: 'dung', spx: 'spx' }
 const xuatText = (k, wk) => {
   const t = XUAT[k]
   const has = wk?.from && wk?.to
@@ -50,7 +49,7 @@ const xuatText = (k, wk) => {
   return has ? `${d(addDays(wk.from, -7))} → ngày xuất file (xuất sau khi hết tuần)` : 'từ 1 tuần trước → ngày xuất file (xuất sau khi hết tuần)'
 }
 // Loại file app nhận ra (parseBctSheet) → ô nhận được. Bảng check kiện hàng và Báo cáo đóng gói cùng dạng cột.
-const ACCEPT = { dsgh: 'dsgh', dtt: 'dtt', vtpC: 'vtpC', vtpD: 'vtpD', cb: 'cb', spxD: 'spx', so: 'dtt', spx: 'spx' }
+const ACCEPT = { dsgh: 'dsgh', dtt: 'dtt', vtpC: 'vtpC', vtpD: 'vtpD', spxD: 'spx', so: 'dtt', spx: 'spx' }
 const KIND_LABEL = { dsgh: 'Danh sách giao hàng', dtt: 'Bảng check kiện hàng / Báo cáo đóng gói', vtpC: 'VTP Kho C (người gửi CPC1)', vtpD: 'VTP Kho DTP (người gửi Upharma)', spx: 'file vận đơn SPX (cod_SPX / SPX-U)', cb: 'Đơn hàng gộp cùng khách hàng (CB)' }
 
 const readJson = (k, f) => { try { const raw = opsStore.getItem(k); return raw ? JSON.parse(raw) ?? f : f } catch { return f } }
@@ -300,6 +299,7 @@ export default function BaoCaoTuanDemoTab() {
         const parsed = await readFile(file)
         if (!parsed) { out.push({ name: file.name, msg: 'không nhận ra loại file — kiểm tra lại file xuất' }); continue }
         const slot = slotOfParsed(parsed, flow)
+        if (!SLOT[slot]) { out.push({ name: file.name, msg: 'file Đơn hàng gộp (CB) không cần tải nữa — app đếm số đơn theo Bảng check kiện hàng' }); continue }
         out.forEach(x => { if (x.slot === slot) x.boDe = true })
         out.push({ name: file.name, slot, thay: Boolean(files[slot]) })
         putFile(slot, parsed, file.name)
@@ -421,7 +421,7 @@ export default function BaoCaoTuanDemoTab() {
     <div className="sheet-tab">
       <div className="sheet-tab-shell flex flex-col gap-3">
         <header className="sheet-tab-context flex-wrap gap-2">
-          <span className="font-semibold">Báo cáo tuần (Demo) — kho HCM</span>
+          <span className="font-semibold">Báo cáo tuần (New) — kho HCM</span>
           <span className="text-xs text-gray-500">Mẫu giao ban mới — chạy song song, không ảnh hưởng các tab báo cáo cũ.</span>
           <button type="button" className="sheet-tab-action ml-auto" aria-expanded={panel === 'roster'} onClick={() => setPanel(panel === 'roster' ? '' : 'roster')}><Users size={13} /> Nhân sự kho HCM ({rosterSet.size})</button>
           <button type="button" className="sheet-tab-action" aria-expanded={panel === 'staff'} onClick={() => setPanel(panel === 'staff' ? '' : 'staff')}><Truck size={13} /> Nhân viên giao hàng ({staff.length})</button>
@@ -523,7 +523,7 @@ export default function BaoCaoTuanDemoTab() {
                 {(n.webSpx || 0) + (n.online || 0) > 0 && <span className={chip}>{fmt((n.webSpx || 0) + (n.online || 0))} đơn website (người tạo kiện online) — tính ở luồng Đơn SO</span>}
                 {n.khac > 0 && <span className={chip}>{fmt(n.khac)} kiện không phải Đơn TMĐT / Đơn Website — không tính</span>}
                 {n.vtpOther > 0 && <span className={chip}>Đã loại <b>{fmt(n.vtpOther)}</b> vận đơn VTP của văn phòng khác (người gửi không phải chi nhánh HCM)</span>}
-                {n.cbMiss > 0 && <span className={chipW}>⚠ {fmt(n.cbMiss)} mã gộp CB trong file VTP không có trong Bảng check kiện hàng (ô 2) — tạm tính 2 đơn / mã; xuất Bảng check rộng hơn hoặc tải file Đơn hàng gộp (ô 5) để đếm đúng</span>}
+                {n.cbMiss > 0 && <span className={chipW}>⚠ {fmt(n.cbMiss)} mã gộp CB trong file VTP không có trong Bảng check kiện hàng (ô 2) — tạm tính 2 đơn / mã; xuất Bảng check rộng hơn để đếm đúng</span>}
                 {n.vtpDsgh > 0 && <span className={chip}>{fmt(n.vtpDsgh)} dòng VTP trong Danh sách giao hàng bỏ qua — đơn VTP đếm từ file VTP</span>}
                 {rTT?.dem && flow === 'tt' && rTT.dem.notes.ngoaiDs > 0 && <span className={chip}>Bảng check kiện hàng: đã loại <b>{fmt(rTT.dem.notes.ngoaiDs)}</b> đơn giao trực tiếp của người ngoài danh sách nhân viên kho HCM</span>}
                 {rTT?.dem && flow === 'tt' && rTT.dem.notes.vtpOther > 0 && <span className={chip}>Bảng số đơn: đã loại <b>{fmt(rTT.dem.notes.vtpOther)}</b> vận đơn VTP không phải kho HCM</span>}
@@ -603,7 +603,7 @@ export default function BaoCaoTuanDemoTab() {
                   <li><b>Đơn khác ngày</b>: <b>Tổng đơn</b> (bảng Số đơn) tính theo <b>ngày tạo kiện</b> trong tuần báo cáo — mỗi đơn chỉ thuộc 1 tuần. <b>Kết quả giao</b> (Đã giao, Thất bại, Ô tô / Xe máy, nhân viên, tuyến) tính theo Danh sách giao hàng của tuần (ngày giao), nên đơn tạo tuần trước giao tuần này vẫn tính vào công giao tuần này. Danh sách giao hàng xuất rộng hơn tuần thì kiện có <b>hạn chuyển ngoài tuần</b> không tính. Nên xuất Bảng check từ sớm hơn 1–2 tuần: phần ngoài tuần chỉ dùng để tra, không cộng vào tổng.</li>
                   <li><b>Tồn chưa giao cuối tuần</b> (nhập tay theo loại khách hàng) và <b>tồn chưa gửi chành</b> hiện riêng, <b>không cộng vào Tổng đơn</b> để tuần sau không bị đếm trùng. Mỗi tuần nhập số tồn mới (thay số cũ, không cộng dồn).</li>
                   <li><b>Trạng thái giao trực tiếp</b>: Đã giao = Đã báo cáo + Hoàn thành · Đang giao = Đang thực hiện · Chưa giao = Mới tạo · Thất bại = Không gặp + khách từ chối nhận + không thu được tiền vì không gặp khách.</li>
-                  <li><b>Nhóm giao</b>: Ô tô / Xe máy theo cột Phương tiện (trống thì lấy phương tiện mặc định trong danh sách nhân viên giao hàng); Chành xe theo Đối tác vận chuyển; <b>ViettelPost</b> đếm thẳng từ 2 file VTP như bản cũ: file Kho C → Đơn C, file Kho DTP → Đơn DTP; chỉ vận đơn người gửi là chi nhánh HCM; bỏ Shop hủy lấy; số đơn của mỗi vận đơn: theo file Đơn hàng gộp cùng khách hàng (CB, ô 5) nếu có, không thì số hoá đơn cùng mã vận đơn trong Bảng check kiện hàng, không thì đếm Mã đơn hàng của VTP (mã CB tra file ô 5, không có tạm tính 2). Chưa tải file VTP thì đếm theo dòng VTP trong Danh sách giao hàng. <b>Đơn DTP giao SPX-U</b>: tuần nào có gửi thì tải file vận đơn SPX-U ở ô 6 để lấy trạng thái, lý do giao không thành công (không bắt buộc; không tải thì đơn SPX-U tạm tính đang giao); số đơn SPX vẫn đếm theo Bảng check kiện hàng như bản cũ. Đơn website (Người tạo kiện online, giao qua SPX hay VTP) tính ở luồng Đơn SO. <b>Đơn DTP</b> = Người tạo kiện adminIT, <b>Đơn C</b> = Người tạo kiện 0201… (kiện không có trong Bảng check kiện hàng tạm tính Đơn C).</li>
+                  <li><b>Nhóm giao</b>: Ô tô / Xe máy theo cột Phương tiện (trống thì lấy phương tiện mặc định trong danh sách nhân viên giao hàng); Chành xe theo Đối tác vận chuyển; <b>ViettelPost</b> đếm thẳng từ 2 file VTP như bản cũ: file Kho C → Đơn C, file Kho DTP → Đơn DTP; chỉ vận đơn người gửi là chi nhánh HCM; bỏ Shop hủy lấy; số đơn của mỗi vận đơn: số hoá đơn cùng mã vận đơn trong Bảng check kiện hàng, không có thì đếm Mã đơn hàng của VTP (mã gộp CB tạm tính 2). Chưa tải file VTP thì đếm theo dòng VTP trong Danh sách giao hàng. <b>Đơn DTP giao SPX-U</b>: tuần nào có gửi thì tải file vận đơn SPX-U ở ô 5 để lấy trạng thái, lý do giao không thành công (không bắt buộc; không tải thì đơn SPX-U tạm tính đang giao); số đơn SPX vẫn đếm theo Bảng check kiện hàng như bản cũ. Đơn website (Người tạo kiện online, giao qua SPX hay VTP) tính ở luồng Đơn SO. <b>Đơn DTP</b> = Người tạo kiện adminIT, <b>Đơn C</b> = Người tạo kiện 0201… (kiện không có trong Bảng check kiện hàng tạm tính Đơn C).</li>
                   <li><b>Người giao trực tiếp</b>: chỉ tính đơn của người có trong <b>Nhân viên giao hàng</b> (mỗi người 1 dòng) hoặc <b>NV hỗ trợ kho HCM</b> (gộp dòng NV hỗ trợ giao). <b>Ô tô chỉ tính NV giao ô tô chính</b>: đơn ô tô của NV hỗ trợ (đi cùng xe, quét kiện, hay quên báo hoàn thành) không tính vào thống kê giao trực tiếp; người ngoài 2 danh sách là văn phòng khác — loại hẳn. Áp dụng cho mọi bảng, kể cả số đơn đếm từ Bảng check kiện hàng (đơn chưa có người giao vẫn tính; đơn Tân Thịnh của Đơn C luôn tính là giao trực tiếp kho HCM, không bị loại). Chưa nhập 2 danh sách thì chưa lọc.</li>
                   <li><b>Vận đơn VTP</b>: chỉ tính vận đơn do chi nhánh HCM gửi; vận đơn của kiện ngoài nhân sự kho HCM cũng loại.</li>
                   <li><b>Chành xe</b> (như bản cũ): không theo dõi trạng thái giao, chỉ đếm tổng đơn = <b>Đã gửi chành</b> (Đã báo cáo / Hoàn thành) + <b>Chưa gửi chành</b> (còn lại); không tính vào tỉ lệ, đang giao, thất bại. Đơn DTP gửi chành (nếu có) tính chung vào chành của Đơn C.</li>

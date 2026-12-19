@@ -36,7 +36,7 @@ const NAV = [
     children: [
       { id: 'tongdon', label: 'Phân tích giao hàng',           icon: LayoutGrid },
       { id: 'gopKenh', label: 'Chi tiết giao hàng theo kênh', icon: Layers },
-      { id: 'bcTuanDemo', label: 'Báo cáo tuần (Demo)', icon: FileBarChart2 },
+      { id: 'bcTuanDemo', label: 'Báo cáo tuần (New)', icon: FileBarChart2 },
       { id: 'shipCod', label: 'Theo dõi ship COD', icon: Truck },
     ],
   },
@@ -86,7 +86,7 @@ const BREADCRUMB = {
   home:     ['Trang chủ'],
   tongdon:  ['Trang chủ', 'Báo cáo giao ban', 'Phân tích giao hàng'],
   gopKenh:  ['Trang chủ', 'Báo cáo giao ban', 'Chi tiết giao hàng theo kênh'],
-  bcTuanDemo: ['Trang chủ', 'Báo cáo giao ban', 'Báo cáo tuần (Demo)'],
+  bcTuanDemo: ['Trang chủ', 'Báo cáo giao ban', 'Báo cáo tuần (New)'],
   shipCod: ['Trang chủ', 'Báo cáo giao ban', 'Theo dõi ship COD'],
   tonkhocandate: ['Trang chủ', 'Quản lý tồn kho', 'Hàng cận date'],
   hangchamluanchuyen: ['Trang chủ', 'Quản lý tồn kho', 'Hàng chậm luân chuyển'],

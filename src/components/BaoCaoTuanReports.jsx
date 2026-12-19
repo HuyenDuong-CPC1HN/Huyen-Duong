@@ -3,7 +3,7 @@ import * as XLSX from 'xlsx'
 import { KH_CHUA_GIAO, VAN_DE_SHOW, fold } from '../utils/baoCaoTuanHcm'
 import { KHU_VUC_HCM } from '../utils/hcmQuanCu'
 
-// Phần báo cáo (đúng mẫu giao ban mới) của tab Báo cáo tuần (Demo): luồng Đơn truyền thống và luồng Đơn SO.
+// Phần báo cáo (đúng mẫu giao ban mới) của tab Báo cáo tuần (New): luồng Đơn truyền thống và luồng Đơn SO.
 // Nhận số liệu đã tính sẵn (buildBaoCaoTuanHcm / buildBaoCaoSo hoặc bản đã lưu của tuần cũ).
 const fmt = n => Number(n || 0).toLocaleString('vi-VN')
 const pct = v => (v == null ? '—' : `${(v * 100).toLocaleString('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`)
