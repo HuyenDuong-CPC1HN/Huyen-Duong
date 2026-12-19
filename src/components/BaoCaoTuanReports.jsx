@@ -200,6 +200,10 @@ const TT_MAU = [
   [/lay hang/, '#c4b42a'], // Đã lấy hàng — vàng rêu
 ]
 const ttMau = tt => { const t = fold(tt); return (TT_MAU.find(([re]) => re.test(t)) || [null, '#64748b'])[1] }
+// Thứ tự nhóm màu khi sắp xếp, theo thanh trạng thái app Viettel Post: Đã lấy hàng → Đang vận chuyển → Đang giao → Chờ phát lại
+// → Chờ xử lý → Giao thành công → Đã duyệt hoàn → Phát tiếp → Đền bù → khác
+const TT_THU_TU = ['#c4b42a', '#f2a52b', '#f47a35', '#df5f92', '#f04a23', '#0a9a4d', '#5157d6', '#8aa75a', '#7b2d26', '#64748b']
+const ttThuTu = tt => TT_THU_TU.indexOf(ttMau(tt))
 const VD_COLS = ['6%', '20%', '17%', '13%', '10%', '9%', '13%', '12%']
 // có cột Mã đơn (báo cáo Đơn truyền thống: Mã đơn hàng của vận đơn VTP)
 const VD_COLS_MD = ['6%', '16%', '11%', '15%', '11%', '9%', '8%', '13%', '11%']
@@ -221,7 +225,7 @@ function VanDe({ vanDe, nvkd, onNvkd, edits = {}, onEdit, showMaDon = false }) {
   // Dòng anh/chị bấm Xoá: ẩn khỏi báo cáo (lưu theo mã kiện, hiện lại được); số liệu tổng phía trên không đổi
   const hidden = items.filter(x => x.an)
   const shown = items.filter(x => !x.an)
-  const groups = VAN_DE_SHOW.map(nhom => ({ nhom, list: shown.filter(x => x.nhom === nhom).sort((a, b) => (a.ngay || '').localeCompare(b.ngay || '') || a.kh.localeCompare(b.kh, 'vi')) })).filter(g => g.list.length)
+  const groups = VAN_DE_SHOW.map(nhom => ({ nhom, list: shown.filter(x => x.nhom === nhom).sort((a, b) => ttThuTu(a.tt) - ttThuTu(b.tt) || (a.ngay || '').localeCompare(b.ngay || '') || a.kh.localeCompare(b.kh, 'vi')) })).filter(g => g.list.length)
   const restore = () => {
     for (const x of hidden) {
       const rest = { ...(edits[x.kien] || {}) }
