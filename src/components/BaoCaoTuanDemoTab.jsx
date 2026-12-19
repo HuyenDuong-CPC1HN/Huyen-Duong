@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState } from 'react'
 import * as XLSX from 'xlsx'
 import { toPng } from 'html-to-image'
-import { Download, Pencil, Save, Plus, Trash2, Truck, Upload, UserPlus, Users, X } from 'lucide-react'
-import { opsStore } from '../data/workspace'
+import { Download, Pencil, RefreshCw, Save, Plus, Trash2, Truck, Upload, UserPlus, Users, X } from 'lucide-react'
+import { opsStore, refreshSetting } from '../data/workspace'
 import { parseStaffRoster } from '../utils/warehouseStaffFilter'
 import { KH_CHUA_GIAO, MIN_TUYEN, buildBaoCaoSo, buildBaoCaoTuanHcm, parseBctSheet, parseStaffPaste, weekMismatch, addDays } from '../utils/baoCaoTuanHcm'
 import { DonDatTracker, ReportSO, ReportTT } from './BaoCaoTuanReports'
@@ -223,7 +223,17 @@ export default function BaoCaoTuanDemoTab() {
   const rosterSet = useMemo(() => parseStaffRoster(rosterText), [rosterText])
 
   // sổ Theo dõi ship COD (VTP-U, SPX ngoại sàn): kết quả gọi khách / chọn ⚑ phủ lên mục Vấn đề phát sinh
-  const [codLedger] = useState(() => readJson(SHIPCOD_KEY, null))
+  const [codLedger, setCodLedger] = useState(() => readJson(SHIPCOD_KEY, null))
+  const [codBusy, setCodBusy] = useState(false)
+  // nút Refresh: lấy lại đơn cắm cờ mới nhất ở mục Theo dõi ship COD (mở ở tab khác) mà không tải lại trang
+  const refreshCod = async () => {
+    setCodBusy(true)
+    try {
+      const raw = await refreshSetting(SHIPCOD_KEY)
+      setCodLedger(raw ? JSON.parse(raw) : null)
+      setMsg('Đã cập nhật đơn cắm cờ từ mục Theo dõi ship COD.')
+    } catch (err) { setMsg(`Không cập nhật được cờ ship COD: ${err.message}`) } finally { setCodBusy(false) }
+  }
   const withCod = (r, dv) => (r && codLedger ? { ...r, vanDe: applyShipCod(r.vanDe, codLedger, { dv, from: r.from, to: r.to }) } : r)
   const rTT = useMemo(() => withCod(files.dsgh?.rows?.length ? buildBaoCaoTuanHcm({ files, rosterSet, staff, hoTro, range, boWebSpx: true, manual, tuyenGan: gan }) : null, 'vtp'), [files, rosterSet, staff, hoTro, range, manual, gan, codLedger]) // eslint-disable-line react-hooks/exhaustive-deps
   const rSO = useMemo(() => withCod(files.so?.rows?.length ? buildBaoCaoSo({ files, rosterSet, range, staff, hoTro, ganShop }) : null, 'spx'), [files, rosterSet, range, staff, hoTro, ganShop, codLedger]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -574,7 +584,8 @@ export default function BaoCaoTuanDemoTab() {
                     <input type="number" min="0" value={manual.cChuaGui ?? ''} onChange={e => saveManual('cChuaGui', e.target.value)} aria-label="Đơn C chưa gửi chành" className={`${selCls} w-16 text-right`} /></label>
                 </>
               )}
-              <button type="button" onClick={() => void saveImage()} disabled={busy} className="sheet-tab-action ml-auto"><Download size={13} /> {busy ? 'Đang tạo ảnh…' : 'Tải ảnh báo cáo'}</button>
+              {!entry && <button type="button" onClick={() => void refreshCod()} disabled={codBusy} className="sheet-tab-action ml-auto" title="Lấy lại đơn cắm cờ mới nhất ở mục Theo dõi ship COD — không cần tải lại trang"><RefreshCw size={13} className={codBusy ? 'animate-spin' : ''} /> {codBusy ? 'Đang cập nhật…' : 'Refresh cờ ship COD'}</button>}
+              <button type="button" onClick={() => void saveImage()} disabled={busy} className={`sheet-tab-action ${entry ? 'ml-auto' : ''}`}><Download size={13} /> {busy ? 'Đang tạo ảnh…' : 'Tải ảnh báo cáo'}</button>
             </div>
             <div ref={reportRef}>
               {flow === 'tt'

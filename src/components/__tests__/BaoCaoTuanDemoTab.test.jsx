@@ -13,7 +13,7 @@ const store = vi.hoisted(() => {
     },
   }
 })
-vi.mock('../../data/workspace', () => ({ opsStore: store.opsStore }))
+vi.mock('../../data/workspace', () => ({ opsStore: store.opsStore, refreshSetting: async k => store.values.get(k) ?? null }))
 vi.mock('html-to-image', () => ({ toPng: vi.fn() }))
 
 afterEach(() => { cleanup(); store.values.clear(); vi.restoreAllMocks() })
@@ -53,7 +53,7 @@ describe('BaoCaoTuanDemoTab', () => {
     expect(screen.queryByTestId('slot-dsgh')).toBeNull()
   })
 
-  it('sổ Theo dõi ship COD phủ lên Vấn đề phát sinh: kết quả gọi khách thay lý do, đơn chưa gắn cờ thì ẩn', () => {
+  it('sổ Theo dõi ship COD phủ lên Vấn đề phát sinh: kết quả gọi khách thay lý do, đơn chưa gắn cờ thì ẩn', async () => {
     seed()
     const ev = [{ t: '2026-12-02 09:00:00', ly: 'Người nhận hẹn lại ngày giao' }]
     store.opsStore.setItem('shipcod_ledger', JSON.stringify({ notes: {}, ups: [{ at: '2026-12-03 09:00:00', dv: 'spx', n: 1 }], orders: {
@@ -72,6 +72,12 @@ describe('BaoCaoTuanDemoTab', () => {
     expect(screen.getByTestId('cod-an')).toHaveTextContent('1 đơn ship COD chưa gắn cờ ở mục Theo dõi ship COD — không tính vào mục này.')
     fireEvent.click(within(screen.getByTestId('cod-an')).getByRole('button', { name: 'Xem danh sách' }))
     expect(screen.getByTestId('cod-an-list')).toHaveTextContent('SPXVN1 · Khách Web · trạng thái hãng: Chờ giao lại')
+    // cắm cờ ở tab Theo dõi ship COD (tab khác) → bấm Refresh, không cần tải lại trang
+    L.orders.SPXVN1.vd = true
+    store.opsStore.setItem('shipcod_ledger', JSON.stringify(L))
+    fireEvent.click(screen.getByRole('button', { name: /Refresh cờ ship COD/ }))
+    expect(await screen.findByText('Mã vận đơn SPXVN1')).toBeInTheDocument()
+    expect(screen.getByText('Đã cập nhật đơn cắm cờ từ mục Theo dõi ship COD.')).toBeInTheDocument()
   })
 
   it('thả nhiều file 1 lần: app tự xếp vào đúng ô của cả 2 luồng', async () => {

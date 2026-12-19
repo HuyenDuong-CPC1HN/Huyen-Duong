@@ -425,6 +425,16 @@ async function persist(key) {
   return createOpsSettingsRepository(supabase).set(key, decode(values.get(key)))
 }
 
+// Đọc lại 1 khoá ops_settings mới nhất từ Supabase (vd sổ Theo dõi ship COD vừa cắm cờ ở tab khác) — không tải lại cả trang
+export async function refreshSetting(key, client = supabase) {
+  if (!client) throw new Error('Thiếu cấu hình Supabase.')
+  const { data, error } = await client.from('ops_settings').select('value').eq('key', key).maybeSingle()
+  if (error) throw new Error(error.message)
+  if (data) put(key, encode(data.value))
+  else values.delete(key)
+  return values.get(key) ?? null
+}
+
 export const opsStore = {
   getItem(key) { return values.get(key) ?? null },
   setItem(key, value) {
