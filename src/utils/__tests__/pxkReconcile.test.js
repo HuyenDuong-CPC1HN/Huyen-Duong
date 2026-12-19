@@ -87,6 +87,17 @@ describe('Đọc PDF Phiếu xuất kho mẫu CPC1 Hà Nội', () => {
       ['W00520', 'Falgankid 25 mg/ml - Hộp 4 vỉ x 5 ống 10ml', 'ONG', 60, '020126', '2029-01-12'],
       ['L01289', 'Linezolid-SB - Túi 300ml', 'TUI', 1, '04926G01', '2029-01-15'],
     ])
+
+    // Hàng không có Hạn dùng, không có Nước SX (máy xông) — dữ liệu giả lập theo mẫu phiếu CPC1
+    const may = 'Xuất tại kho (ngăn lô): 010117 Địa điểm: Nước SX Lô Hạn dùng Số lượng Đvt Tên vật tư Mã vật tư Stt A B C 2 3 4 1 D '
+      + '1 Máy xông khí dung Mẫu-01 R00001 CAI 160,000 202605001 2 3 4 5 6 7 8 9 10 Ngày........tháng........năm NGƯỜI LẬP'
+    expect(parseCpc1PxkPdf(may)).toEqual([{ maHang: 'R00001', tenHang: 'Máy xông khí dung Mẫu-01', dvt: 'CAI', soLuong: 160, soLo: '202605001', hanDung: '' }])
+    // Trộn: hàng không Hạn dùng đứng trước hàng có Hạn dùng
+    const tron = 'A C B D 1 2 3 4 1 Máy đo X R00002 CAI 5,000 LOTA1 2 Thuốc Y - Hộp 1 lọ T00003 LO 12,000 CPC1HN-VNM 0101 01/02/2029 3 4 NGƯỜI LẬP'
+    expect(parseCpc1PxkPdf(tron).map(r => [r.maHang, r.tenHang, r.dvt, r.soLuong, r.soLo, r.hanDung])).toEqual([
+      ['R00002', 'Máy đo X', 'CAI', 5, 'LOTA1', ''],
+      ['T00003', 'Thuốc Y - Hộp 1 lọ', 'LO', 12, '0101', '2029-02-01'],
+    ])
   })
 })
 

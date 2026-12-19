@@ -236,7 +236,7 @@ export function buildNguonReport(resultsByKho, title = '') {
 // ---------- Đọc PDF Phiếu xuất kho mẫu CPC1 Hà Nội (số phiếu XD…) ----------
 // Mẫu này không có cột "Vị trí" như mẫu DTP 02-VT (parsePdfItems không đọc được), cột: Stt · Mã vật tư · Tên vật tư ·
 // Nước SX · Đvt · Số lượng · Lô · Hạn dùng. Thứ tự chữ trích từ PDF có thể không theo thứ tự cột, nên đọc theo dấu
-// hiệu thay vì vị trí: mỗi dòng hàng kết thúc ở Hạn dùng (dd/mm/yyyy); trong đoạn đó Mã vật tư là mã dạng A12345,
+// hiệu thay vì vị trí: mỗi dòng hàng kết thúc ở Hạn dùng (dd/mm/yyyy) — hàng không có Hạn dùng (máy, vật tư) tách theo Stt; trong đoạn đó Mã vật tư là mã dạng A12345,
 // Số lượng dạng "1.050,000", Đvt là chữ in hoa đứng ngay trước Số lượng, Nước SX có dạng "…-VNM", Lô là chữ ngay
 // trước Hạn dùng, phần còn lại là Tên vật tư.
 const PXK_CODE = /^[A-Z]\d{4,5}$/
@@ -261,14 +261,34 @@ export function parseCpc1PxkPdf(pdfText) {
   const tokens = all.slice(start)
   const rows = []
   let chunk = []
+  const push = (segs, hanDung) => segs.forEach((sg, i) => { const row = parseChunk(sg, i === segs.length - 1 ? hanDung : ''); if (row) rows.push(row) })
   for (const tok of tokens) {
     const d = PXK_DATE.exec(tok)
     if (!d) { chunk.push(tok); continue }
-    const row = parseChunk(chunk, `${d[3]}-${d[2].padStart(2, '0')}-${d[1].padStart(2, '0')}`)
-    if (row) rows.push(row)
+    // hàng không có Hạn dùng (vd máy xông, vật tư) nằm chung đoạn với hàng có Hạn dùng ngay sau → tách riêng
+    push(splitUndatedRows(chunk), `${d[3]}-${d[2].padStart(2, '0')}-${d[1].padStart(2, '0')}`)
     chunk = []
   }
+  // phần còn lại sau Hạn dùng cuối cùng: hàng không có Hạn dùng; bỏ số thứ tự các dòng trống cuối bảng (2 3 4 … 10)
+  while (chunk.length && /^\d{1,2}$/.test(chunk[chunk.length - 1])) chunk.pop()
+  if (chunk.length) push(splitUndatedRows(chunk), '')
   return rows
+}
+
+// Tách 1 đoạn chữ có nhiều dòng hàng (mỗi dòng đúng 1 Số lượng): ranh giới là số thứ tự (Stt) đầu tiên sau Số lượng
+function splitUndatedRows(tokens) {
+  const qty = tokens.map((x, i) => (PXK_QTY.test(x) ? i : -1)).filter(i => i >= 0)
+  if (qty.length <= 1) return [tokens]
+  const segs = []
+  let from = 0
+  for (let k = 0; k < qty.length - 1; k += 1) {
+    let j = qty[k] + 1
+    while (j < qty[k + 1] && !/^\d{1,2}$/.test(tokens[j])) j += 1
+    segs.push(tokens.slice(from, j))
+    from = j
+  }
+  segs.push(tokens.slice(from))
+  return segs
 }
 
 function parseChunk(tokens, hanDung) {
