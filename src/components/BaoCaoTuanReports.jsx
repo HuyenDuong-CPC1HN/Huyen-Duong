@@ -177,8 +177,9 @@ function SrcChip({ x }) {
 }
 
 // Độ rộng cột cố định để các nhóm vấn đề thẳng hàng với nhau
-// Trạng thái chị sửa thành "… thành công" (vd giao lại thành công): ô xanh, không tính vào Thất bại
-const daThanhCong = tt => fold(tt).includes('thanh cong')
+// Trạng thái "… thành công" / "Hoàn thành" (vd giao lại thành công): ô xanh, không tính vào Thất bại.
+// Không tính trạng thái hoàn hàng của hãng như "Phát hoàn thành công", "Duyệt hoàn".
+const daThanhCong = tt => { const t = fold(tt); return (t.includes('thanh cong') || t.includes('hoan thanh')) && !/\b(phat|tra|chuyen|duyet) hoan\b/.test(t) }
 const VD_COLS = ['6%', '21%', '18%', '13%', '11%', '9%', '9%', '13%']
 // có cột Mã đơn (báo cáo Đơn truyền thống: Mã đơn hàng của vận đơn VTP)
 const VD_COLS_MD = ['6%', '17%', '12%', '16%', '11%', '10%', '8%', '8%', '12%']

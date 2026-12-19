@@ -141,6 +141,10 @@ describe('BaoCaoTuanDemoTab', () => {
     expect(screen.getByText('Giao lại thành công')).toHaveClass('bg-emerald-100')
     expect(screen.getByText('Xe máy · Shipper B')).toBeInTheDocument()
     expect(JSON.parse(store.values.get('bctuan_vande_edit')).K2.by).toBe('Xe máy · Shipper B')
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa Nhà thuốc Hai' }))
+    fireEvent.change(screen.getByLabelText('Sửa trạng thái'), { target: { value: 'Hoàn thành' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu' }))
+    expect(screen.getByText('Hoàn thành')).toHaveClass('bg-emerald-100') // Hoàn thành cũng nhãn xanh
     expect(screen.getByText('Liên hệ KH / Định vị — 0 thất bại · 1 giao lại thành công')).toBeInTheDocument()
     expect(screen.getByText('giao trực tiếp · ô tô 0 · xe máy 0')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Sửa Nhà thuốc Hai' }))
