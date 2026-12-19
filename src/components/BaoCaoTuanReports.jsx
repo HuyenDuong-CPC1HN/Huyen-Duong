@@ -702,8 +702,8 @@ export function ReportSO({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit, onG
             <div className="flex items-baseline gap-2"><b className="text-[40px] leading-none font-extrabold text-emerald-600 tabular-nums">{pct(w.tiLe)}</b><span className="text-[13px] text-slate-500">đã giao · {r.webTinh} tỉnh</span></div>
             <Stack n={w.tong} da={w.da} dang={dang} tb={w.tb} h="h-4" />
             <div className="grid grid-cols-3 gap-2">
-              {[['Đã giao', w.da, 'text-emerald-600', pct(w.tong ? w.da / w.tong : 0)], ['Đang giao', dang, 'text-orange-500', pct(w.tong ? dang / w.tong : 0)], ['Thất bại', w.tb, 'text-red-500', tbText || pct(w.tong ? w.tb / w.tong : 0)]].map(([l, v, c, d]) => (
-                <div key={l} className="rounded-xl bg-slate-100 px-2.5 py-2 min-w-0"><div className="text-[11.5px] text-slate-500">{l}</div><div className={`text-xl font-extrabold tabular-nums ${c}`}>{fmt(v)}</div><div className="text-[11px] text-slate-500">{d}</div></div>
+              {[['Đã giao', w.da, 'text-emerald-600', pct(w.tong ? w.da / w.tong : 0)], ['Đang giao', dang, 'text-orange-500', pct(w.tong ? dang / w.tong : 0)], ['Thất bại', w.tb, 'text-red-500', pct(w.tong ? w.tb / w.tong : 0), tbText]].map(([l, v, c, d, note]) => (
+                <div key={l} className="rounded-xl bg-slate-100 px-2.5 py-2 min-w-0"><div className="text-[11.5px] text-slate-500">{l}</div><div className={`text-xl font-extrabold tabular-nums ${c}`}>{fmt(v)}</div>{note ? <><div className="text-[11px] text-slate-500" data-noexport="1">{note}</div><div className="text-[11px] text-slate-500 rpt-only">{d}</div></> : <div className="text-[11px] text-slate-500">{d}</div>}</div>
               ))}
             </div>
             {r.notes.spxMiss > 0 && <div className="text-xs text-amber-800 bg-amber-50 rounded-lg px-2 py-1" data-noexport="1">{fmt(r.notes.spxMiss)} đơn chưa có trạng thái trong file SPX / VTP — tạm tính đang giao</div>}

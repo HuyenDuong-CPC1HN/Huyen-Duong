@@ -2447,3 +2447,6 @@ body {
 .rpt-export .p-3 { padding: 10px !important; }
 .rpt-export .gap-3 { gap: 8px !important; }
 .rpt-export .gap-2 { gap: 6px !important; }
+/* chỉ hiện trong ảnh xuất (thay cho ghi chú chỉ hiện trên app) */
+.rpt-only { display: none; }
+.rpt-export .rpt-only { display: block !important; }
