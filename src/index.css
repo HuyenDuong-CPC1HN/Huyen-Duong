@@ -2438,6 +2438,8 @@ body {
 .rpt-export { width: 1200px !important; }
 .rpt-export [data-noexport] { display: none !important; }
 .rpt-export table { min-width: 0 !important; }
+/* khung cuộn ngang của bảng: trong ảnh không cuộn (trên Windows thanh cuộn hiện ra và che mất dòng cuối) */
+.rpt-export .overflow-x-auto, .rpt-export .overflow-y-auto, .rpt-export .overflow-auto { overflow: visible !important; }
 .rpt-export td { padding-top: 3px !important; padding-bottom: 3px !important; font-size: 15px !important; }
 .rpt-export th { padding-top: 5px !important; padding-bottom: 5px !important; font-size: 12px !important; }
 .rpt-export .text-xs { font-size: 13.5px !important; }
