@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import * as XLSX from 'xlsx'
 import { toPng } from 'html-to-image'
-import { Download, Pencil, RefreshCw, Save, Plus, Trash2, Truck, Upload, UserPlus, Users, X } from 'lucide-react'
+import { Download, Pencil, Save, Plus, Trash2, Truck, Upload, UserPlus, Users, X } from 'lucide-react'
 import { opsStore, refreshSetting } from '../data/workspace'
 import { parseStaffRoster } from '../utils/warehouseStaffFilter'
 import { KH_CHUA_GIAO, MIN_TUYEN, buildBaoCaoSo, buildBaoCaoTuanHcm, parseBctSheet, parseStaffPaste, weekMismatch, addDays } from '../utils/baoCaoTuanHcm'
@@ -225,12 +225,14 @@ export default function BaoCaoTuanDemoTab() {
   // sổ Theo dõi ship COD (VTP-U, SPX ngoại sàn): kết quả gọi khách / chọn ⚑ phủ lên mục Vấn đề phát sinh
   const [codLedger, setCodLedger] = useState(() => readJson(SHIPCOD_KEY, null))
   const [codBusy, setCodBusy] = useState(false)
+  const [codAt, setCodAt] = useState('')
   // nút Refresh: lấy lại đơn cắm cờ mới nhất ở mục Theo dõi ship COD (mở ở tab khác) mà không tải lại trang
   const refreshCod = async () => {
     setCodBusy(true)
     try {
       const raw = await refreshSetting(SHIPCOD_KEY)
       setCodLedger(raw ? JSON.parse(raw) : null)
+      setCodAt(new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }))
       setMsg('Đã cập nhật đơn cắm cờ từ mục Theo dõi ship COD.')
     } catch (err) { setMsg(`Không cập nhật được cờ ship COD: ${err.message}`) } finally { setCodBusy(false) }
   }
@@ -584,13 +586,12 @@ export default function BaoCaoTuanDemoTab() {
                     <input type="number" min="0" value={manual.cChuaGui ?? ''} onChange={e => saveManual('cChuaGui', e.target.value)} aria-label="Đơn C chưa gửi chành" className={`${selCls} w-16 text-right`} /></label>
                 </>
               )}
-              {!entry && <button type="button" onClick={() => void refreshCod()} disabled={codBusy} className="sheet-tab-action ml-auto" title="Lấy lại đơn cắm cờ mới nhất ở mục Theo dõi ship COD — không cần tải lại trang"><RefreshCw size={13} className={codBusy ? 'animate-spin' : ''} /> {codBusy ? 'Đang cập nhật…' : 'Refresh cờ ship COD'}</button>}
-              <button type="button" onClick={() => void saveImage()} disabled={busy} className={`sheet-tab-action ${entry ? 'ml-auto' : ''}`}><Download size={13} /> {busy ? 'Đang tạo ảnh…' : 'Tải ảnh báo cáo'}</button>
+              <button type="button" onClick={() => void saveImage()} disabled={busy} className="sheet-tab-action ml-auto"><Download size={13} /> {busy ? 'Đang tạo ảnh…' : 'Tải ảnh báo cáo'}</button>
             </div>
             <div ref={reportRef}>
               {flow === 'tt'
-                ? <ReportTT r={shown} title={title} weekLabel={weekLabel} nvkd={nvkd} onNvkd={saveNvkd} edits={edits} onEdit={saveEdit} onGan={entry ? undefined : saveGan} />
-                : <ReportSO r={shown} title={title} weekLabel={weekLabel} nvkd={nvkd} onNvkd={saveNvkd} edits={edits} onEdit={saveEdit} onGanShop={entry ? null : saveGanShop} />}
+                ? <ReportTT r={shown} title={title} weekLabel={weekLabel} nvkd={nvkd} onNvkd={saveNvkd} edits={edits} onEdit={saveEdit} onGan={entry ? undefined : saveGan} onRefreshCod={entry ? null : () => void refreshCod()} codBusy={codBusy} codAt={codAt} />
+                : <ReportSO r={shown} title={title} weekLabel={weekLabel} nvkd={nvkd} onNvkd={saveNvkd} edits={edits} onEdit={saveEdit} onGanShop={entry ? null : saveGanShop} onRefreshCod={entry ? null : () => void refreshCod()} codBusy={codBusy} codAt={codAt} />}
             </div>
             {flow === 'so' && shown.dat && <DonDatTracker dat={shown.dat} fileName={`DonChuaDat_${from}_${to}`} />}
             <div className="rounded-xl border border-gray-200 bg-white px-3.5 py-3 text-xs text-gray-600">

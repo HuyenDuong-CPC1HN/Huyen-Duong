@@ -28,6 +28,12 @@ function SectionHead({ n, title }) {
   return <h2 className="m-0 flex items-center gap-2.5 text-[15px] font-extrabold uppercase tracking-wide text-slate-800"><span className="w-6 h-6 rounded-full bg-[#111827] text-white text-xs flex items-center justify-center">{n}</span>{title}</h2>
 }
 
+// Nút Refresh cờ ship COD ở đầu mục Các vấn đề phát sinh (chỉ trên app, không vào ảnh xuất)
+function CodRefresh({ onRefresh, busy, at }) {
+  if (!onRefresh) return null
+  return <span className="ml-auto flex items-center gap-2" data-noexport="1">{at && !busy && <span className="text-xs text-emerald-700">✓ Đã cập nhật lúc {at}</span>}<button type="button" onClick={onRefresh} disabled={busy} className="sheet-tab-action" title="Lấy lại đơn cắm cờ mới nhất ở mục Theo dõi ship COD — không cần tải lại trang">{busy ? '↻ Đang cập nhật…' : '↻ Refresh cờ ship COD'}</button></span>
+}
+
 function Header({ eyebrow, weekLabel, to, capNhat, kpis }) {
   return (
     <header className="rounded-2xl bg-[#111827] text-white overflow-hidden">
@@ -340,7 +346,7 @@ function TuyenTT({ r, g, onGan }) {
   )
 }
 
-export function ReportTT({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit, onGan }) {
+export function ReportTT({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit, onGan, onRefreshCod = null, codBusy = false, codAt = '' }) {
   const { all, groups } = r
   const g = Object.fromEntries(groups.map(x => [x.key, x]))
   const tt = ['tong', 'da', 'dang', 'chua', 'tb'].reduce((o, f) => ({ ...o, [f]: (g.oto?.[f] || 0) + (g.xemay?.[f] || 0) }), {}) // giao trực tiếp = ô tô + xe máy
@@ -386,7 +392,7 @@ export function ReportTT({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit, onG
       </section>
 
       <section className={section}>
-        <SectionHead n={3} title="Các vấn đề phát sinh" />
+        <div className="flex flex-wrap items-center gap-2"><SectionHead n={3} title="Các vấn đề phát sinh" /><CodRefresh onRefresh={onRefreshCod} busy={codBusy} at={codAt} /></div>
         <VanDe vanDe={r.vanDe} nvkd={nvkd} onNvkd={onNvkd} edits={edits} onEdit={onEdit} showMaDon />
       </section>
     </div>
@@ -589,7 +595,7 @@ function Stack({ n, da, dang, tb, h = 'h-3' }) {
   )
 }
 
-export function ReportSO({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit, onGanShop = null }) {
+export function ReportSO({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit, onGanShop = null, onRefreshCod = null, codBusy = false, codAt = '' }) {
   const w = r.web
   const tbBy = new Map()
   for (const v of r.vanDe) for (const x of v.web) tbBy.set(x.ttGoc || 'Thất bại', (tbBy.get(x.ttGoc || 'Thất bại') || 0) + 1)
@@ -723,7 +729,7 @@ export function ReportSO({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit, onG
       </section>
 
       <section className={section}>
-        <SectionHead n={r.dat ? 4 : 3} title="Các vấn đề phát sinh — website" />
+        <div className="flex flex-wrap items-center gap-2"><SectionHead n={r.dat ? 4 : 3} title="Các vấn đề phát sinh — website" /><CodRefresh onRefresh={onRefreshCod} busy={codBusy} at={codAt} /></div>
         <VanDe vanDe={r.vanDe} nvkd={nvkd} onNvkd={onNvkd} edits={edits} onEdit={onEdit} />
       </section>
     </div>
