@@ -143,10 +143,10 @@ export function DayChart({ byDay, lastDay, series, rate, fadeKeys }) {
   )
 }
 
-// Mục "Các vấn đề phát sinh": mỗi đơn thất bại 1 dòng, nút ✎ Sửa để sửa khách hàng, vấn đề, nhóm, NV kinh doanh, tỉnh, trạng thái.
+// Mục "Các vấn đề phát sinh": mỗi đơn thất bại 1 dòng, nút ✎ Sửa để sửa khách hàng, vấn đề, nhóm, giao bởi, NV kinh doanh, tỉnh, trạng thái.
 // Phần sửa lưu theo mã kiện (edits), "↺ Gốc" trả về đúng dữ liệu file. Nút Sửa không đưa vào ảnh báo cáo (data-noexport).
 function EditRow({ x, nvkd, onSave, onCancel, onReset, showMaDon = false }) {
-  const [f, setF] = useState({ kh: x.kh, vanDe: x.vanDe, nhom: x.nhom, nv: nvkd || '', tinh: x.tinh, tt: x.tt })
+  const [f, setF] = useState({ kh: x.kh, vanDe: x.vanDe, nhom: x.nhom, nv: nvkd || '', tinh: x.tinh, tt: x.tt, by: x.by || '' })
   const set = k => e => setF(v => ({ ...v, [k]: e.target.value }))
   const inp = 'w-full min-w-[90px] text-[13.5px] border border-blue-300 rounded-md px-1.5 py-0.5 bg-white'
   return (
@@ -156,7 +156,7 @@ function EditRow({ x, nvkd, onSave, onCancel, onReset, showMaDon = false }) {
       {showMaDon && <td className={`${td} text-[12.5px] break-all`}>{x.maDon || <span className="text-slate-300">—</span>}</td>}
       <td className={td}><input value={f.vanDe} onChange={set('vanDe')} aria-label="Sửa vấn đề" className={inp} />
         <select value={f.nhom} onChange={set('nhom')} aria-label="Nhóm vấn đề" className={`${inp} mt-1`}>{VAN_DE_SHOW.map(n => <option key={n} value={n}>{n}</option>)}</select></td>
-      <td className={td}><SrcChip x={x} /></td>
+      <td className={td}><SrcChip x={{ ...x, by: '' }} /><input value={f.by} onChange={set('by')} aria-label="Sửa giao bởi" className={`${inp} mt-1`} placeholder="vd: Xe máy · Tên người giao" /></td>
       <td className={td}><input value={f.nv} onChange={set('nv')} aria-label="Sửa NV kinh doanh" className={`${inp} border-dashed border-amber-400 bg-amber-50`} /></td>
       <td className={td}><input value={f.tinh} onChange={set('tinh')} aria-label="Sửa tỉnh" className={inp} /></td>
       <td className={td}><input value={f.tt} onChange={set('tt')} aria-label="Sửa trạng thái" className={inp} /></td>
@@ -171,7 +171,8 @@ function EditRow({ x, nvkd, onSave, onCancel, onReset, showMaDon = false }) {
 
 function SrcChip({ x }) {
   const s = SRC[x.src] || SRC.tt
-  const by = x.src === 'tt' || x.src === 'chanh' ? x.by : x.src === 'vtp' ? x.by.replace('ViettelPost · ', '') : ''
+  const raw = String(x.by || '')
+  const by = x.src === 'vtp' ? raw.replace('ViettelPost · ', '') : fold(raw) === fold(s[1]) ? '' : raw // SPX ghi "SPX" thì không lặp lại
   return <><span className={`text-[12px] font-bold rounded-md px-1.5 py-px whitespace-nowrap ${s[0]}`}>{s[1]}</span>{by ? <span className="text-[13px] text-slate-500"> {by}</span> : null}</>
 }
 
@@ -347,7 +348,8 @@ export function ReportTT({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit, onG
   // Thất bại (giao trực tiếp) đếm theo đúng mục Các vấn đề phát sinh anh đã sửa: dòng đã Xoá hoặc sửa Trạng thái thành "… thành công" không tính; mỗi dòng tính đủ số đơn
   const tbRows = (r.vanDe || []).flatMap(v => v.rows || []).filter(x => x.src === 'tt' && !edits?.[x.kien]?.an && !daThanhCong(edits?.[x.kien]?.tt))
   const sumN = rows => rows.reduce((t, x) => t + (x.n || 1), 0)
-  const tb = { all: sumN(tbRows), oto: sumN(tbRows.filter(x => String(x.by || '').startsWith('Ô tô'))), xemay: sumN(tbRows.filter(x => String(x.by || '').startsWith('Xe máy'))) }
+  const byOf = x => String(edits?.[x.kien]?.by ?? x.by ?? '') // giao bởi: theo phần chị sửa nếu có
+  const tb = { all: sumN(tbRows), oto: sumN(tbRows.filter(x => byOf(x).startsWith('Ô tô'))), xemay: sumN(tbRows.filter(x => byOf(x).startsWith('Xe máy'))) }
   return (
     <div className={shell} style={font}>
       <Header eyebrow={`${title} · Đơn truyền thống`} weekLabel={weekLabel} to={r.to} capNhat={r.capNhat} kpis={[
