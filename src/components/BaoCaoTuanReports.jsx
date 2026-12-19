@@ -485,7 +485,7 @@ function DonDatSection({ dat }) {
           <div className="text-xs font-bold uppercase tracking-wide text-emerald-700">Đơn đạt</div>
           <div className="text-[44px] leading-none font-extrabold text-emerald-600 tabular-nums">{pct(dat.tiLe)}</div>
           <div className="text-xs text-slate-500"><b className="text-slate-800">{fmt(dat.C.dat)}</b> / {fmt(dat.denHan)} đơn đã giao thành công, giao trong hạn vùng (tính từ lúc tạo đơn)</div>
-          {dat.C.quaHan > 0 && <div className="text-xs text-red-600">+ {fmt(dat.C.quaHan)} đơn chưa giao đã quá hạn</div>}
+          {dat.C.quaHan > 0 && <div className="text-xs text-red-600" data-noexport="1">+ {fmt(dat.C.quaHan)} đơn chưa giao đã quá hạn</div>}
         </div>
         <div className="overflow-x-auto"><table className="w-full text-[13.5px] border-collapse">
           <thead><tr>{['Vùng', 'Hạn', 'Đạt', 'Trễ', 'Tỉ lệ'].map((h, i) => <th key={h} className={`${th} ${i ? 'text-right' : 'text-left'}`}>{h}</th>)}</tr></thead>
