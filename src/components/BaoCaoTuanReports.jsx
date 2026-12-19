@@ -43,11 +43,12 @@ function Header({ eyebrow, weekLabel, to, capNhat, kpis }) {
         {to && <div className="text-xs text-slate-400">Tháng {to.slice(5, 7)}/{to.slice(0, 4)}{capNhat ? ` · Cập nhật: ${dmy(capNhat)}` : ''}</div>}
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-5 border-t border-white/10">
-        {kpis.map(([l, v, s, c, hint]) => (
+        {kpis.map(([l, v, s, c, hint, alt]) => (
           <div key={l} className="px-4 py-3 bg-white/5 border-r border-white/10 last:border-r-0">
             <div className="text-[11px] uppercase tracking-wider text-slate-400">{l}</div>
             <div className={`text-2xl font-extrabold tabular-nums ${c}`}>{v}</div>
             <div className="text-[11px] text-slate-400" {...(hint ? { 'data-noexport': '1' } : {})}>{s}</div>
+            {hint && alt ? <div className="text-[11px] text-slate-400 rpt-only">{alt}</div> : null}
           </div>
         ))}
       </div>
@@ -639,7 +640,7 @@ export function ReportSO({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit, onG
         ['Sàn TMĐT', fmt(r.tmdt), `${pct(r.tong ? r.tmdt / r.tong : 0)} · ${r.shops.filter(s => s.tong).length} shop`, 'text-sky-300'],
         ['Website', fmt(w.tong), `${pct(r.tong ? w.tong / r.tong : 0)} · ${quaText || 'giao qua SPX'}`, 'text-purple-300'],
         ['Website đã giao', fmt(w.da), `${pct(w.tiLe)} · đang ${fmt(dang)}`, 'text-emerald-400'],
-        ['Website thất bại', fmt(w.tb), tbText || 'không có', 'text-red-400'],
+        ['Website thất bại', fmt(w.tb), tbText || 'không có', 'text-red-400', Boolean(tbText), `${pct(w.tong ? w.tb / w.tong : 0)} website`], // chi tiết chỉ trên app, ảnh xuất ghi tỉ lệ
       ]} />
 
       <section className={section}>
