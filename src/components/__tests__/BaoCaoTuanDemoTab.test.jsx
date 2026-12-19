@@ -144,13 +144,13 @@ describe('BaoCaoTuanDemoTab', () => {
     fireEvent.change(screen.getByLabelText('Sửa trạng thái'), { target: { value: 'Giao lại thành công' } })
     fireEvent.change(screen.getByLabelText('Sửa giao bởi'), { target: { value: 'Xe máy · Shipper B' } }) // sửa luôn ô Giao bởi
     fireEvent.click(screen.getByRole('button', { name: 'Lưu' }))
-    expect(screen.getByText('Giao lại thành công')).toHaveClass('bg-emerald-100')
+    expect(screen.getByText('Giao lại thành công')).toHaveStyle({ background: '#0a9a4d' }) // xanh lá như app Viettel Post
     expect(screen.getByText('Xe máy · Shipper B')).toBeInTheDocument()
     expect(JSON.parse(store.values.get('bctuan_vande_edit')).K2.by).toBe('Xe máy · Shipper B')
     fireEvent.click(screen.getByRole('button', { name: 'Sửa Nhà thuốc Hai' }))
     fireEvent.change(screen.getByLabelText('Sửa trạng thái'), { target: { value: 'Hoàn thành' } })
     fireEvent.click(screen.getByRole('button', { name: 'Lưu' }))
-    expect(screen.getByText('Hoàn thành')).toHaveClass('bg-emerald-100') // Hoàn thành cũng nhãn xanh
+    expect(screen.getByText('Hoàn thành')).toHaveStyle({ background: '#0a9a4d' }) // Hoàn thành cũng nhãn xanh
     expect(screen.getByText('Liên hệ KH / Định vị — 0 thất bại · 1 giao lại thành công')).toBeInTheDocument()
     expect(screen.getByText('giao trực tiếp · ô tô 0 · xe máy 0')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Sửa Nhà thuốc Hai' }))

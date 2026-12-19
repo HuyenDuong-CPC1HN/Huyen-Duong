@@ -186,9 +186,22 @@ function SrcChip({ x }) {
 // Trạng thái "… thành công" / "Hoàn thành" (vd giao lại thành công): ô xanh, không tính vào Thất bại.
 // Không tính trạng thái hoàn hàng của hãng như "Phát hoàn thành công", "Duyệt hoàn".
 const daThanhCong = tt => { const t = fold(tt); return (t.includes('thanh cong') || t.includes('hoan thanh')) && !/\b(phat|tra|chuyen|duyet) hoan\b/.test(t) }
-const VD_COLS = ['6%', '21%', '18%', '13%', '11%', '9%', '9%', '13%']
+// Màu nhãn Trạng thái theo bảng màu app Viettel Post (nền đậm, chữ trắng)
+const TT_MAU = [
+  [/(duyet|phat|tra|chuyen|dang|da) hoan\b|tra hang|\bhoan hang\b/, '#5157d6'], // Đã duyệt hoàn / trả hàng — xanh tím
+  [/den bu/, '#7b2d26'], // Xử lý đền bù — nâu
+  [/cho xu ly|that bai|khong thanh cong|khong gap|tu choi/, '#f04a23'], // Chờ xử lý / thất bại / lấy hàng không thành công — đỏ cam
+  [/thanh cong|hoan thanh/, '#0a9a4d'], // Giao thành công — xanh lá
+  [/phat tiep/, '#8aa75a'], // Phát tiếp — xanh rêu
+  [/cho phat lai|cho giao lai|hen/, '#df5f92'], // Chờ phát lại — hồng
+  [/dang giao|dang phat/, '#f47a35'], // Đang giao hàng — cam
+  [/van chuyen|buu cuc|nhap kho|xuat kho/, '#f2a52b'], // Đang vận chuyển — vàng cam
+  [/lay hang/, '#c4b42a'], // Đã lấy hàng — vàng rêu
+]
+const ttMau = tt => { const t = fold(tt); return (TT_MAU.find(([re]) => re.test(t)) || [null, '#64748b'])[1] }
+const VD_COLS = ['6%', '20%', '17%', '13%', '10%', '9%', '13%', '12%']
 // có cột Mã đơn (báo cáo Đơn truyền thống: Mã đơn hàng của vận đơn VTP)
-const VD_COLS_MD = ['6%', '17%', '12%', '16%', '11%', '10%', '8%', '8%', '12%']
+const VD_COLS_MD = ['6%', '16%', '11%', '15%', '11%', '9%', '8%', '13%', '11%']
 // Dòng thấp, chữ to: đệm dọc nhỏ, nút Sửa / Xoá nằm ngang cùng 1 dòng
 const tdV = 'px-2 py-1.5 border-b border-slate-100'
 const btnV = 'inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[12px] font-semibold whitespace-nowrap hover:bg-slate-50'
@@ -250,7 +263,7 @@ function VanDe({ vanDe, nvkd, onNvkd, edits = {}, onEdit, showMaDon = false }) {
               <td className={tdV}><SrcChip x={x} /></td>
               <td className={tdV}>{nvkd[x.kien] || <span className="text-slate-300">—</span>}</td>
               <td className={`${tdV} font-bold`}>{x.tinh}</td>
-              <td className={tdV}><span className={`inline-block rounded-xl text-[12px] font-extrabold px-2 py-0.5 leading-snug ${daThanhCong(x.tt) ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-600'}`}>{x.tt}</span></td>
+              <td className={tdV}><span className="inline-block rounded-[10px] text-[11.5px] font-bold px-2 py-0.5 leading-snug text-white" style={{ background: ttMau(x.tt) }}>{x.tt}</span></td>
               <td className={tdV} data-noexport="1">{onEdit && <div className="flex gap-1">
                 <button type="button" className={btnV} aria-label={`Sửa ${x.kh}`} onClick={() => setEditing(x.kien)}>✎ Sửa</button>
                 <button type="button" className={`${btnV} text-red-600`} aria-label={`Xoá ${x.kh}`} onClick={() => removeRow(x)}>🗑 Xoá</button>
