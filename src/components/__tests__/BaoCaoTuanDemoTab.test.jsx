@@ -116,6 +116,7 @@ describe('BaoCaoTuanDemoTab', () => {
     expect(within(screen.getByTestId('card-oto')).getByText('2')).toBeInTheDocument()
     // khung đen: Đã giao / Thất bại chỉ tính giao trực tiếp (ô tô + xe máy)
     expect(screen.getByText('Đã giao trực tiếp')).toBeInTheDocument()
+    expect(screen.queryByText('Thu hộ')).toBeNull() // bỏ theo dõi Thu hộ
     expect(screen.getAllByRole('columnheader', { name: 'Mã đơn' }).length).toBeGreaterThan(0) // Vấn đề phát sinh Đơn truyền thống có cột Mã đơn
     expect(screen.getByText('tỉ lệ 50,0% · ô tô 1 · xe máy 0')).toBeInTheDocument()
     expect(screen.getByText('giao trực tiếp · ô tô 1 · xe máy 0')).toBeInTheDocument()

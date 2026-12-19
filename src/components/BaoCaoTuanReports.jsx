@@ -9,7 +9,6 @@ const fmt = n => Number(n || 0).toLocaleString('vi-VN')
 const pct = v => (v == null ? '—' : `${(v * 100).toLocaleString('vi-VN', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`)
 const dm = iso => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '')
 const dmy = iso => (iso ? `${dm(iso)}/${iso.slice(0, 4)}` : '')
-const ty = n => (n >= 1e9 ? `${(n / 1e9).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} tỷ` : n >= 1e6 ? `${(n / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 0 })} tr` : fmt(n))
 const COLOR = { oto: '#1d4ed8', xemay: '#16a34a', chanh: '#64748b', vtpC: '#dc2626', vtpD: '#2563eb', spx: '#f97316', dt: '#a855f7', web: '#a855f7', da: '#059669' }
 const VD_CLS = {
   'Liên hệ KH / Định vị': 'bg-amber-100 text-amber-900',
@@ -42,7 +41,7 @@ function Header({ eyebrow, weekLabel, to, capNhat, kpis }) {
         <div className="text-[28px] font-extrabold tracking-tight leading-tight">BÁO CÁO TUẦN {weekLabel}</div>
         {to && <div className="text-xs text-slate-400">Tháng {to.slice(5, 7)}/{to.slice(0, 4)}{capNhat ? ` · Cập nhật: ${dmy(capNhat)}` : ''}</div>}
       </div>
-      <div className="grid grid-cols-2 sm:grid-cols-5 border-t border-white/10">
+      <div className={`grid grid-cols-2 ${kpis.length === 4 ? 'sm:grid-cols-4' : 'sm:grid-cols-5'} border-t border-white/10`}>
         {kpis.map(([l, v, s, c, hint, alt]) => (
           <div key={l} className="px-4 py-3 bg-white/5 border-r border-white/10 last:border-r-0">
             <div className="text-[11px] uppercase tracking-wider text-slate-400">{l}</div>
@@ -383,12 +382,11 @@ export function ReportTT({ r, title, weekLabel, nvkd, onNvkd, edits, onEdit, onG
         r.dem
           ? ['Tổng đơn', fmt(r.dem.total), `Đơn C ${fmt(r.dem.c.total)} · Đơn DTP ${fmt(r.dem.dtp.total)}`, 'text-white']
           : ['Tổng đơn', fmt(all.tong), r.notes?.noDtt ? 'chưa tách Đơn C / DTP (thiếu Bảng check kiện hàng)' : kc ? `Đơn C ${fmt(kc.c)} · Đơn DTP ${fmt(kc.dtp)}` : 'kiện hàng', 'text-white'],
-        // Đã giao / Thất bại / Thu hộ: chỉ đơn giao trực tiếp (ô tô + xe máy), không tính đối tác, chành
+        // Đã giao / Thất bại: chỉ đơn giao trực tiếp (ô tô + xe máy), không tính đối tác, chành
         ['Đã giao trực tiếp', fmt(tt.da), `tỉ lệ ${pct(tt.tong ? tt.da / tt.tong : null)} · ô tô ${fmt(g.oto.da)} · xe máy ${fmt(g.xemay.da)}`, 'text-emerald-400'],
         // Tồn chưa giao trực tiếp cuối tuần: số nhập tay theo loại khách hàng (Đơn C + Đơn DTP), không tính đơn đối tác, KHÔNG cộng vào Tổng đơn
         r.dem ? ['Tồn chưa giao trực tiếp', fmt(r.dem.c.chuaGiao + r.dem.dtp.chuaGiao), chuaGiaoText(r.dem) || 'nhập tồn chưa giao cuối tuần theo loại khách hàng', 'text-orange-400', !chuaGiaoText(r.dem)] : ['Đang giao trực tiếp', fmt(tt.dang + tt.chua), `ô tô ${fmt(g.oto.dang + g.oto.chua)} · xe máy ${fmt(g.xemay.dang + g.xemay.chua)}`, 'text-orange-400'],
         ['Thất bại', fmt(tb.all), `giao trực tiếp · ô tô ${fmt(tb.oto)} · xe máy ${fmt(tb.xemay)}`, 'text-red-400'],
-        ['Thu hộ', ty(all.thuHo), 'giao trực tiếp đã thu', 'text-teal-300'],
       ]} />
 
       <section className={section}>
